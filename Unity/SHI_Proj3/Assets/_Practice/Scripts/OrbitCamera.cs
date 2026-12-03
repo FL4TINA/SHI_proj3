@@ -1,0 +1,196 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// 한 점(target)을 바라보며 공전하는 카메라.
+/// 상태는 target, yaw, pitch, distance 4개로만 들고, 매 프레임 이 값으로 위치를 계산한다.
+///  - 좌클릭 드래그: 회전 / 휠: 확대·축소 / 우클릭 드래그: 바닥면 이동(pan)
+///  - FlyTo(position, lookAt, duration): ease in-out으로 지정 시점까지 이동
+/// Main Camera에 붙인다.
+/// </summary>
+public class OrbitCamera : MonoBehaviour
+{
+    [Header("State")]
+    [SerializeField] Vector3 target = Vector3.zero;   // 바라보는 중심점 (시작값)
+    float yaw;
+    float pitch;
+    float distance;
+
+    [Header("Limits")]
+    [SerializeField] float minPitch = 5f;
+    [SerializeField] float maxPitch = 85f;
+    [SerializeField] float minDistance = 2f;
+    [SerializeField] float maxDistance = 80f;
+
+    [Header("Sensitivity")]
+    [SerializeField] float rotateSpeed = 0.2f;   // 도 / 픽셀
+    [SerializeField] float zoomStep = 0.1f;      // 휠 한 칸에 거리의 10%
+    [SerializeField] float panSpeed = 0.0015f;   // 거리 1 m당, 픽셀당 이동량
+
+    [Header("Fly")]
+    [SerializeField] float defaultFlyDuration = 1.5f;
+
+    bool rotating;   // 좌클릭 드래그 중
+    bool panning;    // 우클릭 드래그 중
+    Coroutine flyRoutine;
+
+    public bool IsFlying => flyRoutine != null;
+    public Vector3 Target => target;
+
+    void Start()
+    {
+        // 씬에 놓인 카메라 위치와 target으로부터 yaw/pitch/distance를 계산해서 시작
+        SyncFromTransform();
+    }
+
+    void OnDisable()
+    {
+        // 1인칭으로 전환되는 등 꺼질 때 날아가던 중이면 멈춘다
+        if (flyRoutine != null)
+        {
+            StopCoroutine(flyRoutine);
+            flyRoutine = null;
+        }
+        rotating = panning = false;
+    }
+
+    // 카메라는 다른 오브젝트가 다 움직인 뒤에 따라가야 떨리지 않으므로 LateUpdate
+    void LateUpdate()
+    {
+        if (IsFlying) return;                 // 날아가는 중에는 입력 무시
+        if (Mouse.current == null) return;
+
+        HandleInput();
+        ApplyTransform();
+    }
+
+    // ───────────────────────── 입력 ─────────────────────────
+
+    void HandleInput()
+    {
+        var mouse = Mouse.current;
+
+        // 드래그 시작: UI 위에서 누른 클릭은 카메라 조작으로 치지 않는다
+        if (mouse.leftButton.wasPressedThisFrame && !IsPointerOverUI()) rotating = true;
+        if (mouse.rightButton.wasPressedThisFrame && !IsPointerOverUI()) panning = true;
+        if (mouse.leftButton.wasReleasedThisFrame) rotating = false;
+        if (mouse.rightButton.wasReleasedThisFrame) panning = false;
+
+        Vector2 delta = mouse.delta.ReadValue();   // 이번 프레임 이동 픽셀 (deltaTime 곱하지 않음)
+
+        if (rotating) Rotate(delta);
+        if (panning) Pan(delta);
+
+        float scroll = mouse.scroll.ReadValue().y;
+        if (!Mathf.Approximately(scroll, 0f) && !IsPointerOverUI()) Zoom(scroll);
+    }
+
+    void Rotate(Vector2 delta)
+    {
+        yaw += delta.x * rotateSpeed;
+        pitch -= delta.y * rotateSpeed;           // 마우스를 올리면 수평에 가까워지게
+        pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+    }
+
+    void Zoom(float scroll)
+    {
+        // 휠 값은 OS/브라우저마다 크기가 달라서(Windows 120, 브라우저 100 등) 부호만 쓴다
+        float notch = Mathf.Sign(scroll);
+        distance *= 1f - notch * zoomStep;        // 거리에 비례: 가까이선 섬세, 멀리선 크게
+        distance = Mathf.Clamp(distance, minDistance, maxDistance);
+    }
+
+    void Pan(Vector2 delta)
+    {
+        // 카메라의 오른쪽/앞 방향을 바닥면(XZ)에 눌러 붙인다.
+        // 그냥 forward를 쓰면 내려다보는 각도 때문에 target이 땅속으로 들어간다.
+        Vector3 right = Vector3.ProjectOnPlane(transform.right, Vector3.up).normalized;
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+
+        // 마우스를 끄는 방향으로 "바닥을 잡아끄는" 느낌이 나도록 반대로 이동
+        Vector3 move = -(right * delta.x + forward * delta.y) * panSpeed * distance;
+        target += move;
+    }
+
+    static bool IsPointerOverUI()
+    {
+        // uGUI 버튼 위에 마우스가 있으면 true. (IMGUI/OnGUI 버튼은 감지 못 함)
+        return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+    }
+
+    // ─────────────────── 상태(4개 값) ↔ Transform ───────────────────
+
+    /// <summary>yaw/pitch/distance/target → 카메라 위치·회전</summary>
+    void ApplyTransform()
+    {
+        Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+        transform.position = target - rotation * Vector3.forward * distance;
+        transform.rotation = rotation;            // = LookAt(target)과 같은 결과
+    }
+
+    /// <summary>
+    /// 현재 카메라 위치와 target → yaw/pitch/distance 역계산.
+    /// FlyTo 도착 후, 1인칭에서 전환할 때, 시작할 때 쓴다.
+    /// </summary>
+    public void SyncFromTransform()
+    {
+        Vector3 offset = transform.position - target;   // target → 카메라
+        distance = Mathf.Clamp(offset.magnitude, minDistance, maxDistance);
+        if (offset.sqrMagnitude < 1e-6f) return;
+
+        Vector3 dir = -offset.normalized;                // 카메라 → target (바라보는 방향)
+
+        // Quaternion.Euler(pitch, yaw, 0) * forward = (sin yaw·cos pitch, -sin pitch, cos yaw·cos pitch)
+        // 를 거꾸로 풀면:
+        pitch = Mathf.Asin(-dir.y) * Mathf.Rad2Deg;
+        yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+
+        pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+        ApplyTransform();   // clamp로 값이 바뀌었으면 위치도 맞춰 준다
+    }
+
+    /// <summary>바라보는 점을 바꾸고 현재 위치 기준으로 다시 계산 (1인칭 → 오빗 전환용)</summary>
+    public void SetTargetKeepPosition(Vector3 newTarget)
+    {
+        target = newTarget;
+        SyncFromTransform();
+    }
+
+    // ───────────────────────── FlyTo ─────────────────────────
+
+    public void FlyTo(Vector3 cameraPosition, Vector3 lookAt)
+        => FlyTo(cameraPosition, lookAt, defaultFlyDuration);
+
+    public void FlyTo(Vector3 cameraPosition, Vector3 lookAt, float duration)
+    {
+        if (flyRoutine != null) StopCoroutine(flyRoutine);   // 날아가는 중 다시 누르면 새 목적지로
+        rotating = panning = false;
+        flyRoutine = StartCoroutine(FlyRoutine(cameraPosition, lookAt, duration));
+    }
+
+    IEnumerator FlyRoutine(Vector3 endPos, Vector3 endTarget, float duration)
+    {
+        Vector3 startPos = transform.position;
+        Vector3 startTarget = target;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;                        // 시간 누적에는 deltaTime을 쓴다
+            float t = Mathf.Clamp01(elapsed / duration);      // 진행률 0 → 1
+            float eased = t * t * (3f - 2f * t);              // smoothstep: ease in-out
+
+            transform.position = Vector3.Lerp(startPos, endPos, eased);
+            target = Vector3.Lerp(startTarget, endTarget, eased);
+            transform.LookAt(target);
+            yield return null;                                // 다음 프레임까지 대기
+        }
+
+        transform.position = endPos;
+        target = endTarget;
+        flyRoutine = null;
+        SyncFromTransform();   // 도착 위치를 yaw/pitch/distance로 바꿔야 바로 오빗 조작 가능
+    }
+}

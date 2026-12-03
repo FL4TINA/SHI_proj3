@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Practice/Scenes/P03_Orbit.unity
+    guid: 81edcd0bccfa75e4aba28bb83575422b
+  - enabled: 1
     path: Assets/_Practice/Scenes/P02_FPS.unity
     guid: 1bb5789643a04074b86e04374b063ca7
   - enabled: 1
