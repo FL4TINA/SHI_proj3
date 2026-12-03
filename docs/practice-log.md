@@ -60,3 +60,36 @@ python -m http.server 8000                   # http://localhost:8000, 끄기 Ctr
 ### 막힌 것 → 해결
 - 큐브 안 보임 → Scene List 0번이 SampleScene → P01_WebGL을 맨 위로
 - Brotli로 바꿨는데 `.br`이 안 생김 → ① 프로필 설정이 공통 설정을 덮어씀 ② Development 빌드라 압축 무시 → Release 빌드로 해결
+
+---
+
+## P2 1인칭 컨트롤러 (2026-12-03)
+
+씬 `_Practice/Scenes/P02_FPS`, 스크립트 `_Practice/Scripts/FirstPersonController.cs`
+
+### 구성
+```
+Player (CharacterController: Height 1.8, Radius 0.3, Center y 0.9) + FirstPersonController
+ └─ CameraPivot (로컬 y 1.65)   ← pitch는 여기만 회전
+      └─ Main Camera (로컬 0)
+```
+
+### 배운 것
+- 이 프로젝트는 **새 Input System 전용**(`activeInputHandler: 1`). `Input.GetAxis` 대신 `Keyboard.current`, `Mouse.current` 사용
+- yaw는 몸체, pitch는 카메라만 → 위를 봐도 이동은 수평
+- 마우스 `delta`는 이미 프레임당 이동량이라 `Time.deltaTime`을 곱하지 않음
+- 대각선 이동은 `Vector3.ClampMagnitude(move, 1)`로 속도 보정
+- 바닥에 있을 때 `verticalVelocity = -2`로 눌러 붙여야 `isGrounded`가 안정적
+- 커서가 잠겨 있을 때만 시선 회전 (나중에 UI 클릭과 충돌 방지)
+
+### 막힌 것 → 해결
+- "바닥을 뚫는" 화면 → 실제로는 떨어진 게 아니라 **CameraPivot이 로컬 (0,0,0)**이라 카메라가 바닥면 높이에 있었음 → y 1.65로 수정
+- P1 씬에 P2 오브젝트를 넣고 저장해 버림 → Save As로 P02 씬 분리, P01은 `git checkout`으로 복구
+
+### 팀 공유
+- 공개 저장소 `FL4TINA/SHI_proj3-demo` + GitHub Pages: https://fl4tina.github.io/SHI_proj3-demo/p02/
+- 빌드: Release, Brotli + Decompression Fallback 켬 (Pages는 `Content-Encoding` 헤더를 안 붙임)
+- 본 저장소는 비공개라 Pages 불가(유료 플랜 필요) → 빌드만 별도 공개 저장소에
+
+### 남은 것
+- 바닥 Plane이 y=1에 있음 → 1단계 장면에서는 바닥 y=0 기준으로
