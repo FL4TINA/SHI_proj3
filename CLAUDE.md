@@ -212,7 +212,7 @@ Blender MCP로 에셋을 하나 만들 때마다 한 줄을 추가한다. 2단�
   - 완료 기준: 브라우저에서 동작. 압축 설정(Brotli/Gzip/Decompression Fallback)과 로컬 서버 실행 방법을 `practice-log.md`에 기록
 - [x] **P2. 1인칭 컨트롤러** `FirstPersonController`: CharacterController, WASD + Shift 달리기, 마우스 시선, `Cursor.lockState`, Esc로 잠금 해제
   - 완료 기준: WebGL에서 클릭 후 시선 고정, 벽·펜스 통과 안 됨, 눈높이 1.65 m, 걷기 3.8 m/s
-- [ ] **P3. 오빗 카메라** `OrbitCamera`: 드래그 회전, 휠 확대, 우클릭 이동, `FlyTo(position, target, duration)`
+- [x] **P3. 오빗 카메라** `OrbitCamera`: 드래그 회전, 휠 확대, 우클릭 이동, `FlyTo(position, target, duration)`
   - 완료 기준: 버튼을 누르면 1.5초 동안 부드럽게(ease in-out) 지정 시점으로 이동. 1인칭 ↔ 오빗 전환 가능
 - [ ] **P4. JSON 로딩 + 상자 생성** `MockDataSource`, `Units`, DTO
   - `StreamingAssets/mock/loading.json`을 `UnityWebRequest`로 읽어 cm 치수대로 상자 12개 생성 (아래 샘플)

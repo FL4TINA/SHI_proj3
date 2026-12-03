@@ -136,19 +136,26 @@ public class OrbitCamera : MonoBehaviour
     /// </summary>
     public void SyncFromTransform()
     {
-        Vector3 offset = transform.position - target;   // target → 카메라
-        distance = Mathf.Clamp(offset.magnitude, minDistance, maxDistance);
-        if (offset.sqrMagnitude < 1e-6f) return;
+        if (!AnglesFrom(transform.position, target, out yaw, out pitch, out distance)) return;
+        ApplyTransform();   // clamp로 값이 바뀌었으면 위치도 맞춰 준다
+    }
+
+    /// <summary>
+    /// 카메라 위치 + 바라볼 점 → yaw/pitch/distance (제한 범위로 clamp).
+    /// Quaternion.Euler(pitch, yaw, 0) * forward = (sin yaw·cos pitch, -sin pitch, cos yaw·cos pitch) 를 거꾸로 푼 것
+    /// </summary>
+    bool AnglesFrom(Vector3 cameraPos, Vector3 lookAt, out float outYaw, out float outPitch, out float outDistance)
+    {
+        Vector3 offset = cameraPos - lookAt;             // target → 카메라
+        outDistance = Mathf.Clamp(offset.magnitude, minDistance, maxDistance);
+        outYaw = yaw;
+        outPitch = pitch;
+        if (offset.sqrMagnitude < 1e-6f) return false;   // 같은 점이면 각도를 정할 수 없음
 
         Vector3 dir = -offset.normalized;                // 카메라 → target (바라보는 방향)
-
-        // Quaternion.Euler(pitch, yaw, 0) * forward = (sin yaw·cos pitch, -sin pitch, cos yaw·cos pitch)
-        // 를 거꾸로 풀면:
-        pitch = Mathf.Asin(-dir.y) * Mathf.Rad2Deg;
-        yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-
-        pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
-        ApplyTransform();   // clamp로 값이 바뀌었으면 위치도 맞춰 준다
+        outPitch = Mathf.Clamp(Mathf.Asin(-dir.y) * Mathf.Rad2Deg, minPitch, maxPitch);
+        outYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        return true;
     }
 
     /// <summary>바라보는 점을 바꾸고 현재 위치 기준으로 다시 계산 (1인칭 → 오빗 전환용)</summary>
@@ -170,27 +177,44 @@ public class OrbitCamera : MonoBehaviour
         flyRoutine = StartCoroutine(FlyRoutine(cameraPosition, lookAt, duration));
     }
 
+    /// <summary>
+    /// 카메라 위치를 직선으로 옮기지 않고, 궤도 값(target, yaw, pitch, distance)을 각각 보간한다.
+    ///  - 위치를 직선 보간 + LookAt 하면, 목적지가 반대편일 때 카메라가 target 근처를 지나가며
+    ///    시선이 한순간에 180° 뒤집힌다
+    ///  - 각도를 보간하면 target 둘레를 호를 그리며 돌아서 시선이 일정하게 돈다
+    ///  - yaw는 LerpAngle로 짧은 쪽(최대 180°)으로 돈다 (350° → 10°는 20°만 회전)
+    ///  - distance는 로그 공간에서 보간: 10 m → 50 m처럼 크게 바뀌어도 확대 속도가 일정하게 느껴진다
+    /// </summary>
     IEnumerator FlyRoutine(Vector3 endPos, Vector3 endTarget, float duration)
     {
-        Vector3 startPos = transform.position;
         Vector3 startTarget = target;
-        float elapsed = 0f;
+        float startYaw = yaw, startPitch = pitch;
+        float startDistance = Mathf.Max(distance, minDistance);   // Log(0) 방지 (Start 전에 호출된 경우)
 
+        if (!AnglesFrom(endPos, endTarget, out float endYaw, out float endPitch, out float endDistance))
+        {
+            endYaw = yaw; endPitch = pitch; endDistance = distance;
+        }
+
+        float elapsed = 0f;
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;                        // 시간 누적에는 deltaTime을 쓴다
             float t = Mathf.Clamp01(elapsed / duration);      // 진행률 0 → 1
             float eased = t * t * (3f - 2f * t);              // smoothstep: ease in-out
 
-            transform.position = Vector3.Lerp(startPos, endPos, eased);
             target = Vector3.Lerp(startTarget, endTarget, eased);
-            transform.LookAt(target);
+            yaw = Mathf.LerpAngle(startYaw, endYaw, eased);
+            pitch = Mathf.Lerp(startPitch, endPitch, eased);
+            distance = Mathf.Exp(Mathf.Lerp(Mathf.Log(startDistance), Mathf.Log(endDistance), eased));
+            ApplyTransform();
             yield return null;                                // 다음 프레임까지 대기
         }
 
-        transform.position = endPos;
+        // 마지막 프레임 오차 없이 정확히 도착. 상태 값이 이미 맞으므로 바로 오빗 조작 가능
         target = endTarget;
+        yaw = endYaw; pitch = endPitch; distance = endDistance;
+        ApplyTransform();
         flyRoutine = null;
-        SyncFromTransform();   // 도착 위치를 yaw/pitch/distance로 바꿔야 바로 오빗 조작 가능
     }
 }

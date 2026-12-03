@@ -93,3 +93,37 @@ Player (CharacterController: Height 1.8, Radius 0.3, Center y 0.9) + FirstPerson
 
 ### 남은 것
 - 바닥 Plane이 y=1에 있음 → 1단계 장면에서는 바닥 y=0 기준으로
+
+---
+
+## P3 오빗 카메라 (2026-12-04)
+
+씬 `_Practice/Scenes/P03_Orbit`, 스크립트 `_Practice/Scripts/OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs`
+데모: https://fl4tina.github.io/SHI_proj3-demo/p03/
+
+### 구성
+```
+Main Camera   + OrbitCamera          (Target (0,0,-6))
+CameraRig     + CameraModeSwitcher   (Camera, Orbit, FirstPerson=Player, CameraPivot)
+              + ViewpointMenu        (Overview / 1 Inbound / 4 Packing / 6 Robot Cell 버튼)
+```
+
+### 배운 것
+- 오빗 카메라 상태는 **target, yaw, pitch, distance 4개**만 저장. 위치 = `target − Euler(pitch, yaw) × forward × distance`
+- 역계산: 바라보는 방향 dir → `pitch = asin(-dir.y)`, `yaw = atan2(dir.x, dir.z)`
+- pan은 카메라 right/forward를 `ProjectOnPlane`으로 바닥면에 붙여야 target이 땅속으로 안 들어감
+- 줌·pan 양은 distance에 비례시키면 자연스럽다. 휠 값은 OS/브라우저마다 크기가 달라 **부호만** 사용
+- 마우스 delta엔 deltaTime을 곱하지 않고, FlyTo 시간 누적엔 곱한다
+- ease in-out: `t²(3 − 2t)` (smoothstep)
+- 카메라 조작은 `LateUpdate`
+- 1인칭 ↔ 오빗: 카메라 하나, 조종 스크립트만 켜고 끔. `SetParent(null, true)`로 월드 위치 유지
+- WebGL 빌드엔 시스템 폰트가 없어 IMGUI 한글이 □로 나옴 → 버튼 라벨 영어, 한글 UI는 P8에서 폰트 에셋으로
+
+### 막힌 것 → 해결
+- 오빗 시작 시점이 너무 낮음 → 1인칭 눈높이(1.65 m)를 그대로 이어받았기 때문. 오빗 진입 시 같은 방향으로 45°, 15 m까지 떠오르게 FlyTo
+- 시점 버튼 위치를 숫자로만 지정 → Look At Target 오브젝트만 넣으면 Auto Pitch/Yaw/Distance로 위치 자동 계산 (Camera Marker로 직접 지정도 가능, Scene 뷰에서 Align With View)
+- **반대편 시점으로 갈 때 시선이 순간 180° 뒤집힘** → 위치를 직선 보간 + LookAt 하면 카메라가 target 근처를 지나며 방향이 급변. **궤도 값(target, yaw, pitch, distance)을 각각 보간**하도록 변경: yaw는 `LerpAngle`(짧은 쪽), distance는 로그 보간
+- Unity Hub 프로젝트 목록에서 사라짐 → Add project from disk로 `Unity/SHI_Proj3` 다시 추가 (Hub 4.0.2)
+
+### 남은 것
+- 머티리얼이 `_Practice/Assets/materials/`에 있음 → `_Practice/Materials/`로 정리 (Unity Project 창에서 이동)
