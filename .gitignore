@@ -1,0 +1,75 @@
+# ---------- Unity ----------
+# Unity 프로젝트가 Unity/<프로젝트명>/ 아래에 있으므로 어느 깊이든 매칭되게 **/ 사용
+**/[Ll]ibrary/
+**/[Tt]emp/
+**/[Oo]bj/
+**/[Bb]uild/
+**/[Bb]uilds/
+**/[Ll]ogs/
+**/[Uu]ser[Ss]ettings/
+**/[Mm]emoryCaptures/
+**/[Rr]ecordings/
+
+# Asset Store 도구 / 자동 생성 플러그인
+**/[Aa]ssets/AssetStoreTools*
+**/[Aa]ssets/Plugins/Editor/JetBrains*
+
+# IDE / 솔루션 파일 (Unity가 자동 생성)
+.vs/
+.vscode/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# 크래시 리포트, 메타 없는 디버그 심볼
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+crashlytics-build.properties
+
+# 빌드 산출물
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Addressables / Burst
+**/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
+**/[Aa]ssets/[Ss]treamingAssets/aa.meta
+**/[Aa]ssets/[Ss]treamingAssets/aa/*
+*_BurstDebugInformation_DoNotShip/
+
+# ---------- Blender ----------
+*.blend1
+*.blend2
+*.blend@
+
+# ---------- Python (2단계 FastAPI / LangGraph) ----------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
