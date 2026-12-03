@@ -208,7 +208,7 @@ Blender MCP로 에셋을 하나 만들 때마다 한 줄을 추가한다. 2단�
 - 연습 씬은 `Assets/_Practice/Scenes/`에 과제별로 만들고, 완성된 스크립트만 `Assets/_Project/Scripts/`로 옮긴다
 
 ### 과제 목록
-- [ ] **P1. WebGL 빌드 확인**: 빈 프로젝트에서 회전하는 큐브를 WebGL로 빌드해 로컬 서버로 브라우저에 띄운다
+- [x] **P1. WebGL 빌드 확인**: 빈 프로젝트에서 회전하는 큐브를 WebGL로 빌드해 로컬 서버로 브라우저에 띄운다
   - 완료 기준: 브라우저에서 동작. 압축 설정(Brotli/Gzip/Decompression Fallback)과 로컬 서버 실행 방법을 `practice-log.md`에 기록
 - [ ] **P2. 1인칭 컨트롤러** `FirstPersonController`: CharacterController, WASD + Shift 달리기, 마우스 시선, `Cursor.lockState`, Esc로 잠금 해제
   - 완료 기준: WebGL에서 클릭 후 시선 고정, 벽·펜스 통과 안 됨, 눈높이 1.65 m, 걷기 3.8 m/s
