@@ -1,4 +1,4 @@
-# 진행 상황 / 세션 인계 노트
+﻿# 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
 마지막 갱신: 2026-12-04
@@ -14,7 +14,7 @@
 | P3 오빗 카메라 | ✅ 완료 | `P03_Orbit`, `OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs` | [p03](https://fl4tina.github.io/SHI_proj3-demo/p03/) |
 | **P4 JSON 로딩 + 상자 생성** | 🟡 **코드 작성 완료, 씬 구성·검증 남음** | 아래 참고 | - |
 | P5~P10 | ⬜ 미착수 | | |
-| (추가) P11 AGV 선반 운반 | ✅ 에디터 확인 | `P11_AgvShelf`, `AgvShelfCarrier.cs` | - |
+| (추가) P11 AGV 선반 운반 | ✅ 에디터 + WebGL 확인 | `P11_AgvShelf`, `AgvShelfCarrier.cs` | [p11](https://fl4tina.github.io/SHI_proj3-demo/p11/) |
 
 ### P11 AGV 선반 운반 (2026-12-04, 과제 목록 밖 추가 작업)
 - Blender MCP로 `SM_ShelfPod`(90×237.5×90 cm, 양면 4열×12단, 다리 35 cm)와 `SM_AGV` + `SM_AGV_Lift`(리프트 pivot = 윗면) 제작 → `Models/agv_shelf.blend`, FBX `_Project/Art/Models/` (Scale 1, 회전 없음 확인, AGV 앞 = Unity +Z)
