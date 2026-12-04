@@ -127,3 +127,37 @@ CameraRig     + CameraModeSwitcher   (Camera, Orbit, FirstPerson=Player, CameraP
 
 ### 남은 것
 - 머티리얼이 `_Practice/Assets/materials/`에 있음 → `_Practice/Materials/`로 정리 (Unity Project 창에서 이동)
+
+---
+
+## P5. 적재 계획 재생 (2026-12-04 완료)
+
+씬 `_Practice/Scenes/P05_Loading` (P11 롤테이너에도 적용), 스크립트 `_Practice/Scripts/LoadingPlayer.cs`, `_Project/Scripts/Core/Metrics.cs`
+모델 `SM_Parcel`(1 m 단위 상자, 테이프·라벨 아틀라스), `SM_RollContainer`(내부 100×160×80 cm, 철망 알파 텍스처) — Blender MCP
+
+### 구성
+```
+RollContainer_RC-01   (바닥 중심)
+  SM_RollContainer    (모델, 바닥판 윗면 0.15 m)
+  Container           (-0.5, 0.15, -0.4) ← 내부 원점: 왼쪽 앞 바닥 모서리
+  LoadingPlayer       (Container, Box Prefab = Parcel, Spawn Local)
+```
+
+### 배운 것
+- 겹침 검사 = 축 정렬 직육면체(AABB) 두 개가 **x·y·z 세 축 모두에서** 구간이 겹치는지. 한 축이라도 떨어져 있으면 안 겹침
+- 면이 딱 맞닿은 상자(x 0~50 / 50~100)를 겹침으로 잡지 않도록 **허용 오차 0.01 cm**
+- 지표는 JSON 단위(cm) 그대로 계산 → m 변환 오차가 안 섞이고, 순수 C#이라 씬 없이 검사 가능
+- 샘플 적재율 583,000 / 1,280,000 = **45.55 %**
+- 내려놓기 경로를 [등장 → 목표 위 → 목표] 웨이포인트로 분리(`DropPath`, 순수 함수) → P6 로봇팔 끝이 같은 점을 따라가게 할 예정
+- 데이터 읽기는 async/await, 재생은 코루틴 (일시정지·처음부터를 StopCoroutine 한 줄로)
+- 1 m 단위 상자를 `localScale = 치수(m)`로 늘리면 테이프·라벨도 비율대로 따라 늘어남 (테이프를 긴 변 방향으로 두어 어색하지 않게)
+
+### 막힌 것 → 해결
+- WebGL에서 상자가 분홍색 → `CreatePrimitive` 기본 머티리얼의 셰이더가 빌드에서 빠짐. 에셋 머티리얼(`M_Kraft`)을 지정해서 해결
+- 도메인 리로드 후 Gizmo 예외 → Unity가 private 필드(`plan`)를 빈 DTO로 복원. `[NonSerialized]`
+- 철망이 멀리서 점선처럼 보임 → 밉맵에서 알파가 얇아짐. 텍스처 `Mip Maps Preserve Coverage` 켜기
+
+### 검증
+- 샘플: 12/12 계획 위치와 오차 0, 겹침 0, 삐져나옴 0, 적재율 45.55 %
+- 일부러 틀린 계획(P-002를 1 cm 겹침, P-012를 천장 위로) → `P-001–P-002` 겹침, `P-012` 롤테이너 밖 검출
+- 남은 것: 샘플에 `rot_deg = 90` 상자가 없음 → 90도 경로는 테스트 JSON으로 따로 확인 필요

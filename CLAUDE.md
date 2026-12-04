@@ -218,7 +218,7 @@ Blender MCP로 에셋을 하나 만들 때마다 한 줄을 추가한다. 2단�
 - [ ] **P4. JSON 로딩 + 상자 생성** `MockDataSource`, `Units`, DTO
   - `StreamingAssets/mock/loading.json`을 `UnityWebRequest`로 읽어 cm 치수대로 상자 12개 생성 (아래 샘플)
   - 완료 기준: 에디터와 WebGL 둘 다 동작. 단위 변환은 `Units`에서만. async/await 또는 코루틴 중 하나로 통일
-- [ ] **P5. 적재 계획 재생** `LoadingPlayer`
+- [x] **P5. 적재 계획 재생** `LoadingPlayer`
   - `placements`를 `order` 순서로, 좌표 규칙(위 "좌표·단위 규칙")에 맞춰 하나씩 내려놓는 애니메이션
   - 완료 기준: 샘플 12상자가 롤테이너 안에 겹침·삐져나옴 없이 쌓인다. 겹침 검사 함수 `Metrics.FindOverlaps()` 작성
 - [ ] **P6. 2마디 팔 IK** `TwoLinkIK`

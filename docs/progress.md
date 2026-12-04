@@ -12,8 +12,16 @@
 | P1 WebGL 빌드 | ✅ 완료 | `_Practice/Scenes/P01_WebGL`, `Spinner.cs` | - |
 | P2 1인칭 컨트롤러 | ✅ 완료 | `P02_FPS`, `FirstPersonController.cs` | [p02](https://fl4tina.github.io/SHI_proj3-demo/p02/) |
 | P3 오빗 카메라 | ✅ 완료 | `P03_Orbit`, `OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs` | [p03](https://fl4tina.github.io/SHI_proj3-demo/p03/) |
-| **P4 JSON 로딩 + 상자 생성** | 🟡 **코드 작성 완료, 씬 구성·검증 남음** | 아래 참고 | - |
-| P5~P10 | ⬜ 미착수 | | |
+| P4 JSON 로딩 + 상자 생성 | 🟡 에디터 확인, WebGL은 P11 빌드 안에서 확인. practice-log P4 기록·단독 데모 남음 | `P04_Json`, `LoadingPlanView.cs`, 데이터 계층 | - |
+| P5 적재 계획 재생 | ✅ 에디터 확인 (WebGL 데모 미배포) | `P05_Loading`, `LoadingPlayer.cs`, `Metrics.cs` | - |
+| P6~P10 | ⬜ 미착수 | | |
+
+### P5 메모 (2026-12-04)
+- `Metrics.FindOverlaps / FindOutOfBounds / FillRatio` (cm, 허용 오차 0.01 cm). 샘플: 겹침 0, 삐져나옴 0, 적재율 45.55 %
+- `LoadingPlayer`: order 순서로 [등장 → 목표 위 → 수직 하강]. 경로는 `DropPath()` 순수 함수 → **P6에서 로봇팔 끝이 이 웨이포인트를 따라가게 할 것**
+- 모델: `SM_Parcel`(1 m, 중심 pivot, `T_Parcel` 아틀라스), `SM_RollContainer`(내부 100×160×80, 바닥판 윗면 0.15 m, 앞 = Unity −z 개방). 프리팹 `Prefabs/Parcels/Parcel`, `Prefabs/Props/RollContainer`(Container 자식 포함). Blender 원본은 `Models/agv_shelf.blend`의 `P5_Props` 컬렉션
+- P11 롤테이너도 `LoadingPlayer`로 교체 (등장 지점 = 로봇 베이스 위)
+- 남은 확인: `rot_deg = 90` 상자 (샘플에 없음)
 | (추가) P11 AGV 선반 운반 | ✅ 에디터 + WebGL 확인 | `P11_AgvShelf`, `AgvShelfCarrier.cs` | [p11](https://fl4tina.github.io/SHI_proj3-demo/p11/) |
 
 ### P11 AGV 선반 운반 (2026-12-04, 과제 목록 밖 추가 작업)
