@@ -1,0 +1,90 @@
+# 진행 상황 / 세션 인계 노트
+
+새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
+마지막 갱신: 2026-12-04
+
+---
+
+## 한눈에 보기
+
+| 과제 | 상태 | 씬 / 코드 | 데모 |
+|---|---|---|---|
+| P1 WebGL 빌드 | ✅ 완료 | `_Practice/Scenes/P01_WebGL`, `Spinner.cs` | - |
+| P2 1인칭 컨트롤러 | ✅ 완료 | `P02_FPS`, `FirstPersonController.cs` | [p02](https://fl4tina.github.io/SHI_proj3-demo/p02/) |
+| P3 오빗 카메라 | ✅ 완료 | `P03_Orbit`, `OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs` | [p03](https://fl4tina.github.io/SHI_proj3-demo/p03/) |
+| **P4 JSON 로딩 + 상자 생성** | 🟡 **코드 작성 완료, 씬 구성·검증 남음** | 아래 참고 | - |
+| P5~P10 | ⬜ 미착수 | | |
+
+---
+
+## 지금 하던 것: P4 (이어서 할 일)
+
+### 작성된 코드 (2026-12-04, **아직 커밋 안 됨 / Unity에서 컴파일·실행 미확인**)
+| 파일 | 내용 |
+|---|---|
+| `_Project/Scripts/Core/Units.cs` | `MetersPerCm`, `CmToM(float/Vector3)`, `ToVector3(float[])` |
+| `_Project/Scripts/Core/Dto/LoadingPlanDto.cs` | `LoadingPlanDto`, `PlacementDto` |
+| `_Project/Scripts/Core/Dto/ItemDto.cs`, `SlottingDto.cs`, `PackingDto.cs` | JSON 4종 DTO (snake_case 필드 = JSON 키) |
+| `_Project/Scripts/Core/JsonUtil.cs` | `FromJsonArray<T>` — 최상위 배열 JSON을 `{"items":[...]}`로 감싸 읽기 |
+| `_Project/Scripts/Core/BoxGeometry.cs` | `SizeCm(dims, rot)`: rot0 → (L,S,M), rot90 → (M,S,L) / `CenterCm(min, size)` |
+| `_Project/Scripts/Data/IDataSource.cs` | CLAUDE.md 정의 그대로 |
+| `_Project/Scripts/Data/MockDataSource.cs` | `UnityWebRequest` + `await SendWebRequest()`. 에디터 경로는 `file:///`로 변환, 경로는 `/`로만 연결 |
+| `_Practice/Scripts/LoadingPlanView.cs` | `async void Start` → `GetLoadingPlan` → order순 `SpawnBox`. 크라프트/파손 색, Gizmo로 롤테이너 내부 표시 |
+
+`_Practice/Scenes/P04_Json.unity`는 만들어져 있음 (구성은 미완).
+
+### 남은 단계
+1. **씬 구성** (`P04_Json`)
+   - 빈 오브젝트 `Container` (0,0,0) ← 롤테이너 내부 원점(왼쪽 앞 바닥 모서리)
+   - 빈 오브젝트 `PlanView` + `LoadingPlanView`, Container 칸 연결
+   - 카메라 (0.5, 1.2, -1.5) 근처 또는 OrbitCamera(Target (0.5, 0.4, 0.4))
+2. **에디터 확인**
+   - Console: `[P4] RC-01: placements 12개`
+   - 2×2×3층, 겹침 없음, 맨 위 P-011/P-012 빨강·조금 작음
+   - `P-001`: localPosition (0.25, 0.15, 0.2), localScale (0.5, 0.3, 0.4)
+   - 노란 Gizmo 상자(100×160×80 cm) 안에 전부 들어감
+3. **WebGL 확인** (Development 프로필, Scene List 0번 = P04_Json) ← 완료 기준
+4. practice-log에 P4 기록 → CLAUDE.md P4 체크 → 커밋/push
+5. (선택) Release 빌드 → 데모 저장소 `p04/`
+
+### 예상 함정
+- `await request.SendWebRequest()`가 컴파일 안 되면: Unity 6의 AsyncOperation awaiter 문제 → 코루틴/TaskCompletionSource로 감싸기
+- DTO 값이 전부 0/null → 필드 이름 오타 또는 `[Serializable]` 누락
+- 에디터에서만 되고 WebGL에서 안 됨 → URL 경로 문제(`\` 섞임)
+
+---
+
+## 다음 세션 목표: Blender MCP + Unity MCP 연결
+
+- CLAUDE.md 기술 스택: Blender MCP(`claude mcp add blender uvx blender-mcp`), Unity MCP
+- 필요한 것: Blender 설치, `uv` 설치, Blender 쪽 blender-mcp 애드온, Unity 쪽 MCP 패키지, Unity glTFast(GLB 임포트)
+- **CLAUDE.md 규칙: MCP로 장면·에셋을 크게 바꾸기 전에 git 커밋** → P4 코드를 먼저 커밋해 둘 것
+- Blender는 원래 P9(랙 모델링)부터 쓰는 계획. 상자는 Blender에서 1×1×1 m 하나만 만들고 Unity에서 `dims_cm`으로 스케일
+- Blender MCP로 에셋을 만들면 `docs/asset-log.jsonl`에 한 줄씩 기록
+
+---
+
+## 환경 메모
+
+- Unity 6000.6.11f1 (URP), 설치 `D:\proj3\tools\Unity\6000.6.11f1`, 모듈 WebGL + Windows
+- 프로젝트 `Unity/SHI_Proj3/`. **Hub 목록에서 사라지면** Add project from disk로 이 폴더 다시 추가
+  - 대안 바로가기: `"D:\proj3\tools\Unity\6000.6.11f1\Editor\Unity.exe" -projectPath "D:\git\SHI_proj3\Unity\SHI_Proj3"`
+- 이 PC는 **UAC 꺼짐** → Unity 시작 시 관리자 권한 경고는 매번 "Ignore Warning" (해결 불가, IT 문의 사항)
+- 입력: **새 Input System 전용** (`Keyboard.current`, `Mouse.current`). `Input.GetAxis` 금지
+- WebGL IMGUI(OnGUI)에 한글 폰트 없음 → 버튼 라벨 영어. 한글 UI는 P8에서 폰트 에셋으로
+- Build Profiles: `Web - Desktop - Development`(연습용, 압축 무시), `Web1`(=Release, Brotli + Decompression Fallback, Pages용)
+- 빌드 출력: `D:\git\SHI_proj3\Unity\Build\<이름>` (`.gitignore` 제외)
+- 로컬 서버: 빌드 폴더에서 `python -m http.server 8000`
+
+## Git / 배포
+
+- 본 저장소 `FL4TINA/SHI_proj3` (비공개), 작업 브랜치 **`setup/unity-project`** (main에 아직 머지 안 함, PR 미생성)
+- `gh` CLI 로그인 완료 (FL4TINA)
+- 데모 저장소 `FL4TINA/SHI_proj3-demo` (공개, 로컬 `D:\git\SHI_proj3-demo`) → https://fl4tina.github.io/SHI_proj3-demo/
+  - 과제별 폴더(`p02/`, `p03/`)에 Release 빌드 통째로 복사 + 루트 `index.html`에 링크 추가 → 커밋/push → 1~2분 뒤 반영
+
+## 작업 방식 (사용자 선호)
+
+- 처음엔 "직접 짜고 리뷰" 방식이었으나, **P3부터는 "코드를 짜 주고 기능별로 설명"을 선호** (시간 절약)
+- 설명은 한국어, 기능별로 왜 그렇게 했는지 + 완료까지 확인 체크리스트
+- 빌드는 사용자가 Unity에서 직접 (에디터가 프로젝트를 열고 있어 명령줄 빌드 불가), 업로드·Pages는 Claude

@@ -7,6 +7,7 @@
 - 보기 방식: 오빗 카메라(단계별 이동) + 1인칭 걷기
 - 데이터: 팀원이 만드는 비전 모델·배치 엔진의 JSON 출력. **모델은 아직 없으므로 mock JSON으로 먼저 끝까지 동작하게 만든다**
 - 참고용 3D 프로토타입(웹): https://claude.ai/artifact/LPgZ14Jsfnrv7Mjra9jovZ
+- **진행 상황·세션 인계는 [docs/progress.md](docs/progress.md)를 먼저 읽는다** (어디까지 했는지, 남은 단계, 환경 메모). 과제별 상세 기록은 `docs/practice-log.md`
 
 ---
 
