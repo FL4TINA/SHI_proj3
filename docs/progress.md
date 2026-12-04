@@ -19,7 +19,7 @@
 
 ## 지금 하던 것: P4 (이어서 할 일)
 
-### 작성된 코드 (2026-12-04, **아직 커밋 안 됨 / Unity에서 컴파일·실행 미확인**)
+### 작성된 코드 (2026-12-04, 커밋 fdd77dd WIP. **Unity에서 컴파일·실행 미확인**)
 | 파일 | 내용 |
 |---|---|
 | `_Project/Scripts/Core/Units.cs` | `MetersPerCm`, `CmToM(float/Vector3)`, `ToVector3(float[])` |
@@ -58,7 +58,7 @@
 
 - CLAUDE.md 기술 스택: Blender MCP(`claude mcp add blender uvx blender-mcp`), Unity MCP
 - 필요한 것: Blender 설치, `uv` 설치, Blender 쪽 blender-mcp 애드온, Unity 쪽 MCP 패키지, Unity glTFast(GLB 임포트)
-- **CLAUDE.md 규칙: MCP로 장면·에셋을 크게 바꾸기 전에 git 커밋** → P4 코드를 먼저 커밋해 둘 것
+- **CLAUDE.md 규칙: MCP로 장면·에셋을 크게 바꾸기 전에 git 커밋** → P4 코드는 fdd77dd로 커밋·push 완료
 - Blender는 원래 P9(랙 모델링)부터 쓰는 계획. 상자는 Blender에서 1×1×1 m 하나만 만들고 Unity에서 `dims_cm`으로 스케일
 - Blender MCP로 에셋을 만들면 `docs/asset-log.jsonl`에 한 줄씩 기록
 
