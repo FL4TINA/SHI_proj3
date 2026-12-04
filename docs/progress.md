@@ -14,7 +14,15 @@
 | P3 오빗 카메라 | ✅ 완료 | `P03_Orbit`, `OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs` | [p03](https://fl4tina.github.io/SHI_proj3-demo/p03/) |
 | P4 JSON 로딩 + 상자 생성 | 🟡 에디터 확인, WebGL은 P11 빌드 안에서 확인. practice-log P4 기록·단독 데모 남음 | `P04_Json`, `LoadingPlanView.cs`, 데이터 계층 | - |
 | P5 적재 계획 재생 | ✅ 에디터 확인 (WebGL 데모 미배포) | `P05_Loading`, `LoadingPlayer.cs`, `Metrics.cs` | - |
-| P6~P10 | ⬜ 미착수 | | |
+| P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | - |
+| P7~P10 | ⬜ 미착수 | | |
+
+### P6 메모 (2026-12-04)
+
+- `TwoLinkIK`(순수 static, `_Project/Scripts/Simulation`): yaw + 코사인 법칙 어깨/팔꿈치(elbow-up 고정) + 손목으로 툴 수직. `ForwardTip`(FK), `ToLocalRotations`(Unity 부호 변환 한 곳), `FloorReach`
+- `ArmController`(`_Practice`): 바닥 클릭 → `LoadingPlayer.DropPath` 경로(들기 → 수평 → 수직 하강)로 명령점을 직선 이동, 매 프레임 IK. yaw만 속도 제한. F = 마우스 따라가기. 컴포넌트 메뉴 `Build Cube Arm`으로 큐브 팔 재생성
+- 기본 치수 어깨 높이 1.2, L1 1.8, L2 1.6, 툴 0.4 → 바닥 도달 반경 3.30 m (P11 롤테이너 먼 모서리 ≈3.2 m 커버)
+- 다음: P10에서 `MoveTipTo` + 상자를 `Tip` 자식으로 붙여 집어서 놓기
 
 ### P5 메모 (2026-12-04)
 - `Metrics.FindOverlaps / FindOutOfBounds / FillRatio` (cm, 허용 오차 0.01 cm). 샘플: 겹침 0, 삐져나옴 0, 적재율 45.55 %
