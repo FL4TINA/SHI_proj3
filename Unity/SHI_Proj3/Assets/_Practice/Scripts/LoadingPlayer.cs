@@ -22,8 +22,10 @@ public class LoadingPlayer : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] Transform container;                 // 상자들의 부모 = 롤테이너 내부 원점
-    [Tooltip("1×1×1 m, 중심 pivot 상자 프리팹 (SM_Parcel). 비우면 Cube로 만든다")]
+    [Tooltip("기본 상자 프리팹 (SM_Parcel). 비우면 Cube로 만든다")]
     [SerializeField] GameObject boxPrefab;
+    [Tooltip("추가 상자 모양 (예: WarehousePack 상자). 크기·pivot이 제각각이어도 dims_cm에 맞춰 늘린다. 상자 id로 골라서 매번 같은 모양")]
+    [SerializeField] GameObject[] boxVariants;
     [Tooltip("boxPrefab이 없을 때 Cube에 입힐 URP 머티리얼. 비우면 WebGL에서 분홍색으로 나온다")]
     [SerializeField] Material boxMaterial;
     [SerializeField] Color kraft = new Color32(0xC9, 0x9A, 0x5F, 0xFF);          // #C99A5F
@@ -169,9 +171,14 @@ public class LoadingPlayer : MonoBehaviour
     Transform CreateBox(PlacementDto p, Vector3 sizeM)
     {
         GameObject go;
-        if (boxPrefab != null)
+        GameObject prefab = PickPrefab(p.parcel);
+        if (prefab != null)
         {
-            go = Instantiate(boxPrefab, container, false);
+            // 빈 루트 = "1 m 단위 상자" 역할. 모델은 그 안에서 1×1×1, 중심 원점이 되도록 맞춘다
+            go = new GameObject();
+            go.transform.SetParent(container, false);
+            Transform visual = FitToUnitBox(Instantiate(prefab));
+            visual.SetParent(go.transform, false);
         }
         else
         {
@@ -187,11 +194,50 @@ public class LoadingPlayer : MonoBehaviour
         go.transform.localScale = sizeM;                    // 1 m 단위 상자 → m 크기를 그대로 scale에
 
         // 프리팹이면 파손주의 표시를 머티리얼 색으로 (프리팹 쪽 라벨·테이프 텍스처는 그대로 둔다)
-        if (boxPrefab != null && p.fragile)
+        if (prefab != null && p.fragile)
             foreach (var r in go.GetComponentsInChildren<Renderer>())
                 r.material.color = Color.Lerp(r.material.color, fragileColor, 0.6f);
 
         return go.transform;
+    }
+
+    /// <summary>상자 id로 모양 고르기. 같은 상자는 매번(다시 재생해도, WebGL에서도) 같은 모양</summary>
+    GameObject PickPrefab(string parcelId)
+    {
+        int count = (boxPrefab != null ? 1 : 0) + (boxVariants?.Length ?? 0);
+        if (count == 0) return null;
+
+        // string.GetHashCode는 실행 환경마다 달라질 수 있어 직접 계산
+        int h = 17;
+        foreach (char ch in parcelId) h = unchecked(h * 31 + ch);
+        int i = (h & 0x7fffffff) % count;
+
+        if (boxPrefab != null) { if (i == 0) return boxPrefab; i--; }
+        return boxVariants[i] != null ? boxVariants[i] : boxPrefab;   // 비어 있는 칸(에셋 없는 PC)은 기본 상자로
+    }
+
+    /// <summary>
+    /// 아무 상자 모델이나 "1×1×1 m, 중심 원점"으로 맞춘다.
+    /// 원점(바닥/모서리)·크기(40 cm, 31×20×25 cm …)가 모델마다 달라도, 이후엔 Cube처럼 localScale = 치수(m)만 넣으면 된다.
+    /// 월드 원점·회전 없음 상태에서 렌더러 경계 상자를 재서 축별로 나누고, 중심을 0으로 옮긴다.
+    /// </summary>
+    static Transform FitToUnitBox(GameObject model)
+    {
+        Transform t = model.transform;
+        t.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+        var renderers = model.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return t;
+        Bounds b = renderers[0].bounds;
+        for (int k = 1; k < renderers.Length; k++) b.Encapsulate(renderers[k].bounds);
+
+        Vector3 s = b.size;
+        if (s.x < 1e-4f || s.y < 1e-4f || s.z < 1e-4f) return t;
+
+        Vector3 inv = new(1f / s.x, 1f / s.y, 1f / s.z);
+        t.localScale = Vector3.Scale(t.localScale, inv);
+        t.localPosition = -Vector3.Scale(b.center, inv);   // 줄인 뒤 경계 중심이 0에 오도록
+        return t;
     }
 
     IEnumerator MoveTo(Transform t, Vector3 target, float speed)
