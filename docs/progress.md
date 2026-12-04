@@ -23,6 +23,10 @@
 - `AgvShelfCarrier`: 포장대 뒤 A(12.4, -9.2) → 로봇셀 B(21.0, -9.2) 왕복. 회전 → 직진, 리프트 10 cm 상승(선반 5.6 cm 뜸), 들고 돌 때 선반 방향 유지
 - 씬: P04의 Player(1인칭) + CameraRig(Tab 전환, 시점 버튼 Overview / 4 Packing / AGV / 6 Robot Cell) 이식, 롤테이너 RC-01(24.6, -6)에 P4 적재 12상자
 - 로봇셀 펜스는 반투명(`M_FenceMesh`), 서쪽 z -9.8 ~ -8.4에 AGV 출입구
+- 선반 3종 운반 (같은 날 추가): 노란 칸 선반 `ShelfPod`(12.4), 사진 속 Kiva 선반 `ShelfPodOpen`(10.4, 파란 기둥·흰 판 6단·검정 십자 칸막이, 물품 없음), `BoltlessPod`(14.4, `SM_PodBase` 받침대 위에 WarehousePack `BoltlessShelvingUnit` 2개를 등 맞대 올림). 모두 z -9.2, 바닥 90×90 cm
+  - 선반마다 `CarriableShelf.undersideY`(리프트 닿는 높이): ShelfPod 0.344, 나머지 0.33 → 선반 뜨는 높이 5.6 / 7 cm
+  - `AgvShelfCarrier.shelves` 배열 순서대로 하나씩: 선반 자리 → 남쪽 통로(z -10.8) → 로봇셀 입구(18.6, -9.2) → 내려놓는 자리(21.0, -9.2) → 대기 → 같은 길로 반납
+  - **`BoltlessPod` 프리팹은 `Assets/WarehousePack/`(git 미추적) 프리팹을 참조**. 팀원 PC에 이 팩이 없으면 선반 부분이 빠진다 → 팩 커밋 여부(라이선스) 결정 필요
 - 주의: Unity MCP 패키지가 Play 종료 직후 웹소켓 스레드에서 에디터를 크래시시킨 적 있음(1회). 크래시 나면 Unity 재시작 → MCP 자동 재연결
 
 ---
