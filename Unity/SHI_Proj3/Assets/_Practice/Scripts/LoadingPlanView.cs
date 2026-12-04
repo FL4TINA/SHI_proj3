@@ -14,7 +14,9 @@ public class LoadingPlanView : MonoBehaviour
     [SerializeField] Color kraft = new Color32(0xC9, 0x9A, 0x5F, 0xFF);         // #C99A5F 일반 상자
     [SerializeField] Color fragileColor = new Color32(0xD9, 0x23, 0x1A, 0xFF);  // #D9231A 파손주의
 
-    LoadingPlanDto plan;   // 불러온 계획 (Gizmo 표시용으로 보관)
+    // 불러온 계획 (Gizmo 표시용으로 보관)
+    // NonSerialized: 에디터 도메인 리로드 때 Unity가 private 필드도 복원해서 빈 DTO(배열 길이 0)가 생기는 것을 막는다
+    [System.NonSerialized] LoadingPlanDto plan;
 
     // async void 는 Unity 이벤트 함수에서만 쓴다. 안에서 난 예외는 밖에서 못 받으므로 직접 try/catch
     async void Start()
