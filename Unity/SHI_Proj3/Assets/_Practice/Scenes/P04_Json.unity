@@ -1399,6 +1399,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LoadingPlanView
   container: {fileID: 1389456657}
+  boxMaterial: {fileID: 2100000, guid: 37bb0d04350f78d4d95b4daae129e1fe, type: 2}
   kraft: {r: 0.7882353, g: 0.6039216, b: 0.37254903, a: 1}
   fragileColor: {r: 0.8509804, g: 0.13725491, b: 0.101960786, a: 1}
 --- !u!4 &1685674353

@@ -11,6 +11,9 @@ using UnityEngine;
 public class LoadingPlanView : MonoBehaviour
 {
     [SerializeField] Transform container;                                       // 상자들의 부모
+    // 상자에 쓸 URP 머티리얼 (예: M_Kraft). 비우면 Primitive 기본 머티리얼을 쓰는데,
+    // WebGL 빌드에서는 그 셰이더가 빠져 분홍색으로 나온다 → 꼭 넣을 것
+    [SerializeField] Material boxMaterial;
     [SerializeField] Color kraft = new Color32(0xC9, 0x9A, 0x5F, 0xFF);         // #C99A5F 일반 상자
     [SerializeField] Color fragileColor = new Color32(0xD9, 0x23, 0x1A, 0xFF);  // #D9231A 파손주의
 
@@ -58,7 +61,9 @@ public class LoadingPlanView : MonoBehaviour
         box.transform.localRotation = Quaternion.identity;   // rot_deg는 이미 크기 축 교환으로 반영됨
 
         // 4) 색 (URP Lit도 material.color가 Base Color에 연결됨)
-        box.GetComponent<Renderer>().material.color = p.fragile ? fragileColor : kraft;
+        var r = box.GetComponent<Renderer>();
+        if (boxMaterial != null) r.sharedMaterial = boxMaterial;   // 빌드에 셰이더가 포함되는 에셋 머티리얼
+        r.material.color = p.fragile ? fragileColor : kraft;       // .material = 상자별 복사본 → 색을 따로 바꿔도 에셋은 그대로
     }
 
     // Scene 뷰에 롤테이너 내부 크기를 노란 선으로 표시 → 상자가 삐져나오는지 눈으로 확인
