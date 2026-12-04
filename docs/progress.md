@@ -56,7 +56,8 @@
 
 ## 다음 세션 목표: Blender MCP + Unity MCP 연결
 
-- CLAUDE.md 기술 스택: Blender MCP(`claude mcp add blender uvx blender-mcp`), Unity MCP
+- Blender MCP: **설정 완료** (2026-12-04). Blender 5.3 `D:\proj3\tools\blender\blender.exe`, 애드온 "MCP for Blender" v2.1 설치·연결(포트 9876), 저장소 루트 `.mcp.json` = `uvx mcp-for-blender`. 새 세션에서 MCP 승인 필요. 작업 전 Blender에서 N → BlenderMCP 탭 → Connect
+- Unity MCP: **패키지·설정 추가** (2026-12-04). CoplayDev "MCP for Unity" `com.coplaydev.unity-mcp` v10.3.0을 `Packages/manifest.json`에 git URL(`#v10.3.0` 고정)로 추가. `.mcp.json`의 `unityMCP` = HTTP `http://localhost:8080/mcp`. Unity에서 Window → MCP for Unity → 서버 시작(전송 방식 HTTP)해야 연결됨. 상태 "Connected" 확인. 클라이언트 자동 설정(Configure)은 저장소 `.mcp.json`이 있으니 안 눌러도 됨
 - 필요한 것: Blender 설치, `uv` 설치, Blender 쪽 blender-mcp 애드온, Unity 쪽 MCP 패키지, Unity glTFast(GLB 임포트)
 - **CLAUDE.md 규칙: MCP로 장면·에셋을 크게 바꾸기 전에 git 커밋** → P4 코드는 fdd77dd로 커밋·push 완료
 - Blender는 원래 P9(랙 모델링)부터 쓰는 계획. 상자는 Blender에서 1×1×1 m 하나만 만들고 Unity에서 `dims_cm`으로 스케일

@@ -16,8 +16,8 @@
 | 영역 | 도구 |
 |---|---|
 | 엔진 | Unity 6, 빌드 타깃 WebGL |
-| 3D 모델링 | Blender + Blender MCP (`claude mcp add blender uvx blender-mcp`) |
-| 에디터 자동화 | Unity MCP (Claude Code에서 장면·프리팹·스크립트 조작) |
+| 3D 모델링 | Blender + Blender MCP (`.mcp.json`: `uvx mcp-for-blender`, 구 이름 `blender-mcp`) |
+| 에디터 자동화 | Unity MCP: CoplayDev "MCP for Unity" v10.3.0 (`manifest.json` git URL), `.mcp.json` HTTP `localhost:8080/mcp` |
 | 백엔드 (나중에) | FastAPI, REST. Unity는 `UnityWebRequest`로 호출 |
 | 게임 파트 (2단계) | LangGraph 에셋 생성 에이전트 + LangSmith 추적·평가 |
 
