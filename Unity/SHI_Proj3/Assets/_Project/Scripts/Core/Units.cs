@@ -15,6 +15,9 @@ public static class Units
     /// <summary>cm → m (벡터, x/y/z 각각)</summary>
     public static Vector3 CmToM(Vector3 cm) => cm * MetersPerCm;
 
+    /// <summary>m → cm (Unity에서 잰 거리를 JSON·지표 단위로 돌려줄 때)</summary>
+    public static float MToCm(float m) => m / MetersPerCm;
+
     /// <summary>JSON의 [x, y, z] 배열(cm) → Vector3(cm). 단위는 바꾸지 않는다</summary>
     public static Vector3 ToVector3(float[] xyz)
     {

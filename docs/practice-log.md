@@ -196,3 +196,35 @@ RobotArm (ArmController)
 - 무작위 목표 20,000개: 도달 가능 6,597개 FK 오차 최대 1.3 µm, NaN 0, 툴 각 −90° 오차 0
 - 클릭 경로: 목표 4곳 모두 도착 오차 0, 이동 중 툴 끝 높이 0~1.0 m(들어 올림), 툴 방향 (0, −1, 0)
 - 도달 불가(6, 0, 0) → 최대로 뻗어 (3.37, 0.35, 0), 마커 빨강 + "클램프" 표시
+
+## P7. 물리 쌓기 + 붕괴·무게 판정 (2026-12-07 완료)
+
+씬 `_Practice/Scenes/P07_Physics` (P05 복사, LoadingPlayer → StackRunner), 스크립트 `_Project/Scripts/Simulation/StackChecker.cs`, `_Practice/Scripts/PhysicsStackRunner.cs`, `Metrics.cs`에 지지·무게 검사 추가
+테스트 계획 `StreamingAssets/mock/loading_RC-99.json`(받침 부족), `loading_RC-98.json`(무게 위반)
+
+### 판정 두 가지
+| | 방법 | 쓰는 곳 |
+|---|---|---|
+| 예측 (`Metrics.FindUnsupported`) | 계획 좌표만으로 지지율·무게중심 계산. 항상 같은 결과 | 게임 채점, 대시보드 경고 |
+| 결과 (`StackChecker`) | 실제 물리를 돌린 뒤 계획 자세와 비교 (2 cm / 5°) | 무너지는 장면 보여 주기, 예측 검증 |
+
+무게 규칙 (`Metrics.FindHeavyOnLight`, `FindLoadedFragile`): 물리 상자는 찌그러지지 않는 강체라 무게로 망가지는 건 물리로 못 잡는다 → 받침 관계 + 규칙으로 판정
+
+### 배운 것
+- 받침 관계 = 위 상자 밑면 높이 == 아래 상자 윗면 높이(±0.5 cm) && 위에서 본 사각형이 겹침
+- 무게중심이 받침면 밖이면 넘어진다. 받침면은 맞닿은 사각형들을 감싸는 사각형으로 근사 (실제보다 약간 관대)
+- 기울기는 상자 "위쪽" 벡터끼리의 각 → 제자리 회전(yaw)은 붕괴로 안 셈
+- Rigidbody 세팅: 질량 = weight_kg, Contact Offset 0.002 m(기본 1 cm면 떠 보임), Solver Iterations 12, 마찰 0.6·탄성 0, 0.2 cm 위에서 놓기
+- 멈춘 상자 `isKinematic = true` → 물리 계산에서 빠짐 (WebGL 프레임)
+
+### 막힌 것 → 해결
+- 처음 RC-99에서 P-106(작은 상자 위 큰 상자)이 안 넘어짐 → 폭 50 cm가 P-101 옆면과 오른쪽 벽 사이에 꼭 끼어 마찰로 버팀. 예측(기하)은 옆면 마찰을 모른다는 좋은 예. 테스트 데이터는 폭 40 cm로 바꿔 틈을 줌
+- 계획을 연달아 바꾸면 바닥 상자가 튕김 → `Destroy`는 프레임 끝에 지워져서, 같은 자리의 옛 상자(kinematic)가 새 상자를 밀어냄. `SetActive(false)` 먼저
+- 새 스크립트가 컴파일 목록(`Assembly-CSharp.rsp`)에 안 들어감 → 에디터에서 파일 이름을 바꿨다 되돌려 재등록
+- Unity가 백그라운드면 Play 프레임이 멈춤 → `EditorApplication.isPaused = true` + `EditorApplication.Step()`으로 프레임을 직접 넘겨 검증
+
+### 검증
+- RC-01 샘플: 붕괴 0/12, 최대 밀림 0.06 cm, 12개 모두 얼림
+- RC-99: 붕괴 P-103(2 cm, 8°), P-104(60 cm 낙하), P-106(3 cm, 23°) = 예측 3개와 일치, 나머지 4개 최대 밀림 0.02 cm
+- RC-98: 붕괴 0, 무거운 것 위 P-202(9 kg) → P-201(1 kg), 파손주의 위 짐 P-204 → P-203
+- 계획 연달아 전환(RC-99 → RC-99 → RC-01)해도 결과 같음

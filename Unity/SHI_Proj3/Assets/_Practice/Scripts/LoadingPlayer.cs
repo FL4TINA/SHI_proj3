@@ -221,7 +221,7 @@ public class LoadingPlayer : MonoBehaviour
     /// 원점(바닥/모서리)·크기(40 cm, 31×20×25 cm …)가 모델마다 달라도, 이후엔 Cube처럼 localScale = 치수(m)만 넣으면 된다.
     /// 월드 원점·회전 없음 상태에서 렌더러 경계 상자를 재서 축별로 나누고, 중심을 0으로 옮긴다.
     /// </summary>
-    static Transform FitToUnitBox(GameObject model)
+    public static Transform FitToUnitBox(GameObject model)
     {
         Transform t = model.transform;
         t.SetPositionAndRotation(Vector3.zero, Quaternion.identity);

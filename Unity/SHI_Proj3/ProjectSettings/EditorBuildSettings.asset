@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Practice/Scenes/P06_IK.unity
+    guid: 57ef398cf0a320544b3578e00c5a44a4
+  - enabled: 1
     path: Assets/_Practice/Scenes/P11_AgvShelf.unity
     guid: b6a2dd82720f71847bffe0d10c1d7bde
   - enabled: 1

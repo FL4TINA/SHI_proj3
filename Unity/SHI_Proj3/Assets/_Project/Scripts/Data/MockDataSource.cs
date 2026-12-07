@@ -13,6 +13,9 @@ using UnityEngine.Networking;
 /// </summary>
 public class MockDataSource : IDataSource
 {
+    /// <summary>loading.json에 들어 있는 기본 롤테이너 id</summary>
+    public const string DefaultContainer = "RC-01";
+
     readonly string baseUrl;   // .../StreamingAssets/mock
 
     public MockDataSource()
@@ -49,13 +52,16 @@ public class MockDataSource : IDataSource
 
     public async Task<LoadingPlanDto> GetLoadingPlan(string containerId)
     {
-        // mock은 파일 하나뿐이라 containerId는 지금은 쓰지 않는다 (API 구현에서 사용)
-        string json = await LoadText("loading.json");
+        // 기본 계획(RC-01)은 loading.json. 다른 id는 loading_{id}.json (P7 테스트용 RC-98, RC-99 …)
+        string file = string.IsNullOrEmpty(containerId) || containerId == DefaultContainer
+            ? "loading.json"
+            : $"loading_{containerId}.json";
+        string json = await LoadText(file);
         var plan = JsonUtility.FromJson<LoadingPlanDto>(json);   // 최상위가 { } 객체 → 바로 변환
 
         // placements가 비어 있으면 대부분 DTO 필드 이름이 JSON 키와 다른 경우
         if (plan?.placements == null || plan.placements.Length == 0)
-            Debug.LogWarning("loading.json: placements가 비어 있음. LoadingPlanDto 필드 이름을 확인하세요.");
+            Debug.LogWarning($"{file}: placements가 비어 있음. LoadingPlanDto 필드 이름을 확인하세요.");
 
         return plan;
     }

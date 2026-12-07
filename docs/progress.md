@@ -14,8 +14,19 @@
 | P3 오빗 카메라 | ✅ 완료 | `P03_Orbit`, `OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs` | [p03](https://fl4tina.github.io/SHI_proj3-demo/p03/) |
 | P4 JSON 로딩 + 상자 생성 | 🟡 에디터 확인, WebGL은 P11 빌드 안에서 확인. practice-log P4 기록·단독 데모 남음 | `P04_Json`, `LoadingPlanView.cs`, 데이터 계층 | - |
 | P5 적재 계획 재생 | ✅ 에디터 확인 (WebGL 데모 미배포) | `P05_Loading`, `LoadingPlayer.cs`, `Metrics.cs` | - |
-| P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | - |
-| P7~P10 | ⬜ 미착수 | | |
+| P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | https://fl4tina.github.io/SHI_proj3-demo/p06/ |
+| P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터 확인 (WebGL 미배포) | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | - |
+| P8~P10 | ⬜ 미착수 | | |
+
+### P7 메모 (2026-12-07)
+
+- `Metrics` 추가 (물리 없이 계획만으로): `FindSupports`(받침 관계, 높이 ±0.5 cm), `SupportRatios`, `FindUnsupported`(지지율 < 50 % 또는 무게중심이 받침면 밖), `FindHeavyOnLight`, `FindLoadedFragile`. 한도는 `// TODO(팀 확정)` 상수
+- `StackChecker`(순수): 계획 자세 vs 물리 후 자세 → 2 cm 넘게 밀리거나 5° 넘게 기울면 붕괴
+- `PhysicsStackRunner`(`_Practice`): order대로 0.2 cm 위에서 놓기 → 2 s + 잠들 때까지 대기 → 판정 → 멈춘 상자 kinematic. 바닥·좌·우·뒤 콜라이더 자동 생성(앞 −z 열림). 오른쪽 위 버튼으로 RC-01 / RC-99 / RC-98 전환
+- `MockDataSource.GetLoadingPlan(id)`: RC-01 → `loading.json`, 그 밖 → `loading_{id}.json`. 테스트 계획 RC-99(받침 부족), RC-98(무게 위반)
+- `Units.MToCm` 추가, `LoadingPlayer.FitToUnitBox` public으로
+- 결과: RC-01 붕괴 0/12, RC-99 붕괴 3/7(P-103, P-104, P-106 = 예측과 일치), RC-98 붕괴 0 + 무거운 것 위 1 + 파손주의 위 짐 1
+- 주의: 새 스크립트가 Unity 컴파일 목록에 안 들어가는 일이 있었음 → 에디터에서 파일 이름 바꿨다 되돌리니 해결
 
 ### P6 메모 (2026-12-04)
 

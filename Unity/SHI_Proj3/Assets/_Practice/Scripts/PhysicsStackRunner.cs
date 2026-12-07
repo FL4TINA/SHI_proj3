@@ -1,0 +1,325 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+/// <summary>
+/// P7 물리 쌓기 + 붕괴 감지 실행기. 판정 숫자는 StackChecker·Metrics(순수 C#)가 내고, 여기서는 물리만 굴린다.
+///
+/// 순서:
+///   1) 계획 불러오기 → 물리 없이 미리 검사 (Metrics: 지지율 예측, 무거운 것 위, 파손주의 위 짐)
+///   2) order 순서로 상자를 계획 위치 조금 위(dropGap)에 놓고 Rigidbody를 켠다 (실제 적재처럼 하나씩)
+///   3) 다 놓은 뒤 settleTime 기다리고, 모두 잠들 때까지(최대 maxWait) 더 기다린다
+///   4) 계획 자세 vs 실제 자세 → StackChecker로 붕괴 판정. 예측(Metrics)과 결과(물리)를 비교해서 보여 준다
+///   5) 멈춘 상자는 isKinematic = true 로 얼린다 → 물리 계산에서 빠져 WebGL 프레임을 아낀다
+///
+/// 색: 붕괴 = 빨강, 무게 규칙 위반 = 노랑, 파손주의 = 옅은 색
+///
+/// 씬 구성: Container(롤테이너 내부 원점, P5와 같음)에 연결. 벽·바닥 콜라이더는 내부 치수로 자동 생성 (앞면 −z는 열려 있음)
+/// </summary>
+public class PhysicsStackRunner : MonoBehaviour
+{
+    [Header("References")]
+    [SerializeField] Transform container;            // 롤테이너 내부 원점 = 왼쪽 앞 바닥 모서리
+    [Tooltip("상자 모델 (SM_Parcel 프리팹). 비우면 Cube")]
+    [SerializeField] GameObject boxPrefab;
+    [Tooltip("boxPrefab이 없을 때 Cube에 입힐 URP 머티리얼 (WebGL 분홍색 방지)")]
+    [SerializeField] Material boxMaterial;
+
+    [Header("Plans (StreamingAssets/mock/loading_{id}.json, RC-01은 loading.json)")]
+    [SerializeField] string[] planIds = { "RC-01", "RC-99", "RC-98" };
+    [SerializeField] int startPlan;
+    [SerializeField] bool autoRun = true;
+
+    [Header("Physics")]
+    [Tooltip("계획 위치보다 이만큼 위에서 놓는다 (cm). 딱 붙여 만들면 접촉면에서 튀어 오른다")]
+    [SerializeField] float dropGapCm = 0.2f;
+    [SerializeField] float placeInterval = 0.35f;     // 상자 사이 간격 s
+    [SerializeField] float settleTime = 2f;           // 다 놓은 뒤 최소 대기 s
+    [SerializeField] float maxWait = 8f;              // 잠들기를 기다리는 최대 시간 s
+    [SerializeField] float friction = 0.6f;
+    [Tooltip("콜라이더 접촉 여유 (m). 기본 0.01 m면 상자 사이가 1 cm 떠 보이고 쌓은 더미가 떨린다")]
+    [SerializeField] float contactOffset = 0.002f;
+    [SerializeField] int solverIterations = 12;       // 기본 6. 쌓인 더미는 반복을 늘려야 덜 흔들린다
+    [SerializeField] bool freezeWhenSettled = true;
+    [SerializeField] float wallThickness = 0.03f;
+
+    [Header("View")]
+    [SerializeField] bool showGui = true;
+    [SerializeField] Color kraft = new Color32(0xC9, 0x9A, 0x5F, 0xFF);
+    [SerializeField] Color collapsedColor = new Color32(0xD9, 0x23, 0x1A, 0xFF);   // 파손 빨강
+    [SerializeField] Color weightColor = new Color32(0xFF, 0xC4, 0x00, 0xFF);      // 안전 노랑
+
+    // ---- 결과 (UI·테스트가 읽는다) ----
+    public string PlanId { get; private set; }
+    public string Status { get; private set; } = "";
+    public bool Done { get; private set; }
+    public List<StackChecker.BoxResult> Results { get; private set; } = new();
+    public List<string> Predicted { get; private set; } = new();                       // 물리 없이 예측한 붕괴
+    public List<(string upper, string lower)> HeavyOnLight { get; private set; } = new();
+    public List<(string fragile, string upper)> LoadedFragile { get; private set; } = new();
+    public List<(string a, string b)> Overlaps { get; private set; } = new();
+    public int Collapsed => StackChecker.CountCollapsed(Results);
+    public int Frozen { get; private set; }
+
+    /// <summary>판정이 끝날 때마다 (계획 id, 붕괴 수). P8 대시보드·게임 정산이 받는다</summary>
+    public event Action<string, int> Evaluated;
+
+    readonly List<Rigidbody> bodies = new();
+    readonly List<StackChecker.Pose> planned = new();
+    readonly List<string> ids = new();
+    Transform boxesRoot, wallsRoot;
+    PhysicsMaterial physicsMat;
+    Coroutine running;
+    int runToken;   // 계획을 바꾸면 이전 로딩 결과를 버리기 위한 번호
+
+    void Start()
+    {
+        physicsMat = new PhysicsMaterial("Box")
+        {
+            dynamicFriction = friction,
+            staticFriction = friction,
+            bounciness = 0f,
+            frictionCombine = PhysicsMaterialCombine.Average,
+            bounceCombine = PhysicsMaterialCombine.Minimum,
+        };
+        if (autoRun && planIds.Length > 0) RunPlan(planIds[Mathf.Clamp(startPlan, 0, planIds.Length - 1)]);
+    }
+
+    /// <summary>계획 하나를 불러와 처음부터 쌓는다</summary>
+    public async void RunPlan(string id)
+    {
+        int token = ++runToken;
+        if (running != null) StopCoroutine(running);
+        Clear();
+        PlanId = id;
+        Done = false;
+        Status = "불러오는 중…";
+
+        LoadingPlanDto plan;
+        try
+        {
+            plan = await new MockDataSource().GetLoadingPlan(id);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            Status = "불러오기 실패: " + id;
+            return;
+        }
+        if (this == null || token != runToken) return;   // 기다리는 동안 파괴됐거나 다른 계획을 눌렀으면 버린다
+
+        running = StartCoroutine(Run(plan));
+    }
+
+    IEnumerator Run(LoadingPlanDto plan)
+    {
+        List<PlacementDto> ordered = plan.placements.OrderBy(p => p.order).ToList();
+        Vector3 innerCm = Units.ToVector3(plan.container_inner_cm);
+        BuildWalls(Units.CmToM(innerCm));
+
+        // 1) 물리 없이 미리 검사 (Metrics 한 곳에서만 계산)
+        Overlaps = Metrics.FindOverlaps(ordered);
+        Predicted = Metrics.FindUnsupported(ordered);
+        HeavyOnLight = Metrics.FindHeavyOnLight(ordered);
+        LoadedFragile = Metrics.FindLoadedFragile(ordered);
+        if (Overlaps.Count > 0)
+            Debug.LogWarning($"[P7] {plan.container}: 겹친 상자 {Overlaps.Count}쌍 → 물리 엔진이 서로 밀어내며 튕길 수 있음");
+
+        // 2) 하나씩 놓기
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            Status = $"놓는 중 {i + 1} / {ordered.Count}";
+            CreateBox(ordered[i]);
+            yield return new WaitForSeconds(placeInterval);
+        }
+
+        // 3) 안정될 때까지 기다리기
+        Status = "안정 대기…";
+        yield return new WaitForSeconds(settleTime);
+        float waited = settleTime;
+        while (waited < maxWait && bodies.Any(b => !b.IsSleeping()))
+        {
+            waited += Time.deltaTime;
+            yield return null;
+        }
+
+        // 4) 판정
+        var actual = new List<StackChecker.Pose>(bodies.Count);
+        foreach (var rb in bodies)
+            actual.Add(new StackChecker.Pose(container.InverseTransformPoint(rb.position),
+                                             Quaternion.Inverse(container.rotation) * rb.rotation));
+        Results = StackChecker.Evaluate(ids, planned, actual);
+
+        // 5) 멈춘 상자 얼리기 (계속 움직이는 상자는 그대로 둔다)
+        Frozen = 0;
+        if (freezeWhenSettled)
+            foreach (var rb in bodies)
+                if (rb.IsSleeping() || rb.linearVelocity.sqrMagnitude < 1e-4f)
+                {
+                    rb.isKinematic = true;
+                    Frozen++;
+                }
+
+        Recolor(ordered);
+        Done = true;
+        Status = $"완료 ({waited:F1} s)";
+        running = null;
+
+        var actualIds = Results.Where(r => r.Collapsed).Select(r => r.Id).ToList();
+        bool match = actualIds.OrderBy(x => x).SequenceEqual(Predicted.OrderBy(x => x));
+        Debug.Log($"[P7] {plan.container}: 붕괴 {actualIds.Count}/{ids.Count} [{string.Join(", ", actualIds)}], " +
+                  $"예측 [{string.Join(", ", Predicted)}] {(match ? "일치" : "불일치")}, " +
+                  $"무거운 것 위 {HeavyOnLight.Count}, 파손주의 위 짐 {LoadedFragile.Count}, 얼림 {Frozen}/{bodies.Count}");
+        Evaluated?.Invoke(plan.container, actualIds.Count);
+    }
+
+    // ───────────── 상자·벽 ─────────────
+
+    void CreateBox(PlacementDto p)
+    {
+        Vector3 sizeCm = BoxGeometry.SizeCm(p.dims_cm, p.rot_deg);
+        Vector3 centerCm = BoxGeometry.CenterCm(Units.ToVector3(p.pos_cm), sizeCm);
+        Vector3 centerM = Units.CmToM(centerCm);
+
+        var go = new GameObject(p.parcel);
+        go.transform.SetParent(boxesRoot, false);
+        go.transform.localPosition = centerM + Vector3.up * Units.CmToM(dropGapCm);
+        go.transform.localRotation = Quaternion.identity;
+        go.transform.localScale = Units.CmToM(sizeCm);     // 1 m 단위 상자 → 치수(m)를 그대로 scale에
+
+        // 모양: 1×1×1 모델을 자식으로. 모델에 달린 콜라이더는 끈다 (루트 BoxCollider 하나만 쓴다)
+        GameObject visual;
+        if (boxPrefab != null)
+        {
+            visual = LoadingPlayer.FitToUnitBox(Instantiate(boxPrefab)).gameObject;
+            visual.transform.SetParent(go.transform, false);
+        }
+        else
+        {
+            visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            visual.transform.SetParent(go.transform, false);
+            if (boxMaterial != null) visual.GetComponent<Renderer>().sharedMaterial = boxMaterial;
+        }
+        foreach (var c in visual.GetComponentsInChildren<Collider>())
+        {
+            c.enabled = false;
+            Destroy(c);
+        }
+
+        // 물리: 크기는 transform scale이 늘려 주므로 BoxCollider는 기본 1×1×1 그대로
+        var col = go.AddComponent<BoxCollider>();
+        col.sharedMaterial = physicsMat;
+        col.contactOffset = contactOffset;
+
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = Mathf.Max(0.1f, p.weight_kg);             // 무게가 없으면 0.1 kg (질량 0은 불가)
+        rb.solverIterations = solverIterations;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+        Tint(go, p.fragile ? Color.Lerp(kraft, Color.white, 0.45f) : kraft);
+
+        bodies.Add(rb);
+        ids.Add(p.parcel);
+        planned.Add(new StackChecker.Pose(centerM, Quaternion.identity));   // 판정 기준은 dropGap 없는 계획 위치
+    }
+
+    /// <summary>롤테이너 바닥 + 좌·우·뒤 벽 (앞면 −z는 열림). Container 로컬, 내부 치수 m</summary>
+    void BuildWalls(Vector3 innerM)
+    {
+        float t = wallThickness;
+        Wall("Floor", new Vector3(innerM.x * 0.5f, -t * 0.5f, innerM.z * 0.5f), new Vector3(innerM.x + 2 * t, t, innerM.z + 2 * t));
+        Wall("Left", new Vector3(-t * 0.5f, innerM.y * 0.5f, innerM.z * 0.5f), new Vector3(t, innerM.y, innerM.z));
+        Wall("Right", new Vector3(innerM.x + t * 0.5f, innerM.y * 0.5f, innerM.z * 0.5f), new Vector3(t, innerM.y, innerM.z));
+        Wall("Back", new Vector3(innerM.x * 0.5f, innerM.y * 0.5f, innerM.z + t * 0.5f), new Vector3(innerM.x + 2 * t, innerM.y, t));
+    }
+
+    void Wall(string wallName, Vector3 center, Vector3 size)
+    {
+        var go = new GameObject(wallName);
+        go.transform.SetParent(wallsRoot, false);
+        var col = go.AddComponent<BoxCollider>();
+        col.center = center;
+        col.size = size;
+        col.sharedMaterial = physicsMat;
+        col.contactOffset = contactOffset;
+    }
+
+    void Clear()
+    {
+        bodies.Clear();
+        planned.Clear();
+        ids.Clear();
+        Results = new List<StackChecker.BoxResult>();
+        // Destroy는 프레임 끝에 지워진다. 그 전에 새 상자가 생기면 같은 자리의 옛 상자(얼린 kinematic)에 밀려 튕긴다
+        // → 먼저 SetActive(false)로 콜라이더를 즉시 끄고 지운다
+        foreach (var root in new[] { boxesRoot, wallsRoot })
+        {
+            if (!root) continue;
+            root.gameObject.SetActive(false);
+            Destroy(root.gameObject);
+        }
+        boxesRoot = NewChild("_Boxes");
+        wallsRoot = NewChild("_Walls");
+    }
+
+    Transform NewChild(string childName)
+    {
+        var t = new GameObject(childName).transform;
+        t.SetParent(container, false);
+        return t;
+    }
+
+    void Recolor(List<PlacementDto> ordered)
+    {
+        var weightIds = new HashSet<string>();
+        foreach (var (u, l) in HeavyOnLight) { weightIds.Add(u); weightIds.Add(l); }
+        foreach (var (f, u) in LoadedFragile) { weightIds.Add(f); weightIds.Add(u); }
+
+        for (int i = 0; i < bodies.Count; i++)
+        {
+            if (Results[i].Collapsed) Tint(bodies[i].gameObject, collapsedColor);
+            else if (weightIds.Contains(ids[i])) Tint(bodies[i].gameObject, weightColor);
+        }
+    }
+
+    static void Tint(GameObject go, Color c)
+    {
+        foreach (var r in go.GetComponentsInChildren<Renderer>()) r.material.color = c;   // .material = 상자별 복사본
+    }
+
+    // ───────────── 화면 ─────────────
+
+    void OnGUI()
+    {
+        if (!showGui) return;
+        GUILayout.BeginArea(new Rect(Screen.width - 350, 10, 340, 330), GUI.skin.box);
+        GUILayout.Label($"P7 물리 쌓기 · {PlanId}   {Status}");
+
+        GUILayout.BeginHorizontal();
+        foreach (string id in planIds)
+            if (GUILayout.Button(id)) RunPlan(id);
+        GUILayout.EndHorizontal();
+
+        GUILayout.Label($"[예측] 받침 부족: {List(Predicted)}");
+        GUILayout.Label($"[무게] 무거운 것 위: {List(HeavyOnLight.Select(x => $"{x.upper}→{x.lower}"))}");
+        GUILayout.Label($"[무게] 파손주의 위 짐: {List(LoadedFragile.Select(x => $"{x.upper}→{x.fragile}"))}");
+        if (Overlaps.Count > 0) GUILayout.Label($"[경고] 겹침 {Overlaps.Count}쌍");
+
+        if (Done)
+        {
+            GUILayout.Label($"[물리] 붕괴 {Collapsed} / {Results.Count}   얼림 {Frozen}");
+            foreach (var r in Results.Where(r => r.Collapsed))
+                GUILayout.Label($"   {r.Id}: 밀림 {r.ShiftCm:F1} cm, 기울기 {r.TiltDeg:F0}°");
+        }
+        GUILayout.EndArea();
+    }
+
+    static string List(IEnumerable<string> items)
+    {
+        string s = string.Join(", ", items);
+        return s.Length == 0 ? "없음" : s;
+    }
+}

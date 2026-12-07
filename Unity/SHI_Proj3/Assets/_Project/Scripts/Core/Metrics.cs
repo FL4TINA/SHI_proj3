@@ -86,4 +86,155 @@ public static class Metrics
         foreach (var p in placements) sum += ToBox(p).Volume;
         return sum / inner;
     }
+
+    // ───────────── P7: 지지 관계 · 안정성 예측 · 무게 규칙 (물리 없이 계획만으로 계산) ─────────────
+
+    /// <summary>
+    /// 위 상자 밑면과 아래 상자 윗면이 "같은 높이"로 보는 허용 오차 (cm).
+    /// 계획 좌표가 30.0 / 30.000002 처럼 어긋나도 맞닿은 것으로 본다. 0.5 cm 이상 떠 있으면 받치지 않는 것.
+    /// </summary>
+    public const float ContactToleranceCm = 0.5f;
+
+    // TODO(팀 확정) 밑면의 몇 % 이상이 받쳐져야 "안정"인가. 50 % 미만이면 무게중심이 안에 있어도 불안정으로 본다
+    public const float MinSupportRatio = 0.5f;
+
+    // TODO(팀 확정) 위 상자가 아래 상자보다 이만큼(kg) 넘게 무거우면 위반. 0이면 조금이라도 무거우면 위반
+    public const float HeavyOnLightToleranceKg = 0f;
+
+    /// <summary>위 상자 하나가 아래 상자(또는 바닥) 하나에 얹힌 관계. lower가 null이면 롤테이너 바닥</summary>
+    public readonly struct Support
+    {
+        public readonly int Upper;       // placements 인덱스
+        public readonly int Lower;       // placements 인덱스, 바닥이면 -1
+        public readonly Rect Contact;    // 맞닿은 면 (x, z 평면, cm)
+
+        public Support(int upper, int lower, Rect contact)
+        {
+            Upper = upper;
+            Lower = lower;
+            Contact = contact;
+        }
+
+        public bool IsFloor => Lower < 0;
+        public float Area => Contact.width * Contact.height;
+    }
+
+    /// <summary>
+    /// 모든 "받침" 관계. 위 상자 밑면 높이 == 아래 상자 윗면 높이(±허용 오차)이고, 위에서 볼 때(x·z) 면이 겹치면 받친다.
+    /// 밑면 높이가 0이면 롤테이너 바닥이 받친다 (바닥 전체가 받침면)
+    /// </summary>
+    public static List<Support> FindSupports(IReadOnlyList<PlacementDto> placements, float tolCm = ContactToleranceCm)
+    {
+        var boxes = new BoxCm[placements.Count];
+        for (int i = 0; i < boxes.Length; i++) boxes[i] = ToBox(placements[i]);
+
+        var result = new List<Support>();
+        for (int u = 0; u < boxes.Length; u++)
+        {
+            BoxCm up = boxes[u];
+            if (up.Min.y <= tolCm)
+            {
+                result.Add(new Support(u, -1, Footprint(up)));
+                continue;
+            }
+            for (int l = 0; l < boxes.Length; l++)
+            {
+                if (l == u) continue;
+                BoxCm low = boxes[l];
+                if (Mathf.Abs(up.Min.y - low.Max.y) > tolCm) continue;
+                if (TryIntersect(Footprint(up), Footprint(low), out Rect contact))
+                    result.Add(new Support(u, l, contact));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>상자를 위에서 본 사각형 (x → Rect.x, z → Rect.y)</summary>
+    static Rect Footprint(in BoxCm b) => Rect.MinMaxRect(b.Min.x, b.Min.z, b.Max.x, b.Max.z);
+
+    static bool TryIntersect(Rect a, Rect b, out Rect r)
+    {
+        float xMin = Mathf.Max(a.xMin, b.xMin), xMax = Mathf.Min(a.xMax, b.xMax);
+        float yMin = Mathf.Max(a.yMin, b.yMin), yMax = Mathf.Min(a.yMax, b.yMax);
+        r = Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        return xMax - xMin > EpsilonCm && yMax - yMin > EpsilonCm;   // 모서리만 닿은 것은 받침 아님
+    }
+
+    /// <summary>상자별 지지율 = 받쳐진 밑면 넓이 / 밑면 넓이 (0~1). 바닥에 놓이면 1</summary>
+    public static float[] SupportRatios(IReadOnlyList<PlacementDto> placements, List<Support> supports = null)
+    {
+        supports ??= FindSupports(placements);
+        var ratios = new float[placements.Count];
+        foreach (var s in supports)
+        {
+            BoxCm up = ToBox(placements[s.Upper]);
+            float bottom = (up.Max.x - up.Min.x) * (up.Max.z - up.Min.z);
+            if (bottom > 0f) ratios[s.Upper] += s.Area / bottom;
+        }
+        for (int i = 0; i < ratios.Length; i++) ratios[i] = Mathf.Min(ratios[i], 1f);   // 아래 상자끼리 겹친 계획이면 1을 넘을 수 있음
+        return ratios;
+    }
+
+    /// <summary>
+    /// 계획만 보고 "무너질 것"으로 예측되는 상자 id. 둘 중 하나라도 해당하면 불안정:
+    ///   1) 지지율 &lt; minRatio
+    ///   2) 무게중심(상자 중심)을 위에서 내려 봤을 때 받침면 밖
+    ///      받침면 = 맞닿은 사각형들을 모두 감싸는 사각형 (실제 받침 다각형보다 약간 넓다 → 관대한 근사)
+    /// 연쇄 붕괴(아래 상자가 무너져 위 상자도 무너짐)는 세지 않는다. 그건 물리 시뮬레이션(StackChecker)이 본다
+    /// </summary>
+    public static List<string> FindUnsupported(IReadOnlyList<PlacementDto> placements, float minRatio = MinSupportRatio)
+    {
+        var supports = FindSupports(placements);
+        float[] ratios = SupportRatios(placements, supports);
+
+        var result = new List<string>();
+        for (int i = 0; i < placements.Count; i++)
+        {
+            BoxCm b = ToBox(placements[i]);
+            Vector2 com = new((b.Min.x + b.Max.x) * 0.5f, (b.Min.z + b.Max.z) * 0.5f);
+
+            bool any = false;
+            Rect hull = default;
+            foreach (var s in supports)
+            {
+                if (s.Upper != i) continue;
+                hull = any ? Rect.MinMaxRect(Mathf.Min(hull.xMin, s.Contact.xMin), Mathf.Min(hull.yMin, s.Contact.yMin),
+                                             Mathf.Max(hull.xMax, s.Contact.xMax), Mathf.Max(hull.yMax, s.Contact.yMax))
+                           : s.Contact;
+                any = true;
+            }
+
+            bool comInside = any && com.x >= hull.xMin - EpsilonCm && com.x <= hull.xMax + EpsilonCm
+                                 && com.y >= hull.yMin - EpsilonCm && com.y <= hull.yMax + EpsilonCm;
+            if (ratios[i] < minRatio || !comInside) result.Add(placements[i].parcel);
+        }
+        return result;
+    }
+
+    /// <summary>무거운 상자가 가벼운 상자 위에 바로 얹힌 쌍 (upper = 무거운 위 상자, lower = 가벼운 아래 상자)</summary>
+    public static List<(string upper, string lower)> FindHeavyOnLight(IReadOnlyList<PlacementDto> placements,
+        float toleranceKg = HeavyOnLightToleranceKg)
+    {
+        var result = new List<(string, string)>();
+        foreach (var s in FindSupports(placements))
+        {
+            if (s.IsFloor) continue;
+            PlacementDto up = placements[s.Upper], low = placements[s.Lower];
+            if (up.weight_kg > low.weight_kg + toleranceKg) result.Add((up.parcel, low.parcel));
+        }
+        return result;
+    }
+
+    /// <summary>파손주의 상자 위에 다른 상자가 얹힌 쌍 (fragile = 깔린 파손주의 상자, upper = 얹힌 상자)</summary>
+    public static List<(string fragile, string upper)> FindLoadedFragile(IReadOnlyList<PlacementDto> placements)
+    {
+        var result = new List<(string, string)>();
+        foreach (var s in FindSupports(placements))
+        {
+            if (s.IsFloor) continue;
+            PlacementDto low = placements[s.Lower];
+            if (low.fragile) result.Add((low.parcel, placements[s.Upper].parcel));
+        }
+        return result;
+    }
 }
