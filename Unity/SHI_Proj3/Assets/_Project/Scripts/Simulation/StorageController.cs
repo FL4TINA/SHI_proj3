@@ -426,6 +426,10 @@ public class StorageController : MonoBehaviour
         go.name = StorageGrid.SlotId(slot);
         var spec = RackSpec.Gtp;
         go.AddComponent<CarriableShelf>().Init(Units.CmToM(spec.UndersideCm), new Vector2(Units.CmToM(spec.OuterWidthCm), Units.CmToM(spec.OuterDepthCm)));
+        // 들려 다니는 선반도 1인칭이 뚫고 지나가지 않게 (제자리 선반은 CenterGraybox의 블록 벽이 막음)
+        var col = go.AddComponent<BoxCollider>();
+        col.size = StorageGrid.RackSize;
+        col.center = Vector3.up * StorageGrid.RackSize.y / 2f;
         BuildBoxChildren(slot, go.transform);
         spawned[slot] = go.transform;
         away[slot] = true;

@@ -36,6 +36,10 @@ public class AgvShelfCarrier : MonoBehaviour
     [Tooltip("선반에 CarriableShelf가 없을 때 쓰는 아랫면 높이 (m)")]
     [SerializeField] float defaultUndersideY = 0.30f;
 
+    [Header("Safety")]
+    [Tooltip("사람(1인칭 CharacterController)이 AGV·들고 있는 선반 바깥에서 이 거리 안, 가는 쪽에 있으면 멈춘다 (m)")]
+    [SerializeField] float stopDistance = 0.8f;
+
     [Header("Mode")]
     [Tooltip("켜면 shelves 목록을 혼자 계속 운반 (P11). 끄면 다른 스크립트가 아래 공개 코루틴으로 시킨다 (P10 StorageController)")]
     [SerializeField] bool autoRun = true;
@@ -52,8 +56,25 @@ public class AgvShelfCarrier : MonoBehaviour
     Quaternion carriedYaw;   // 들고 있는 동안 고정할 선반 방향
     readonly List<Vector3> homes = new();
 
+    CharacterController person;   // 1인칭 플레이어 (없으면 안전 정지 안 함)
+    Behaviour walker;             // 그 플레이어의 FirstPersonController. 오빗 보기에선 꺼져 있고 몸만 남아 있으므로 그때는 무시
+
+    void Awake()
+    {
+        // 1인칭이 AGV를 뚫고 지나가지 않게: 차체 크기 충돌 상자 + 움직이는 충돌체용 kinematic Rigidbody
+        if (GetComponent<Collider>() == null)
+        {
+            var box = gameObject.AddComponent<BoxCollider>();
+            box.size = Units.CmToM(new Vector3(AgvSpec.WidthCm, AgvSpec.LiftTopCm, AgvSpec.LengthCm));
+            box.center = Vector3.up * box.size.y / 2f;
+        }
+        if (GetComponent<Rigidbody>() == null) gameObject.AddComponent<Rigidbody>().isKinematic = true;
+    }
+
     void Start()
     {
+        person = FindFirstObjectByType<CharacterController>();
+        if (person != null) walker = person.GetComponent("FirstPersonController") as Behaviour;   // _Practice 스크립트라 이름으로 찾음
         liftRestLocalY = lift.localPosition.y;
         if (shelves != null) foreach (var s in shelves) homes.Add(s != null ? s.position : Vector3.zero);
         if (autoRun) StartCoroutine(Run());
@@ -165,8 +186,9 @@ public class AgvShelfCarrier : MonoBehaviour
         if (angle < 0.5f) { transform.rotation = goal; yield break; }
 
         float duration = angle / turnSpeed;
-        for (float t = 0f; t < duration; t += Time.deltaTime)
+        for (float t = 0f; t < duration; )
         {
+            if (!SafetyHold(Vector3.zero)) t += Time.deltaTime;
             transform.rotation = Quaternion.Slerp(start, goal, EaseInOut(t / duration));
             yield return null;
         }
@@ -177,13 +199,46 @@ public class AgvShelfCarrier : MonoBehaviour
     {
         Vector3 start = transform.position;
         target.y = start.y;
+        Vector3 dir = Flat(target - start).normalized;
         float duration = Mathf.Max(0.2f, Vector3.Distance(start, target) / moveSpeed);
-        for (float t = 0f; t < duration; t += Time.deltaTime)
+        for (float t = 0f; t < duration; )
         {
+            if (!SafetyHold(dir)) t += Time.deltaTime;   // 사람이 앞에 있으면 시간을 멈춰 그 자리에 선다
             transform.position = Vector3.Lerp(start, target, EaseInOut(t / duration));
             yield return null;
         }
         transform.position = target;
+    }
+
+    // ───────────── 안전 정지 ─────────────
+
+    string heldStatus;   // 정지 전 상태 문구 (풀리면 되돌림)
+
+    /// <summary>
+    /// 사람이 가까우면 true (멈춤). 거리는 AGV(선반을 들었으면 선반) 바닥 사각형 바깥에서 잰다.
+    /// moveDir가 있으면 가는 쪽(앞 반쪽)에 있을 때만, 없으면(제자리 회전) 어느 쪽이든.
+    /// </summary>
+    bool SafetyHold(Vector3 moveDir)
+    {
+        bool walking = person != null && person.enabled && person.gameObject.activeInHierarchy && (walker == null || walker.enabled);
+        bool hold = walking && PersonNear(moveDir);
+        if (hold && heldStatus == null) { heldStatus = Status; Status = "사람 감지 · 정지"; }
+        else if (!hold && heldStatus != null) { Status = heldStatus; heldStatus = null; }
+        return hold;
+    }
+
+    bool PersonNear(Vector3 moveDir)
+    {
+        Vector3 rel = Flat(person.transform.position - transform.position);
+        if (moveDir != Vector3.zero && Vector3.Dot(rel, moveDir) <= 0f) return false;   // 뒤쪽은 무시
+        // 바닥 사각형(반 크기)과 사람 사이 거리
+        Vector3 half = carried != null
+            ? Units.CmToM(new Vector3(RackSpec.Gtp.OuterWidthCm, 0f, RackSpec.Gtp.OuterDepthCm)) / 2f
+            : Units.CmToM(new Vector3(AgvSpec.WidthCm, 0f, AgvSpec.LengthCm)) / 2f;
+        Quaternion yaw = carried != null ? carriedYaw : transform.rotation;
+        Vector3 local = Quaternion.Inverse(yaw) * rel;
+        float dx = Mathf.Max(0f, Mathf.Abs(local.x) - half.x), dz = Mathf.Max(0f, Mathf.Abs(local.z) - half.z);
+        return Mathf.Sqrt(dx * dx + dz * dz) < stopDistance + person.radius;
     }
 
     // ───────────── 리프트 ─────────────

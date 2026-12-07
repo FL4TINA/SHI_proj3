@@ -143,11 +143,21 @@ public class CenterGraybox : MonoBehaviour
         foreach (float x in StorageGrid.VerticalLaneXs())
             Box(g, $"Lane_X{x:0.0}", new Vector3(x, 0.012f, center.z), new Vector3(0.06f, 0.004f, d), laneLine, false);
 
-        // 1인칭으로 못 들어가게 막는 투명 벽 (렌더러 없음). 정차 칸 쪽 앞 레인까지 포함
-        var block = new GameObject("NoWalk_Storage");
-        block.transform.SetParent(g, false);
-        block.transform.position = new Vector3(center.x, 1.5f, center.z);
-        block.AddComponent<BoxCollider>().size = new Vector3(w, 3f, d);
+        // 1인칭: 레인은 걸어 다니고 선반 블록만 막는다 (렌더러 없는 투명 벽, 블록마다 하나).
+        // 벽은 블록 바깥 선이 아니라 선반 바깥 면에 맞춘다 (칸 1.2 − 선반 1.02 = 양쪽 9 cm 안쪽) → 레인 폭이 실제로 1.38 m
+        // AGV와 마주치면 AGV가 멈춘다 (AgvShelfCarrier 안전 정지)
+        float inset = (StorageGrid.SlotX - StorageGrid.RackSize.x) / 2f;
+        var walls = new GameObject("NoWalk_ShelfBlocks").transform;
+        walls.SetParent(g, false);
+        for (int r = 0; r < StorageGrid.BlockRows; r++)
+            for (int c = 0; c < StorageGrid.BlockCols; c++)
+            {
+                Rect b = StorageGrid.BlockRect(r, c);
+                var block = new GameObject($"Block_R{r + 1}C{c + 1}");
+                block.transform.SetParent(walls, false);
+                block.transform.position = new Vector3(b.center.x, 1.5f, b.center.y);
+                block.AddComponent<BoxCollider>().size = new Vector3(b.width - 2f * inset, 3f, b.height - 2f * inset);
+            }
     }
 
     void BuildOutbound()
