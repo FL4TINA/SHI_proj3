@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 선반 운반 AGV (Kiva 방식).
+/// 선반 운반 AGV (Kiva 방식, 지금 모델은 Geek+ P500R 규격).
 /// 선반 밑으로 들어가 리프트를 올려 선반을 띄우고, 직선 이동 + 제자리 회전으로 옮긴 뒤 내려놓는다.
 /// 들고 회전할 때는 리프트가 반대로 돌아서 선반 방향은 그대로 유지된다.
 ///
@@ -28,13 +28,13 @@ public class AgvShelfCarrier : MonoBehaviour
     [Header("Motion")]
     [SerializeField] float moveSpeed = 1.5f;     // m/s (평균)
     [SerializeField] float turnSpeed = 120f;     // 도/s
-    [SerializeField] float liftTravel = 0.10f;   // 리프트 상승 높이 m
+    [SerializeField] float liftTravel = 0.06f;   // 리프트 상승 높이 m (P500R 60 mm, AgvSpec.LiftTravelCm)
     [SerializeField] float liftTime = 1.0f;      // 올리기/내리기 시간 s
     [SerializeField] float dwellTime = 3.0f;     // 로봇셀에서 대기 s (집품 시간)
 
     [Header("Fallback")]
     [Tooltip("선반에 CarriableShelf가 없을 때 쓰는 아랫면 높이 (m)")]
-    [SerializeField] float defaultUndersideY = 0.344f;
+    [SerializeField] float defaultUndersideY = 0.30f;
 
     [Header("Mode")]
     [Tooltip("켜면 shelves 목록을 혼자 계속 운반 (P11). 끄면 다른 스크립트가 아래 공개 코루틴으로 시킨다 (P10 StorageController)")]
@@ -115,6 +115,23 @@ public class AgvShelfCarrier : MonoBehaviour
 
     /// <summary>들고 있는 선반을 내려놓음</summary>
     public IEnumerator Drop() => Lift(carried, false);
+
+    /// <summary>
+    /// 차체는 그대로 두고 리프트(턴테이블)만 돌려 들고 있는 선반을 degrees만큼 돌린다.
+    /// 양면 선반의 반대 면을 작업자에게 보여 줄 때. 회전은 스테이션에서만 (설정서 규칙 4: 1.2 m 그리드에선 이웃 선반과 부딪힘)
+    /// </summary>
+    public IEnumerator TurnShelf(float degrees)
+    {
+        if (carried == null) yield break;
+        Quaternion start = carriedYaw, goal = Quaternion.Euler(0f, degrees, 0f) * carriedYaw;
+        float duration = Mathf.Abs(degrees) / turnSpeed;
+        for (float t = 0f; t < duration; t += Time.deltaTime)
+        {
+            carriedYaw = Quaternion.Euler(0f, degrees * EaseInOut(t / duration), 0f) * start;   // 180°도 방향이 정해지게 각도로 보간
+            yield return null;
+        }
+        carriedYaw = goal;
+    }
 
     // ───────────── 이동: 회전 → 직진 ─────────────
 

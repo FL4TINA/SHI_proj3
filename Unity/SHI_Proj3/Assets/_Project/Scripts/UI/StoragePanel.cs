@@ -266,8 +266,9 @@ public class StoragePanel : MonoBehaviour
         AddStat("SKU · 낱개", $"{sum.Skus}종 · {sum.Units}개");
         AddStat("사용 선반", $"{sum.Shelves} / {StorageGrid.SlotCount}개 · 칸 {slotting.Length}개");
         AddStat("단 바닥 점유", $"평균 {sum.FloorUtil * 100f:0}%");
-        AddStat("최대 총하중", $"{sum.MaxShelf} {sum.MaxShelfKg:0.#} / {AgvSpec.MaxPayloadKg:0} kg", sum.OverShelves > 0);
-        AddStat("단 한도 초과", $"{sum.OverLevels}단 (하중 {RackSpec.MaxLevelLoadKg:0} kg·높이)", sum.OverLevels > 0);
+        AddStat("최대 총하중", $"{sum.MaxShelf} {sum.MaxShelfKg:0.#} kg (물품 {RackSpec.MaxGoodsKg:0} + 선반 {RackSpec.ShelfWeightKg:0} 한도)", sum.OverShelves > 0);
+        AddStat("단 한도 초과", $"{sum.OverLevels}단 (하중 {spec.LevelsText(true)} kg·높이)", sum.OverLevels > 0);
+        AddStat("팔레트 랙", sum.Pallet > 0 ? $"{sum.Pallet}종 (긴 변 {SlottingRules.PalletLongCm:0} cm 초과·{SlottingRules.PalletKg:0} kg 이상)" : "없음");
         AddStat("AGV 이동 평균", $"A등급 {sum.AvgTripA:0.0} m · 전체 {sum.AvgTripAll:0.0} m");
         AddStat("배치 실패", sum.Unplaced > 0 ? $"{sum.Unplaced}종 덜 넣음" : "없음", sum.Unplaced > 0);
 
@@ -455,9 +456,10 @@ public class StoragePanel : MonoBehaviour
                                     StorageGrid.DistanceToStop(slot, CenterLayout.PickingStop));
 
         shelfTitle.text = $"{id} 선반";
-        shelfSub.text = $"가까운 스테이션까지 AGV 이동 {toStation:0.0} m · {spec.InnerWidthCm * 10:0}×{spec.InnerDepthCm * 10:0} mm · {spec.Levels}단";
-        shelfLoad.text = $"총하중 {total:0.#} / {AgvSpec.MaxPayloadKg:0} kg (선반 무게 {RackSpec.ShelfWeightKg:0} kg 포함)";
-        shelfLoad.EnableInClassList("bad", total > AgvSpec.MaxPayloadKg);
+        shelfSub.text = $"가까운 스테이션까지 AGV 이동 {toStation:0.0} m · {spec.OuterWidthCm * 10:0}×{spec.OuterDepthCm * 10:0} mm 양면 · {spec.Levels}단 · 레인 쪽 {(StorageGrid.LaneFace(slot) == 0 ? "A" : "B")}면";
+        float goods = total - RackSpec.ShelfWeightKg;
+        shelfLoad.text = $"물품 {goods:0.#} / {RackSpec.MaxGoodsKg:0} kg · 총하중 {total:0.#} / {AgvSpec.MaxPayloadKg:0} kg (선반 {RackSpec.ShelfWeightKg:0} kg 포함)";
+        shelfLoad.EnableInClassList("bad", goods > RackSpec.MaxGoodsKg || total > AgvSpec.MaxPayloadKg);
 
         levelsHost.Clear();
         for (int k = levels.Length - 1; k >= 0; k--) levelsHost.Add(LevelCard(levels[k], spec));
@@ -469,9 +471,9 @@ public class StoragePanel : MonoBehaviour
         var card = new VisualElement();
         card.AddToClassList("level-card");
 
-        var head = new Label($"{l.Level}단 · 하중 {l.LoadKg:0.#} / {RackSpec.MaxLevelLoadKg:0} kg · 최고 높이 {l.MaxHeightCm * 10:0} / {spec.LevelHeightCm * 10:0} mm");
+        var head = new Label($"{l.Level}단 · 하중 {l.LoadKg:0.#} / {spec.LevelLoadKg(l.Level):0} kg · 최고 높이 {l.MaxHeightCm * 10:0} / {spec.LevelHeightCm(l.Level) * 10:0} mm");
         head.AddToClassList("level-head");
-        bool over = l.LoadKg > RackSpec.MaxLevelLoadKg || l.MaxHeightCm > spec.LevelHeightCm;
+        bool over = Metrics.LevelOver(l, spec);
         card.EnableInClassList("bad", over);
         card.Add(head);
 
@@ -499,7 +501,7 @@ public class StoragePanel : MonoBehaviour
         {
             string id = l.Items[k];
             ItemDto it = contents?.Item(id);
-            var chip = new Label($"{(it != null && !string.IsNullOrEmpty(it.name) ? it.name : id)} ×{l.Qty[k]}");
+            var chip = new Label($"{(l.Face[k] == 0 ? "A" : "B")} · {(it != null && !string.IsNullOrEmpty(it.name) ? it.name : id)} ×{l.Qty[k]}");
             chip.AddToClassList("chip");
             bool isMarked = storage != null && storage.Marked == id;
             if (!isMarked && it != null && !string.IsNullOrEmpty(it.grade))   // 인라인 색은 USS .marked보다 강해서 표시 중엔 안 씀

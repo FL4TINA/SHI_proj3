@@ -14,6 +14,9 @@ public class CarriableShelf : MonoBehaviour
 
     public float UndersideY => undersideY;
 
+    /// <summary>코드로 만든 선반에 치수를 넣는다 (StorageController가 RackSpec에서)</summary>
+    public void Init(float undersideYm, Vector2 footprintM) { undersideY = undersideYm; footprint = footprintM; }
+
     // 선택했을 때 리프트 접촉면을 하늘색 판으로 표시
     void OnDrawGizmosSelected()
     {

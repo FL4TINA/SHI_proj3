@@ -4,13 +4,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// AGV 보관 구역: 선반 420개 그리기 + 선반 선택 + AGV 호출 (P10 2단계).
+/// AGV 보관 구역: 선반 360개 그리기 + 선반 선택 + AGV 호출 (P10 2단계).
 ///
 /// 그리기: 제자리에 있는 선반은 GameObject 없이 GPU 인스턴싱으로 한꺼번에 그린다
-///   (SM_GtpRack 부품 20개 × 선반 420개를 오브젝트로 만들면 렌더러 8천 개 → WebGL이 버거움).
+///   (SM_GtpRack 부품 50여 개 × 선반 360개를 오브젝트로 만들면 렌더러 1만 8천 개 → WebGL이 버거움).
 ///   AGV가 데려가는 선반만 진짜 GameObject로 만들고, 제자리에 돌아오면 다시 인스턴싱으로 돌린다.
 /// 호출: Call(칸, 스테이션) → 쉬는 AGV 중 가장 가까운 것이
-///   레인 → 칸 앞 → 칸 밑 → 들기 → 후진 → 앞 레인 → 정차 칸 → (작업 대기) → 같은 길로 반납 → 내리기 → 후진
+///   레인 → 칸 앞 → 칸 밑 → 들기 → 후진 → 앞 레인 → 정차 칸 → (B면이 필요하면 선반만 180° 돌림) → 작업 대기
+///   → (다시 돌려 놓음) → 같은 길로 반납 → 내리기 → 후진. 선반 회전은 스테이션에서만 (설정서 규칙 4)
 /// 움직임(Ambient): 켜 두면 쉬는 AGV가 무작위 선반을 스테이션으로 나른다 (아티팩트 "움직임" 버튼).
 /// 진열 결과(P10 3단계): SetContents로 ShelfContents를 받으면 선반 단 위에 낱개 상자를 등급 색으로 그린다.
 ///   제자리 선반의 상자는 인스턴싱(등급별 한 번), 들려 다니는 선반은 자식 큐브로. Mark(SKU)는 그 SKU 상자만 노랗게.
@@ -291,14 +292,26 @@ public class StorageController : MonoBehaviour
 
     // ───────────── AGV 호출 ─────────────
 
-    /// <summary>선반을 스테이션으로 부른다. 이미 움직이는 선반이거나 쉬는 AGV가 없으면 false</summary>
-    public bool Call(int slot, Station station)
+    /// <summary>
+    /// 선반을 스테이션으로 부른다. face: 작업자에게 보여 줄 면 (0 = A, 1 = B, -1 = 자동: 찾는 SKU가 든 면 → B면에만 물품이 있으면 B → A).
+    /// 이미 움직이는 선반이거나 쉬는 AGV가 없으면 false
+    /// </summary>
+    public bool Call(int slot, Station station, int face = -1)
     {
         if (!Application.isPlaying || slot < 0 || states[slot] != ShelfState.Parked) return false;
         AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(slot));
         if (agv == null) return false;
-        StartCoroutine(Job(agv, slot, station));
+        if (face < 0) face = AutoFace(slot);
+        StartCoroutine(Job(agv, slot, station, face));
         return true;
+    }
+
+    int AutoFace(int slot)
+    {
+        if (contents == null) return 0;
+        int f = contents.FaceOf(slot, marked);
+        if (f >= 0) return f;
+        return contents.OnlyFaceB(slot) ? 1 : 0;
     }
 
     public int IdleCount()
@@ -329,7 +342,7 @@ public class StorageController : MonoBehaviour
         {
             int slot = rng.Next(StorageGrid.SlotCount);
             if (slot == Selected || states[slot] != ShelfState.Parked) continue;
-            Call(slot, rng.Next(2) == 0 ? Station.Inbound : Station.Picking);
+            Call(slot, rng.Next(2) == 0 ? Station.Inbound : Station.Picking, contents != null && contents.BoxesOf(slot).Count > 0 ? -1 : rng.Next(2));
             return;
         }
     }
@@ -340,7 +353,7 @@ public class StorageController : MonoBehaviour
         StateChanged?.Invoke(slot);
     }
 
-    IEnumerator Job(AgvShelfCarrier agv, int slot, Station station)
+    IEnumerator Job(AgvShelfCarrier agv, int slot, Station station, int face)
     {
         agv.Busy = true;
         jobs[agv] = slot;
@@ -370,9 +383,12 @@ public class StorageController : MonoBehaviour
         var toStop = StorageGrid.RouteToStop(slot, stop);
         yield return agv.DriveRoute(toStop);
 
+        // 작업자는 정차 칸 앞(−z)에 있다. 보관 방향 그대로면 A면이 작업자 쪽 → B면이 필요하면 선반만 돌린다
+        if (face == 1) { agv.Status = "B면으로 돌리는 중"; yield return agv.TurnShelf(180f); }
         SetState(slot, ShelfState.AtStation);
-        agv.Status = $"{StationName(station)} 작업 중";
+        agv.Status = $"{StationName(station)} 작업 중 ({(face == 1 ? "B" : "A")}면)";
         yield return new WaitForSeconds(stationDwell);
+        if (face == 1) { agv.Status = "선반 방향 되돌리는 중"; yield return agv.TurnShelf(-180f); }
 
         // 4) 반납: 정차 칸에서 앞 레인으로 후진 → 칸 앞 레인 → 칸 밑 → 내리기 → 후진
         SetState(slot, ShelfState.Returning);
@@ -408,7 +424,8 @@ public class StorageController : MonoBehaviour
         if (spawned.TryGetValue(slot, out Transform t) && t != null) return t;
         var go = Instantiate(rackPrefab, StorageGrid.SlotCenter(slot), StorageGrid.RackRotation, transform);
         go.name = StorageGrid.SlotId(slot);
-        var info = go.AddComponent<CarriableShelf>();   // 밑면 33 cm (기본값 = RackSpec.Gtp.UndersideCm)
+        var spec = RackSpec.Gtp;
+        go.AddComponent<CarriableShelf>().Init(Units.CmToM(spec.UndersideCm), new Vector2(Units.CmToM(spec.OuterWidthCm), Units.CmToM(spec.OuterDepthCm)));
         BuildBoxChildren(slot, go.transform);
         spawned[slot] = go.transform;
         away[slot] = true;

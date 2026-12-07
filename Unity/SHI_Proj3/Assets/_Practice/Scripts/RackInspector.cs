@@ -49,19 +49,20 @@ public class RackInspector : MonoBehaviour
         volumes.Clear();
         if (rack == null || !showVolumes) return;
 
-        Vector3 size = Units.CmToM(spec.LevelInnerCm);
         for (int k = 1; k <= spec.Levels; k++)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = $"UsableVolume_L{k}";
-            Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(rack, false);
-            // 원점(왼쪽 앞 바닥 모서리) + 크기 절반 = 중심
-            go.transform.localPosition = Units.CmToM(spec.LevelOriginCm(k)) + size * 0.5f;
-            go.transform.localScale = size;
-            if (volumeMaterial != null) go.GetComponent<Renderer>().sharedMaterial = volumeMaterial;
-            volumes.Add(go);
-        }
+            for (int face = 0; face < RackSpec.Faces; face++)
+            {
+                Vector3 size = Units.CmToM(spec.LevelInnerCm(k));
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = $"UsableVolume_{(face == 0 ? "A" : "B")}_L{k}";
+                Destroy(go.GetComponent<Collider>());
+                go.transform.SetParent(rack, false);
+                // 원점(그 면 왼쪽 앞 바닥 모서리) + 면 방향으로 크기 절반 = 중심
+                go.transform.localPosition = Units.CmToM(spec.FaceToRackCm(k, face, spec.LevelInnerCm(k) * 0.5f));
+                go.transform.localScale = size;
+                if (volumeMaterial != null) go.GetComponent<Renderer>().sharedMaterial = volumeMaterial;
+                volumes.Add(go);
+            }
     }
 
     void OnGUI()
@@ -70,7 +71,7 @@ public class RackInspector : MonoBehaviour
         if (lines.Count == 0) return;
 
         GUILayout.BeginArea(new Rect(Screen.width - 330, 10, 320, 90 + lines.Count * 22), GUI.skin.box);
-        GUILayout.Label($"P9 랙 치수 검사 · {spec.InnerWidthCm}×{spec.InnerDepthCm} cm · {spec.Levels}단 × {spec.LevelHeightCm} cm");
+        GUILayout.Label($"P9 랙 치수 검사 · {spec.OuterWidthCm}×{spec.OuterDepthCm} cm 양면 · {spec.Levels}단 ({spec.LevelsText(false)} mm)");
         var ok = new GUIStyle(GUI.skin.label);
         var bad = new GUIStyle(GUI.skin.label) { normal = { textColor = new Color(1f, 0.45f, 0.4f) } };
         foreach (var l in lines)

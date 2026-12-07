@@ -4,10 +4,11 @@ using UnityEngine;
 /// <summary>
 /// 임포트한 랙 모델을 실제로 재서 RackSpec과 비교한다 (P9 완료 기준: "Unity에서 칸 치수가 cm 단위로 정확히 일치").
 /// 숫자를 눈으로 맞추는 대신, 메시 경계에서 유효 공간을 계산한다:
-///   유효 폭  = 기둥 안쪽 면 사이 (Post_*),   유효 깊이 = 같은 방식 z
+///   유효 폭  = 기둥 안쪽 면 사이 (Post_*)
+///   면 깊이  = 앞 턱(Lip_k_A / _B) 안쪽 면 ~ 칸막이(Divider) 면 (양면 선반)
 ///   단 높이  = Deck_k 윗면 ~ Deck_(k+1) 밑면 (맨 위는 Deck_Top)
-///   턱       = Lip_* 안쪽 면이 유효 공간을 침범하지 않는지
-///   소켓     = Socket_Lk 위치가 RackSpec.LevelOriginCm(k)과 같은지
+///   턱       = 옆 턱(Lip_k_L / _R) 안쪽 면이 유효 폭을 침범하지 않는지
+///   소켓     = Socket_A_Lk / Socket_B_Lk 위치가 RackSpec.LevelOriginCm(k, 면)과 같은지
 /// 모든 값은 랙 pivot 기준(로컬)이라 랙을 어디에 놓아도 같다. 랙은 회전 없이 스케일 1이어야 한다.
 /// </summary>
 public static class RackChecker
@@ -36,28 +37,33 @@ public static class RackChecker
             else if (t.name.StartsWith("Socket_")) sockets[t.name] = rack.InverseTransformPoint(t.position);
         }
 
-        // 유효 폭·깊이: 기둥 안쪽 면 중 가장 안쪽 (기둥 하나라도 안으로 들어오면 그만큼 좁아짐)
-        float halfW = float.MaxValue, halfD = float.MaxValue;
+        // 유효 폭: 기둥 안쪽 면 중 가장 안쪽 (기둥 하나라도 안으로 들어오면 그만큼 좁아짐)
+        float halfW = float.MaxValue;
         foreach (var kv in parts)
-        {
-            if (!kv.Key.StartsWith("Post_")) continue;
-            Bounds b = kv.Value;
-            halfW = Mathf.Min(halfW, b.center.x > 0 ? b.min.x : -b.max.x);
-            halfD = Mathf.Min(halfD, b.center.z > 0 ? b.min.z : -b.max.z);
-        }
+            if (kv.Key.StartsWith("Post_")) halfW = Mathf.Min(halfW, kv.Value.center.x > 0 ? kv.Value.min.x : -kv.Value.max.x);
         lines.Add(new Line("유효 폭", spec.InnerWidthCm, Cm(2f * halfW)));
-        lines.Add(new Line("유효 깊이", spec.InnerDepthCm, Cm(2f * halfD)));
 
-        // 턱이 유효 공간 밖에 있는지: 안쪽 면이 기둥 안쪽 면보다 안으로 들어오면 그 차이만큼 좁아진 것
+        // 면 깊이: 칸막이 면 ~ 앞 턱 안쪽 면 (단마다 재서 가장 좁은 값)
+        if (parts.TryGetValue("Divider", out Bounds div))
+        {
+            float depthA = float.MaxValue, depthB = float.MaxValue;
+            foreach (var kv in parts)
+            {
+                if (kv.Key.StartsWith("Lip_") && kv.Key.EndsWith("_A")) depthA = Mathf.Min(depthA, div.min.z - kv.Value.max.z);
+                if (kv.Key.StartsWith("Lip_") && kv.Key.EndsWith("_B")) depthB = Mathf.Min(depthB, kv.Value.min.z - div.max.z);
+            }
+            lines.Add(new Line("A면 깊이", spec.InnerDepthCm, Cm(depthA)));
+            lines.Add(new Line("B면 깊이", spec.InnerDepthCm, Cm(depthB)));
+        }
+        else lines.Add(new Line("Divider 없음", 0f, float.NaN));
+
+        // 옆 턱이 유효 폭 밖에 있는지
         float lipIntrude = 0f;
         foreach (var kv in parts)
         {
-            if (!kv.Key.StartsWith("Lip_")) continue;
+            if (!kv.Key.StartsWith("Lip_") || !(kv.Key.EndsWith("_L") || kv.Key.EndsWith("_R"))) continue;
             Bounds b = kv.Value;
-            bool alongX = b.size.x > b.size.z;   // 앞·뒤 턱은 x로 길다
-            float inner = alongX ? (b.center.z > 0 ? b.min.z : -b.max.z) : (b.center.x > 0 ? b.min.x : -b.max.x);
-            float limit = alongX ? halfD : halfW;
-            lipIntrude = Mathf.Max(lipIntrude, limit - inner);
+            lipIntrude = Mathf.Max(lipIntrude, halfW - (b.center.x > 0 ? b.min.x : -b.max.x));
         }
         lines.Add(new Line("턱 침범", 0f, Cm(lipIntrude)));
 
@@ -68,14 +74,15 @@ public static class RackChecker
             if (!parts.TryGetValue(ceilName, out Bounds ceil)) { lines.Add(new Line($"{ceilName} 없음", 0f, float.NaN)); continue; }
 
             lines.Add(new Line($"{k}단 바닥 높이", spec.FloorTopCm(k), Cm(floor.max.y)));
-            lines.Add(new Line($"{k}단 유효 높이", spec.LevelHeightCm, Cm(ceil.min.y - floor.max.y)));
+            lines.Add(new Line($"{k}단 유효 높이", spec.LevelHeightCm(k), Cm(ceil.min.y - floor.max.y)));
 
-            if (sockets.TryGetValue($"Socket_L{k}", out Vector3 s))
+            for (int face = 0; face < RackSpec.Faces; face++)
             {
-                Vector3 expect = spec.LevelOriginCm(k);
-                lines.Add(new Line($"{k}단 소켓 오차", 0f, Vector3.Distance(Units.MToCm(s), expect)));
+                string name = $"Socket_{(face == 0 ? "A" : "B")}_L{k}";
+                if (sockets.TryGetValue(name, out Vector3 sp))
+                    lines.Add(new Line($"{k}단 {(face == 0 ? "A" : "B")}면 소켓 오차", 0f, Vector3.Distance(Units.MToCm(sp), spec.LevelOriginCm(k, face))));
+                else lines.Add(new Line($"{name} 없음", 0f, float.NaN));
             }
-            else lines.Add(new Line($"Socket_L{k} 없음", 0f, float.NaN));
         }
 
         // 바깥 치수: 모든 메시를 합친 경계

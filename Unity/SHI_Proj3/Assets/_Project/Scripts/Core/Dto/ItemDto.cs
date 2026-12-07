@@ -19,6 +19,9 @@ public class ItemDto
     public string grade;        // 출고 빈도 ABC 등급 "A" | "B" | "C"
     public int qty;             // 입고 수량 (낱개)
 
+    // 2026-12-07 추가: 액체류는 세워서 진열 (설정서 규칙 5). 데이터에 액체 플래그가 없어 상품명으로 분류한 값
+    public bool liquid;
+
     public const float LowConfidenceThreshold = 0.6f;
     public bool IsLowConfidence => confidence < LowConfidenceThreshold;   // 프로퍼티는 JsonUtility가 무시하므로 계산용으로 써도 안전
 }

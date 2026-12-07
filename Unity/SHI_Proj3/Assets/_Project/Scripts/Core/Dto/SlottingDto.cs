@@ -13,6 +13,10 @@ public class SlottingDto
     public int qty;               // 이 칸에 넣은 낱개 수
     public int layers;            // 쌓은 층수 (눕혀서 짧은 변 높이로)
 
+    // 양면 선반 (2026-12-07 추가). 없으면 A면
+    public string face;           // "A"(앞, −z 쪽에서 꺼냄) | "B"(뒤)
+
     public int Qty => qty > 0 ? qty : 1;
+    public int Face => face == "B" ? 1 : 0;
     public int Layers => layers > 0 ? layers : 1;
 }
