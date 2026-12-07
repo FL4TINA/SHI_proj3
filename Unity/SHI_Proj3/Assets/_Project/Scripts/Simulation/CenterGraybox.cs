@@ -28,6 +28,9 @@ public class CenterGraybox : MonoBehaviour
 
     [Header("프리팹 (없으면 큐브)")]
     [SerializeField] GameObject rollContainer;   // SM_RollContainer
+    [SerializeField] GameObject conveyorSegment; // SM_Conveyor_1m (z −0.5 ~ 0.5, 벨트 윗면 0.8)
+    [SerializeField] GameObject fencePanel;      // SM_FencePanel (x −0.5 ~ 0.5, 왼쪽 끝에 기둥, 높이 1.8)
+    [SerializeField] GameObject inspectionArch;  // SM_InspectionArch (컨베이어가 z 방향, 기둥 x ±0.9, 카메라 3대)
 
     const float WallHeight = 2.5f, BackWallHeight = 6f, WallThick = 0.2f;
     const float FlowY = 0.03f, FlowWidth = 0.35f, ChevronGap = 3f;
@@ -121,10 +124,13 @@ public class CenterGraybox : MonoBehaviour
 
         // 1 입고 검수 부스: 컨베이어를 가로지르는 아치 + 카메라 3대 (위·왼·오른)
         Vector3 p = CenterLayout.Stages[0].Position;
-        Arch(g, "InspectionArch", p, 1.8f, 2.2f, 0.6f, alongX: false);
-        Box(g, "Cam_Top", p + new Vector3(0f, 2.05f, 0f), new Vector3(0.25f, 0.2f, 0.35f), screen, false);
-        Box(g, "Cam_L", p + new Vector3(-0.8f, 1.3f, 0f), new Vector3(0.2f, 0.25f, 0.35f), screen, false);
-        Box(g, "Cam_R", p + new Vector3(0.8f, 1.3f, 0f), new Vector3(0.2f, 0.25f, 0.35f), screen, false);
+        if (!ArchModel(g, "InspectionArch", p, alongX: false))
+        {
+            Arch(g, "InspectionArch", p, 1.8f, 2.2f, 0.6f, alongX: false);
+            Box(g, "Cam_Top", p + new Vector3(0f, 2.05f, 0f), new Vector3(0.25f, 0.2f, 0.35f), screen, false);
+            Box(g, "Cam_L", p + new Vector3(-0.8f, 1.3f, 0f), new Vector3(0.2f, 0.25f, 0.35f), screen, false);
+            Box(g, "Cam_R", p + new Vector3(0.8f, 1.3f, 0f), new Vector3(0.2f, 0.25f, 0.35f), screen, false);
+        }
 
         // 2 입고 스테이션: 정차 칸 + 옆 작업대
         StationDesk(g, "Station_Inbound", CenterLayout.InboundStop);
@@ -176,8 +182,11 @@ public class CenterGraybox : MonoBehaviour
 
         // 5 출고 확인 부스: 컨베이어를 가로지르는 아치
         Vector3 chk = CenterLayout.Stages[4].Position;
-        Arch(g, "OutboundCheckArch", chk, 1.8f, 2.2f, 0.6f, alongX: true);
-        Box(g, "Cam_Top", chk + new Vector3(0f, 2.05f, 0f), new Vector3(0.35f, 0.2f, 0.25f), screen, false);
+        if (!ArchModel(g, "OutboundCheckArch", chk, alongX: true))
+        {
+            Arch(g, "OutboundCheckArch", chk, 1.8f, 2.2f, 0.6f, alongX: true);
+            Box(g, "Cam_Top", chk + new Vector3(0f, 2.05f, 0f), new Vector3(0.35f, 0.2f, 0.25f), screen, false);
+        }
     }
 
     void BuildRobotCell()
@@ -187,18 +196,22 @@ public class CenterGraybox : MonoBehaviour
         const float h = 1.8f, t = 0.05f, gap = 1.2f;   // 컨베이어가 들어오는 왼쪽 벽 틈
         float conveyorZ = 11f;
 
-        Box(g, "Fence_F", new Vector3(cell.center.x, h / 2f, cell.yMax), new Vector3(cell.width, h, t), fence, true);
-        Box(g, "Fence_B", new Vector3(cell.center.x, h / 2f, cell.yMin), new Vector3(cell.width, h, t), fence, true);
-        Box(g, "Fence_R", new Vector3(cell.xMax, h / 2f, cell.center.y), new Vector3(t, h, cell.height), fence, true);
-        // 왼쪽 벽은 컨베이어 자리만 비움
+        // 펜스 구간 (시작점 → 끝점). 왼쪽 벽은 컨베이어 자리만 비움
         float zTop = conveyorZ + gap / 2f, zBot = conveyorZ - gap / 2f;
-        Box(g, "Fence_L1", new Vector3(cell.xMin, h / 2f, (cell.yMax + zTop) / 2f), new Vector3(t, h, cell.yMax - zTop), fence, true);
-        Box(g, "Fence_L2", new Vector3(cell.xMin, h / 2f, (zBot + cell.yMin) / 2f), new Vector3(t, h, zBot - cell.yMin), fence, true);
+        Vector3 P(float x, float z) => new Vector3(x, 0f, z);
+        FenceRun(g, "Fence_F", P(cell.xMin, cell.yMax), P(cell.xMax, cell.yMax), h, t);
+        FenceRun(g, "Fence_R", P(cell.xMax, cell.yMax), P(cell.xMax, cell.yMin), h, t);
+        FenceRun(g, "Fence_B", P(cell.xMax, cell.yMin), P(cell.xMin, cell.yMin), h, t);
+        FenceRun(g, "Fence_L2", P(cell.xMin, cell.yMin), P(cell.xMin, zBot), h, t);
+        FenceRun(g, "Fence_L1", P(cell.xMin, zTop), P(cell.xMin, cell.yMax), h, t);
         // 로봇 받침대 (로봇팔은 4단계에서 올림) + 픽업 지점
         Box(g, "RobotPedestal", new Vector3(26.6f, 0.3f, 12.5f), new Vector3(0.9f, 0.6f, 0.9f), station, true);
-        // 펜스 기둥 (안전 노랑)
-        foreach (var c in new[] { new Vector2(cell.xMin, cell.yMin), new Vector2(cell.xMin, cell.yMax), new Vector2(cell.xMax, cell.yMin), new Vector2(cell.xMax, cell.yMax) })
-            Box(g, "FencePost", new Vector3(c.x, h / 2f, c.y), new Vector3(0.08f, h, 0.08f), laneLine, false);
+        // 펜스 기둥 (안전 노랑). 모델 패널은 기둥이 붙어 있어 틈 쪽 끝 기둥만 더한다
+        Vector2[] posts = fencePanel != null
+            ? new[] { new Vector2(cell.xMin, zBot) }
+            : new[] { new Vector2(cell.xMin, cell.yMin), new Vector2(cell.xMin, cell.yMax), new Vector2(cell.xMax, cell.yMin), new Vector2(cell.xMax, cell.yMax) };
+        foreach (var c in posts)
+            Box(g, "FencePost", new Vector3(c.x, h / 2f, c.y), new Vector3(0.04f, h, 0.04f), laneLine, false);
     }
 
     void BuildSorting()
@@ -272,6 +285,27 @@ public class CenterGraybox : MonoBehaviour
         Vector3 mid = (from + to) / 2f;
         float len = Vector3.Distance(from, to);
         bool alongX = Mathf.Abs(to.x - from.x) > Mathf.Abs(to.z - from.z);
+        if (conveyorSegment != null)
+        {
+            // 1 m 토막을 이어 붙인다. 길이가 정수 m가 아니면 토막을 z로 조금 늘린다 (예: 16.7 m → 17토막 × 0.982 m)
+            var c = Group(name, g);
+            int n = Mathf.Max(1, Mathf.CeilToInt(len - 1e-3f));
+            float seg = len / n;
+            Vector3 dir = (to - from) / len;
+            for (int i = 0; i < n; i++)
+            {
+                var s = Instantiate(conveyorSegment, from + dir * (seg * (i + 0.5f)), Quaternion.LookRotation(dir), c);
+                s.name = $"Segment_{i:00}";
+                s.transform.localScale = new Vector3(1f, 1f, seg);
+                s.isStatic = true;
+            }
+            // 충돌은 토막마다가 아니라 컨베이어 전체에 상자 하나 (1인칭이 못 넘어가게)
+            var col = new GameObject("Collider");
+            col.transform.SetParent(c, false);
+            col.transform.SetPositionAndRotation(mid + Vector3.up * 0.42f, Quaternion.LookRotation(dir));
+            col.AddComponent<BoxCollider>().size = new Vector3(0.8f, 0.84f, len);
+            return;
+        }
         Vector3 size = alongX ? new Vector3(len, 0.08f, 0.8f) : new Vector3(0.8f, 0.08f, len);
         Box(g, name + "_Belt", mid + Vector3.up * 0.76f, size, conveyor, false);
         // 옆판 + 다리 (아래쪽 몸통 하나로)
@@ -289,6 +323,54 @@ public class CenterGraybox : MonoBehaviour
         Box(a, "Post_L", new Vector3(-width / 2f, height / 2f, 0f), new Vector3(post, height, depth), station, true, local: true);
         Box(a, "Post_R", new Vector3(width / 2f, height / 2f, 0f), new Vector3(post, height, depth), station, true, local: true);
         Box(a, "Beam", new Vector3(0f, height - post / 2f, 0f), new Vector3(width + post, post, depth), station, false, local: true);
+    }
+
+    /// <summary>검수·출고 확인 아치 모델 (SM_InspectionArch). 없으면 false → 큐브 아치</summary>
+    bool ArchModel(Transform g, string name, Vector3 at, bool alongX)
+    {
+        if (inspectionArch == null) return false;
+        var a = Instantiate(inspectionArch, at, alongX ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity, g);
+        a.name = name;
+        a.isStatic = true;
+        // 기둥 두 개만 막는다 (가운데는 컨베이어가 지나감)
+        foreach (float x in new[] { -0.9f, 0.9f })
+        {
+            var bc = a.AddComponent<BoxCollider>();
+            bc.center = new Vector3(x, 1.1f, 0f);
+            bc.size = new Vector3(0.2f, 2.2f, 0.7f);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// 펜스 한 구간 a → b. 모델 패널(폭 1 m)을 이어 붙이고 마지막 패널 폭을 맞춘다.
+    /// 패널 로컬 +x가 진행 방향이라 기둥(패널 왼쪽 끝)이 구간 시작점에 선다 → 끝점 기둥은 다음 구간이 세운다.
+    /// </summary>
+    void FenceRun(Transform g, string name, Vector3 a, Vector3 b, float h, float t)
+    {
+        float len = Vector3.Distance(a, b);
+        Vector3 dir = (b - a) / len;
+        var rot = Quaternion.LookRotation(Vector3.Cross(dir, Vector3.up));   // 로컬 +x = dir
+        if (fencePanel == null)
+        {
+            var box = Box(g, name, (a + b) / 2f + Vector3.up * h / 2f, new Vector3(len, h, t), fence, true);
+            box.rotation = rot;
+            return;
+        }
+        var run = Group(name, g);
+        int n = Mathf.Max(1, Mathf.CeilToInt(len - 0.05f));
+        float w = len / n;
+        for (int i = 0; i < n; i++)
+        {
+            var p = Instantiate(fencePanel, a + dir * (w * (i + 0.5f)), rot, run);
+            p.name = $"Panel_{i:00}";
+            p.transform.localScale = new Vector3(w, 1f, 1f);
+            p.isStatic = true;
+        }
+        var col = new GameObject("Collider");
+        col.transform.SetParent(run, false);
+        col.transform.SetPositionAndRotation((a + b) / 2f + Vector3.up * h / 2f, rot);
+        col.AddComponent<BoxCollider>().size = new Vector3(len, h, t);
     }
 
     /// <summary>AGV 정차 칸(노란 테두리) + 작업자 쪽 작업대·모니터</summary>
