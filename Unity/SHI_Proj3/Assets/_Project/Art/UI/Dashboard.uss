@@ -179,3 +179,73 @@
 .narrow .side { width: auto; margin-bottom: 6px; }
 .narrow .minimap-panel { display: none; }
 .narrow .controls { justify-content: flex-start; }
+
+/* ───── P10: 월드 라벨 · 범례 · 선반 패널 (StoragePanel.cs가 코드로 붙임) ───── */
+.world-labels {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+}
+.world-label {
+    position: absolute;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(255, 255, 255);
+    background-color: rgba(43, 37, 33, 0.75);
+}
+.zone-label { color: rgb(230, 225, 218); font-size: 11px; -unity-font-style: normal; }
+.stage-label { color: rgb(20, 24, 28); }
+.shelf-label { background-color: rgb(255, 196, 0); color: rgb(43, 37, 33); }
+
+.legend { margin-bottom: 6px; flex-direction: row; flex-wrap: wrap; }
+.legend-row { flex-direction: row; align-items: center; margin: 1px 10px 1px 0; }
+.legend-swatch { width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.legend-text { padding: 0; font-size: 11px; color: rgb(215, 208, 200); }
+
+.shelf-panel {
+    width: 320px;
+    max-height: 100%;
+    margin-right: 8px;
+    border-left-width: 4px;
+    border-left-color: rgb(255, 196, 0);
+}
+.shelf-title { -unity-font-style: bold; font-size: 16px; padding: 0; color: rgb(255, 196, 0); }
+.wrap { white-space: normal; }
+.shelf-load { padding: 0; margin-top: 4px; -unity-font-style: bold; }
+.shelf-load.bad { color: rgb(255, 110, 100); }
+.shelf-status { padding: 0; margin: 2px 0 4px 0; color: rgb(140, 210, 255); white-space: normal; }
+.shelf-buttons { flex-direction: row; flex-wrap: wrap; margin-bottom: 4px; }
+.call-button {
+    border-radius: 4px;
+    border-width: 0;
+    background-color: rgb(201, 154, 95);
+    color: rgb(43, 37, 33);
+    -unity-font-style: bold;
+    padding: 4px 8px;
+    margin: 2px;
+}
+.call-button:hover { background-color: rgb(255, 196, 0); }
+.levels { max-height: 260px; flex-shrink: 1; }
+.level-card {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    padding: 5px 7px;
+    margin-bottom: 4px;
+}
+.level-card.bad { background-color: rgba(217, 35, 26, 0.25); }
+.level-head { padding: 0; font-size: 12px; white-space: normal; -unity-font-style: bold; }
+.bar { height: 6px; background-color: rgba(255, 255, 255, 0.12); border-radius: 3px; margin: 4px 0 1px 0; }
+.bar-fill { height: 100%; background-color: rgb(201, 154, 95); border-radius: 3px; }
+.chips { flex-direction: row; flex-wrap: wrap; margin-top: 2px; }
+.chip {
+    font-size: 11px;
+    padding: 1px 5px;
+    margin: 1px 3px 1px 0;
+    border-radius: 3px;
+    background-color: rgba(79, 195, 247, 0.25);
+}
+
+.narrow .legend { display: none; }
+.narrow .shelf-panel { width: auto; margin-right: 0; margin-bottom: 6px; max-height: 50%; }
+.narrow .levels { max-height: 120px; }

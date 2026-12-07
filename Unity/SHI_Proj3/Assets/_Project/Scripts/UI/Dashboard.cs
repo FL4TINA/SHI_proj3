@@ -21,6 +21,8 @@ public class Dashboard : MonoBehaviour
     [SerializeField] LoadingPlayer loading;
     [Tooltip("(선택) 미니맵에 표시할 AGV")]
     [SerializeField] Transform agv;
+    [Tooltip("(선택) P10 보관 구역: AGV 여러 대와 선택 선반을 미니맵에 표시")]
+    [SerializeField] StorageController storage;
     [Tooltip("보는 사람 위치·방향 = 이 카메라")]
     [SerializeField] Transform viewCamera;
 
@@ -278,6 +280,14 @@ public class Dashboard : MonoBehaviour
         }
         minimap.HasAgv = agv != null;
         if (agv != null) minimap.AgvPos = agv.position;
+        minimap.Agvs.Clear();
+        minimap.HasShelf = false;
+        if (storage != null)
+        {
+            foreach (var a in storage.Agvs) if (a != null) minimap.Agvs.Add(a.transform.position);
+            minimap.HasShelf = storage.Selected >= 0;
+            if (minimap.HasShelf) minimap.ShelfPos = storage.ShelfPosition(storage.Selected);
+        }
         minimap.MarkDirtyRepaint();
     }
 

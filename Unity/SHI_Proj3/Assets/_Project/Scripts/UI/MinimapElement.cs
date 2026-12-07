@@ -4,9 +4,9 @@ using UnityEngine.UIElements;
 
 /// <summary>
 /// 위에서 본 센터 평면도를 2D로 직접 그리는 UI Toolkit 요소 (렌더 텍스처 없이 → WebGL에서 카메라 하나 덜 그림).
-/// 그리는 것: 건물 바닥, CenterLayout 구역, 메인 라인, 단계 점(번호), AGV, 보는 사람 위치·방향.
+/// 그리는 것: 건물 바닥, CenterLayout 구역, 보관 블록, 입고·출고 흐름선, 단계 점(번호), AGV들, 선택 선반, 보는 사람 위치·방향.
 ///
-/// 좌표: 월드 x → 오른쪽, 월드 z → 아래 (뒷벽 z −18이 위). 앞쪽(+z)에서 내려다보는 전체 보기 화면과 방향이 같다.
+/// 좌표: 월드 x → 오른쪽, 월드 z → 위 (뒷벽 z 44가 위, 도크가 아래). 앞쪽(−z)에서 내려다보는 전체 보기 화면과 방향이 같다.
 /// 비율은 유지하고 칸 가운데에 맞춘다.
 /// </summary>
 public class MinimapElement : VisualElement
@@ -19,6 +19,9 @@ public class MinimapElement : VisualElement
     public Vector3 ViewerForward = Vector3.forward;
     public bool HasAgv;
     public Vector3 AgvPos;
+    public readonly System.Collections.Generic.List<Vector3> Agvs = new();   // 보관 구역 AGV 여러 대
+    public bool HasShelf;
+    public Vector3 ShelfPos;
     public int SelectedStage = -1;
 
     const float StageDotRadius = 5f;
@@ -31,6 +34,8 @@ public class MinimapElement : VisualElement
     static readonly Color Red      = new Color32(0xD9, 0x23, 0x1A, 0xFF);
     static readonly Color Agv      = new Color32(0xF0, 0x8A, 0x24, 0xFF);
     static readonly Color Viewer   = new Color32(0x4F, 0xC3, 0xF7, 0xFF);
+    static readonly Color FlowIn   = new Color32(0x3D, 0xD6, 0x8C, 0xFF);
+    static readonly Color FlowOut  = new Color32(0x4A, 0x9B, 0xFF, 0xFF);
 
     readonly Label[] stageLabels;
 
@@ -71,7 +76,7 @@ public class MinimapElement : VisualElement
     {
         Fit(out float s, out Vector2 o);
         Rect b = CenterLayout.Bounds;
-        return new Vector2(o.x + (x - b.xMin) * s, o.y + (z - b.yMin) * s);
+        return new Vector2(o.x + (x - b.xMin) * s, o.y + (b.yMax - z) * s);
     }
 
     Vector2 ToMap(Vector3 world) => ToMap(world.x, world.z);
@@ -93,13 +98,17 @@ public class MinimapElement : VisualElement
                 new Color(c.r, c.g, c.b, 0.28f), new Color(c.r, c.g, c.b, 0.8f));
         }
 
-        // 메인 라인 z = -6 (입고 → 출고 흐름)
-        p.strokeColor = new Color(1f, 1f, 1f, 0.35f);
-        p.lineWidth = 1f;
-        p.BeginPath();
-        p.MoveTo(ToMap(-32f, -6f));
-        p.LineTo(ToMap(35f, -6f));
-        p.Stroke();
+        // 보관 블록 (선반 12칸 묶음)
+        for (int r = 0; r < StorageGrid.BlockRows; r++)
+            for (int c = 0; c < StorageGrid.BlockCols; c++)
+            {
+                Rect k = StorageGrid.BlockRect(r, c);
+                FillRect(p, ToMap(k.xMin, k.yMin), ToMap(k.xMax, k.yMax), new Color(0.27f, 0.45f, 0.8f, 0.7f), new Color(0f, 0f, 0f, 0f));
+            }
+
+        // 입고·출고 흐름선
+        Polyline(p, CenterLayout.InboundFlow, FlowIn);
+        Polyline(p, CenterLayout.OutboundFlow, FlowOut);
 
         // 단계 점
         for (int i = 0; i < CenterLayout.Stages.Length; i++)
@@ -109,10 +118,13 @@ public class MinimapElement : VisualElement
                 selected ? Yellow : Kraft, selected ? Color.white : new Color(0f, 0f, 0f, 0.5f));
         }
 
-        if (HasAgv)
+        if (HasAgv) AgvDot(p, AgvPos);
+        foreach (var a in Agvs) AgvDot(p, a);
+
+        if (HasShelf)
         {
-            Vector2 a = ToMap(AgvPos);
-            FillRect(p, a - new Vector2(3f, 3f), a + new Vector2(3f, 3f), Agv, Color.black);
+            Vector2 s = ToMap(ShelfPos);
+            FillRect(p, s - new Vector2(4f, 4f), s + new Vector2(4f, 4f), new Color(0f, 0f, 0f, 0f), Yellow);
         }
 
         if (HasViewer) DrawViewer(p);
@@ -122,7 +134,7 @@ public class MinimapElement : VisualElement
     void DrawViewer(Painter2D p)
     {
         Vector2 c = ToMap(ViewerPos);
-        Vector2 dir = new Vector2(ViewerForward.x, ViewerForward.z);   // z가 아래로 가므로 그대로
+        Vector2 dir = new Vector2(ViewerForward.x, -ViewerForward.z);   // 화면 y는 아래로 → z를 뒤집음
         if (dir.sqrMagnitude < 1e-4f) dir = Vector2.down;
         dir.Normalize();
         Vector2 side = new Vector2(-dir.y, dir.x);
@@ -134,6 +146,23 @@ public class MinimapElement : VisualElement
         p.LineTo(c - dir * 4f - side * 6f);
         p.ClosePath();
         p.Fill();
+    }
+
+    void AgvDot(Painter2D p, Vector3 world)
+    {
+        Vector2 a = ToMap(world);
+        FillRect(p, a - new Vector2(2.5f, 2.5f), a + new Vector2(2.5f, 2.5f), Agv, Color.black);
+    }
+
+    void Polyline(Painter2D p, Vector3[] points, Color color)
+    {
+        p.strokeColor = color;
+        p.lineWidth = 2f;
+        p.lineJoin = LineJoin.Round;
+        p.BeginPath();
+        p.MoveTo(ToMap(points[0]));
+        for (int i = 1; i < points.Length; i++) p.LineTo(ToMap(points[i]));
+        p.Stroke();
     }
 
     static void FillRect(Painter2D p, Vector2 a, Vector2 b, Color fill, Color stroke)

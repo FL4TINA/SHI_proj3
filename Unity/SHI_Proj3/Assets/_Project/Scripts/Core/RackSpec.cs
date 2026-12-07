@@ -28,6 +28,10 @@ public readonly struct RackSpec
     // TODO(팀 확정) 아티팩트 "1200×600·3단" 프리셋. 선반판·기둥·밑면 높이는 우리 가정 (밑면 33 cm = Kiva 선반과 같은 AGV 리프트 높이)
     public static readonly RackSpec Artifact = new(120f, 60f, 50f, 3, 4f, 2f, 33f, 4f);
 
+    // TODO(팀 확정) 아티팩트 설정값: 단 허용 하중 80 kg, 선반 자체 무게 120 kg
+    public const float MaxLevelLoadKg = 80f;
+    public const float ShelfWeightKg = 120f;
+
     /// <summary>level단(1부터) 바닥 = 선반판 윗면 높이</summary>
     public float FloorTopCm(int level) => UndersideCm + DeckCm + (level - 1) * (LevelHeightCm + DeckCm);
 

@@ -13,4 +13,7 @@ public static class AgvSpec
 
     /// <summary>다리·선반판과 최소 이만큼은 떨어져야 들어간다고 본다 (한쪽 기준)</summary>
     public const float SideClearanceCm = 2f;
+
+    // TODO(팀 확정) 아티팩트 설정값: AGV 적재 한도 (선반 무게 포함)
+    public const float MaxPayloadKg = 1000f;
 }

@@ -36,7 +36,14 @@ public class AgvShelfCarrier : MonoBehaviour
     [Tooltip("선반에 CarriableShelf가 없을 때 쓰는 아랫면 높이 (m)")]
     [SerializeField] float defaultUndersideY = 0.344f;
 
-    public string Status { get; private set; } = "Idle";
+    [Header("Mode")]
+    [Tooltip("켜면 shelves 목록을 혼자 계속 운반 (P11). 끄면 다른 스크립트가 아래 공개 코루틴으로 시킨다 (P10 StorageController)")]
+    [SerializeField] bool autoRun = true;
+
+    public string Status { get; set; } = "Idle";
+    public Transform Carried => carried;
+    /// <summary>다른 스크립트가 일을 맡겼는지 (StorageController가 켜고 끈다)</summary>
+    public bool Busy { get; set; }
 
     float liftRestLocalY;    // 시작 시 리프트 높이 (보통 0.30)
     Transform carried;       // 지금 들고 있는 선반 (없으면 null)
@@ -48,8 +55,8 @@ public class AgvShelfCarrier : MonoBehaviour
     void Start()
     {
         liftRestLocalY = lift.localPosition.y;
-        foreach (var s in shelves) homes.Add(s != null ? s.position : Vector3.zero);
-        StartCoroutine(Run());
+        if (shelves != null) foreach (var s in shelves) homes.Add(s != null ? s.position : Vector3.zero);
+        if (autoRun) StartCoroutine(Run());
     }
 
     IEnumerator Run()
@@ -88,6 +95,26 @@ public class AgvShelfCarrier : MonoBehaviour
     }
 
     Vector3 Lane(float x) => new(x, 0f, laneZ);
+
+    // ───────────── 외부에서 시키는 동작 (autoRun 끔) ─────────────
+
+    /// <summary>점들을 차례로: 바라보도록 돌고 직진</summary>
+    public IEnumerator DriveRoute(IEnumerable<Vector3> points)
+    {
+        foreach (var p in points) yield return DriveTo(p);
+    }
+
+    /// <summary>한 점으로 (돌고 직진)</summary>
+    public IEnumerator Drive(Vector3 target) => DriveTo(target);
+
+    /// <summary>등을 돌려 후진 (선반 밑에서 빠져나올 때, 들고 나올 때)</summary>
+    public IEnumerator Back(Vector3 target) => ReverseTo(target);
+
+    /// <summary>바로 위 선반을 들어 올림 (선반에 CarriableShelf가 있으면 그 밑면 높이 사용)</summary>
+    public IEnumerator Pick(Transform shelf) => Lift(shelf, true);
+
+    /// <summary>들고 있는 선반을 내려놓음</summary>
+    public IEnumerator Drop() => Lift(carried, false);
 
     // ───────────── 이동: 회전 → 직진 ─────────────
 

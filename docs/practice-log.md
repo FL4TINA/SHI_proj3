@@ -329,3 +329,44 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
   - 1200×450: 불가 (폭 50이 45에 안 들어감) → 이 프리셋을 쓰려면 AGV 폭 40 cm 이하
   - 1000×1000: 가능
 - AGV는 선반 밑에서 돌지 않는다 (들어 올린 뒤에만 회전, `AgvShelfCarrier` 기존 동작). 직사각형이라 GTP 랙에는 랙의 긴 쪽(x)으로 들어가야 함
+
+---
+
+## P10 아티팩트 느낌 U자형 센터 — 1·2단계 (2026-12-07)
+
+장면 `_Practice/Scenes/P10_Demo` (P08_UI 복사 → 옛 그레이박스·선반 삭제). 계획 4단계 중 1 그레이박스·색감·라벨·흐름선, 2 선반 클릭·AGV 호출까지
+
+### 만든 것
+| 파일 | 내용 |
+|---|---|
+| `Scripts/Core/CenterLayout.cs` | U자형으로 다시 씀: 건물·구역 7개·도크 문·단계 7개(입고/출고 색 구분)·정차 칸·흐름선 2개·전체 보기 시점 |
+| `Scripts/Core/StorageGrid.cs` | 보관 구역 420칸 계산(순수 C#): 칸 중심·드나드는 레인·선반 ID `S-001`·광선 판정·레인 경로(세로 레인 경유 ㄷ자)·스테이션까지 거리 |
+| `Scripts/Simulation/CenterGraybox.cs` | 레이아웃 숫자만 보고 바닥·벽(문 자리 비움)·트럭·컨베이어·검수/출고 확인 아치·작업대·로봇셀 펜스·소팅 롤테이너·관제 화면·흐름선(LineRenderer + 꺾쇠 화살표)을 생성. 컴포넌트 메뉴 "Build Graybox" |
+| `Scripts/Simulation/StorageController.cs` | 선반 420개를 GPU 인스턴싱(`Graphics.RenderMeshInstanced`, 부품 20종 × 1회)으로 그림. AGV가 맡은 선반만 진짜 GameObject로 바꿈. `Call(칸, 스테이션)` 작업 코루틴, 정차 칸 예약, "움직임"(무작위 호출), 선택 테두리 |
+| `Scripts/Simulation/AgvShelfCarrier.cs` | `autoRun` 끄면 외부에서 `DriveRoute / Drive / Back / Pick / Drop` 코루틴을 불러 쓴다 |
+| `Scripts/UI/StoragePanel.cs` | Dashboard에 코드로 덧붙임(P08_UI는 영향 없음): 월드 라벨(구역·단계·선택 선반), 범례, 라벨/움직임 버튼, 클릭(6 px 이하 이동)으로 선반 선택, 선반 패널(총하중/AGV 한도, 스테이션까지 거리, 단별 하중·최고 높이·바닥 점유·물품, 호출·정면/위에서 보기) |
+| `Scripts/Core/Metrics.cs` | `ShelfLevels`(단별 하중·높이·바닥 점유), `ShelfTotalKg` (선반 무게 120 kg 포함) |
+| `MinimapElement.cs` | 보관 블록·흐름선·AGV 여러 대·선택 선반 표시 |
+| `StreamingAssets/mock/slotting.json` | 선반 값만 `S-001`, `S-002`로 (필드 이름 그대로) |
+| 머티리얼·텍스처 | `M_FloorDark`, `M_StorageFloor` + `T_QrGrid`(코드로 그린 QR 칸 1 m 타일), `M_Wall`, `M_Conveyor`, 트럭 3색, `M_FlowIn/Out`(Unlit), `M_Screen` |
+
+설정값(TODO 팀 확정): 단 허용 하중 80 kg, 선반 무게 120 kg (`RackSpec`), AGV 적재 한도 1000 kg (`AgvSpec`)
+
+### 검증 (에디터 Play)
+- 선반 호출 한 바퀴: S-300 → 가지러 감(t 407.8) → 들기(415.4) → 입고 스테이션 정차 칸 (−8, 0.07, 17.6) 도착(428.9) → 5 s 작업 → 반납 → 제자리 (2, 0, 35.7) 내려놓음(448.4). 위치 오차 0
+- 두 선반을 같은 스테이션으로 부르면 뒤 AGV는 "대기 중"으로 기다렸다 들어감
+- 움직임 모드에서 AGV 4대가 동시에 일함, 오류 없음
+- 선반 선택 광선: 전체 보기 시점에서 S-222를 겨눈 광선 → S-222
+- S-001 패널: 총하중 121.5 / 1000 kg, 3단 0.4 kg·높이 90 mm·바닥 2 %, 1단 1.1 kg·80 mm·8 %
+- WebGL 빌드(로컬 `Builds/P10`, 11.3 MB): 선반 인스턴싱·라벨·흐름선 표시, 마우스로 선반 클릭 → 패널 → "피킹 스테이션 호출" → AGV 출발. 브라우저 콘솔 오류 없음
+
+### 막힌 것 / 배운 것
+- **좌우 반전**: 아티팩트(three.js) 좌표를 그대로 옮기니 앞에서 볼 때 입고가 오른쪽에 보였다. three.js는 오른손 좌표, Unity는 왼손 좌표라 −z를 바라볼 때 오른쪽이 +x ↔ −x로 다르다. x 대신 **z 부호를 뒤집어** 건물을 z 0 ~ 44로 옮김 → 프로젝트 규칙(앞 = −z, 왼쪽 = −x)과도 맞는다. 미니맵도 z가 위로 가게 바꿈
+- z를 뒤집은 뒤 `깊이 = ZFront − ZBack`이 음수가 되어 BoxCollider 경고 → 뺄셈 순서를 고침. 부호를 뒤집을 땐 "크기"를 계산하는 곳을 모두 다시 봐야 한다
+- `GameObject.Find("Storage")`가 그레이박스 안의 같은 이름 그룹을 잡아 컨트롤러를 거기 붙였다가, 다시 빌드할 때 AGV까지 지워짐 → 그룹 이름을 `StorageZone`으로 바꾸고 AGV는 P08_UI에서 다시 가져옴. 생성 코드의 그룹 이름은 장면 오브젝트와 겹치지 않게
+- 카메라 전환기는 1인칭 눈높이에서 오빗을 시작해 도크 앞 바닥에서 시작했음 → 모든 Start가 끝난 첫 Update에서 전체 보기로 이동
+- 인스턴싱: 머티리얼에 `enableInstancing` 필요. 선반 하나 = 부품 20개라 오브젝트 8천 개 대신 그리기 호출 20번
+
+### 남은 것
+- AGV끼리 충돌 회피 없음 (예약 기반 교통 관리 TODO)
+- 3단계: mock 40 SKU 진열 결과로 선반 내용 채우기 / 4단계: 로봇팔 적재

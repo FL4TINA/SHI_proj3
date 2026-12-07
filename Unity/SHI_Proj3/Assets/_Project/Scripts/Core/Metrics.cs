@@ -320,6 +320,61 @@ public static class Metrics
         return n;
     }
 
+    // ───────────── P10: 선반 단별 상태 (진열 JSON + 물품 JSON) ─────────────
+
+    /// <summary>선반 한 단의 상태. 물품은 눕혀서(짧은 변이 높이) 놓는다고 본다 (CLAUDE.md dims_cm 규칙)</summary>
+    public class LevelStat
+    {
+        public int Level;                          // 1부터 (아래가 1단)
+        public float LoadKg;                       // 물품 무게 합
+        public float MaxHeightCm;                  // 가장 높은 물품 높이 (짧은 변)
+        public float FloorRatio;                   // 바닥 점유율 = 물품 바닥 면적 합 / 단 바닥 면적 (0~1)
+        public readonly List<string> Items = new();
+    }
+
+    /// <summary>진열 cell "L3-C2" → 단 3. 형식이 다르면 0</summary>
+    public static int LevelOfCell(string cell)
+    {
+        if (string.IsNullOrEmpty(cell) || cell[0] != 'L') return 0;
+        int dash = cell.IndexOf('-');
+        string num = dash > 1 ? cell.Substring(1, dash - 1) : cell.Substring(1);
+        return int.TryParse(num, out int n) ? n : 0;
+    }
+
+    /// <summary>선반 하나의 단별 상태 (1단 ~ spec.Levels). 진열 JSON에서 shelf가 같은 줄만 본다. 치수를 모르는 물품은 무게·면적 0</summary>
+    public static LevelStat[] ShelfLevels(string shelfId, IReadOnlyList<SlottingDto> slotting, IReadOnlyList<ItemDto> items, RackSpec spec)
+    {
+        var stats = new LevelStat[spec.Levels];
+        for (int k = 0; k < stats.Length; k++) stats[k] = new LevelStat { Level = k + 1 };
+
+        var byId = new Dictionary<string, ItemDto>();
+        if (items != null) foreach (var it in items) if (it?.item_id != null) byId[it.item_id] = it;
+
+        float floorArea = spec.InnerWidthCm * spec.InnerDepthCm;
+        if (slotting == null) return stats;
+        foreach (var s in slotting)
+        {
+            if (s == null || s.shelf != shelfId) continue;
+            int level = LevelOfCell(s.cell);
+            if (level < 1 || level > stats.Length) continue;
+            var st = stats[level - 1];
+            st.Items.Add(s.item_id);
+            if (!byId.TryGetValue(s.item_id, out ItemDto it) || it.dims_cm == null || it.dims_cm.Length < 3) continue;
+            st.LoadKg += it.weight_kg;
+            st.MaxHeightCm = Mathf.Max(st.MaxHeightCm, it.dims_cm[2]);
+            st.FloorRatio += it.dims_cm[0] * it.dims_cm[1] / floorArea;
+        }
+        return stats;
+    }
+
+    /// <summary>선반 총하중 = 선반 자체 무게 + 단별 물품 무게 (AGV 적재 한도와 비교)</summary>
+    public static float ShelfTotalKg(LevelStat[] levels)
+    {
+        float kg = RackSpec.ShelfWeightKg;
+        foreach (var l in levels) kg += l.LoadKg;
+        return kg;
+    }
+
     /// <summary>확신도 경고 건수 (confidence &lt; 0.6, ItemDto.IsLowConfidence)</summary>
     public static int CountLowConfidence(IReadOnlyList<ItemDto> items)
     {
