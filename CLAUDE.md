@@ -170,7 +170,12 @@ docs/
 - 치수가 데이터와 맞아야 하는 것(롤테이너, 컨베이어, 선반, 펜스, 부스)은 **bpy 코드로 치수를 지정해 모델링**한다. 생성형 3D(Hyper3D 등)는 작업자·지게차·트럭 같은 소품에만 쓴다
 - **택배 상자는 Blender에서 1×1×1 m 단위 상자 하나만** 만든다(테이프·라벨 텍스처 포함). Unity에서 `dims_cm`으로 스케일한다
 - **로봇팔은 마디별로 분리**한다: Base, Turret, UpperArm, Forearm, Wrist, SuctionCup. 각 마디의 원점(pivot)은 회전 관절 위치에 둔다
-- Blender 단위는 m, 내보내기 전에 Apply All Transforms. FBX는 Unity에서 Scale Factor를 확인하고, GLB는 glTFast로 임포트
+- Blender 단위는 m, 내보내기 전에 Apply All Transforms. 형식은 **FBX로 통일** (GLB/glTFast는 쓰지 않음, P9 확정)
+  - Blender 내보내기: `apply_scale_options='FBX_SCALE_ALL'`, `axis_forward='-Z'`, `axis_up='Y'`, `bake_space_transform=True`, `object_types={'MESH','EMPTY'}`, `add_leaf_bones=False`
+  - Unity 임포트: Scale Factor 1, Convert Units 켬(`useFileScale`), Bake Axis Conversion 끔, 카메라·라이트·애니메이션 끔. 머티리얼은 이름이 같은 `_Project/Art/Materials/*.mat`로 remap
+  - **축 변환: Blender (x, y, z) → Unity (−x, z, −y).** Unity의 앞(−z)은 Blender +Y, Unity의 왼쪽(−x)은 Blender +X. 앞·뒤·좌·우가 들어간 이름(`Post_LF`, `Lip_1_F`)은 Unity 기준으로 붙인다
+  - 치수가 데이터와 맞아야 하는 에셋은 규격을 `Scripts/Core`의 spec(예: `RackSpec`, cm)에 두고, 임포트 후 측정 검사(예: `RackChecker`, 허용 0.1 cm)로 확인한다
+  - 데이터 원점이 필요한 곳(칸 바닥 왼쪽 앞 모서리 등)은 빈 오브젝트 `Socket_*`로 함께 내보낸다
 - 폴리곤 예산(WebGL): 롤테이너 3k, 컨베이어 1m당 1k, 로봇팔 전체 8k, 소품 5k 이하. 철망·격자는 메시 대신 알파 텍스처
 - 이름: `SM_RollContainer`, `SM_Conveyor_1m`, `SK_RobotArm`, 머티리얼 `M_Kraft`, `M_SafetyYellow`
 - 색: 크라프트 `#C99A5F`, 안전 노랑 `#FFC400`, 잉크 `#2B2521`, 파손 빨강 `#D9231A`
@@ -229,7 +234,7 @@ Blender MCP로 에셋을 하나 만들 때마다 한 줄을 추가한다. 2단�
   - 완료 기준: 지지면이 부족한 배치는 붕괴로 감지. 안정된 상자는 sleep 또는 kinematic 전환으로 WebGL 프레임 유지
 - [x] **P8. 대시보드 UI**: 지표 카드(적재율, 상자 수, 실패 수), 단계 패널(제목·설명·입출력), 미니맵(위에서 본 렌더 텍스처 또는 2D 그리기)
   - 완료 기준: 숫자가 JSON·`Metrics` 값으로 갱신. 1280×720과 좁은 화면에서 레이아웃이 안 깨짐
-- [ ] **P9. Blender MCP → Unity 한 바퀴**: Blender MCP로 "칸 4×3, 칸 내부 50×40×30 cm" 랙 하나를 bpy로 모델링 → FBX/GLB 내보내기 → 임포트
+- [x] **P9. Blender MCP → Unity 한 바퀴**: Blender MCP로 "칸 4×3, 칸 내부 50×40×30 cm" 랙 하나를 bpy로 모델링 → FBX/GLB 내보내기 → 임포트 (**실제로는 아티팩트 선반 규격 유효 120×60 cm·3단·단 높이 50 cm로 만듦**, `SM_GtpRack`)
   - 완료 기준: Unity에서 칸 치수가 cm 단위로 정확히 일치. 내보내기·임포트 설정을 이 문서 "에셋 규칙"에 반영. `docs/asset-log.jsonl` 첫 기록
 - [ ] **P10. 미니 데모 통합 빌드**: 1인칭으로 걸어가 로봇팔(P6)이 컨베이어 끝에서 상자를 집어 롤테이너에 적재 계획(P5)대로 쌓고, UI(P8)에 적재율이 올라가는 장면
   - 완료 기준: WebGL 빌드에서 끝까지 동작

@@ -17,6 +17,7 @@ public static class Units
 
     /// <summary>m → cm (Unity에서 잰 거리를 JSON·지표 단위로 돌려줄 때)</summary>
     public static float MToCm(float m) => m / MetersPerCm;
+    public static Vector3 MToCm(Vector3 m) => m / MetersPerCm;
 
     /// <summary>JSON의 [x, y, z] 배열(cm) → Vector3(cm). 단위는 바꾸지 않는다</summary>
     public static Vector3 ToVector3(float[] xyz)
