@@ -18,7 +18,7 @@
 | P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터·WebGL 확인 | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | https://fl4tina.github.io/SHI_proj3-demo/p07/ |
 | P8 대시보드 UI | ✅ 에디터·WebGL(로컬) 확인, 웹 미배포 | `P08_UI`, `Dashboard.uxml/uss`, `Dashboard.cs`, `DashboardModel.cs`, `MinimapElement.cs`, `CenterLayout.cs` | - |
 | P9 Blender → Unity (GTP 랙) | ✅ 에디터 확인 (치수 16항목 오차 0, AGV 78×50으로 변경) | `P09_Rack`, `SM_GtpRack.fbx`, `RackSpec.cs`, `RackChecker.cs`, `Models/gtp_rack.blend` | - |
-| P10 | 🟡 1·2·3단계 완료 (U자형 그레이박스·라벨·흐름선, 선반 클릭·AGV 호출, mock 40 SKU 진열 결과), 4단계(로봇팔 적재) 남음 | `P10_Demo`, `CenterGraybox.cs`, `StorageController.cs`, `StorageGrid.cs`, `StoragePanel.cs`, `ShelfContents.cs`, `Editor/MockSlottingGenerator.cs` | https://fl4tina.github.io/SHI_proj3-demo/p10/ |
+| P10 | ✅ 1~4단계 완료 (U자형 그레이박스·라벨·흐름선, 선반 클릭·AGV 호출, mock 40 SKU 진열 결과, 컨베이어 → 로봇팔 → 롤테이너 적재) | `P10_Demo`, `CenterGraybox.cs`, `StorageController.cs`, `StorageGrid.cs`, `StoragePanel.cs`, `ShelfContents.cs`, `Editor/MockSlottingGenerator.cs`, `RobotArm.cs`, `ArmBoxPlacer.cs` | https://fl4tina.github.io/SHI_proj3-demo/p10/ |
 
 ### 한글 글꼴 (2026-12-07)
 

@@ -113,6 +113,13 @@ public static class CenterLayout
     public static readonly Vector3 InboundStop = new(-8f, 0f, 17.6f);
     public static readonly Vector3 PickingStop = new(8f, 0f, 17.6f);
 
+    /// <summary>로봇팔 셀 (6단계). 베이스 = 받침대 바닥 중심, 픽업 = 출고 컨베이어 끝, 롤테이너 = 바닥 중심</summary>
+    public static readonly Vector3 RobotBase = new(26.6f, 0f, 12.5f);
+    public const float RobotPedestalHeight = 0.6f;   // 팔 루트(베이스 회전축 바닥)는 받침대 윗면
+    public static readonly Vector3 RobotPickup = new(24.7f, 0f, 11f);
+    public static readonly Vector3 RollContainerPos = new(28.7f, 0f, 11f);
+    public const float BeltTopY = 0.8f;              // 컨베이어 벨트 윗면 (CenterGraybox.Conveyor: 0.76 + 두께 0.08 / 2)
+
     /// <summary>흐름선 (바닥 위 꺾은선). 입고 초록 / 출고 파랑</summary>
     public static readonly Vector3[] InboundFlow =
     {

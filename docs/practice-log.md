@@ -398,3 +398,27 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 ### 남은 것
 - 팀 배치 엔진 결과(JSON)로 교체, 규칙 상수 확정
 - 4단계: 로봇팔 적재
+
+## P10 4단계 — 로봇팔 적재 (2026-12-07)
+
+### 만든 것
+- **`Simulation/RobotArm.cs`**: P6 `TwoLinkIK`를 쓰는 장면용 팔. 입력·GUI 없이 `MoveThrough(점들)`로 툴 끝을 직선 이동, 베이스 yaw만 속도 제한(150°/s). `Settled` = 경로 끝 + yaw 따라잡음
+  - "Build Arm" 메뉴로 큐브 팔 생성. 이름은 에셋 규칙대로 Base, Turret, UpperArm, Forearm, Wrist, SuctionCup (나중에 Blender `SK_RobotArm`으로 관절만 바꿔 끼움)
+  - 크기: 어깨 0.9 m(받침대 위), 윗팔 1.9, 아래팔 1.7, 툴 0.35 → 최대 3.6 m
+- **`Simulation/ArmBoxPlacer.cs`** (`IBoxPlacer`): 상자가 출고 컨베이어 끝(24.7, 11)으로 밀려 옴 → 팔이 위에서 내려와 흡착 → 롤테이너 벽 위(내부 높이 + 30 cm)로 들어 올림 → 목표 위 → 수직 하강 → 놓기(계획 좌표로 정확히) → 상승
+  - 들고 있는 동안 상자는 툴 끝 아래에 매달리고 방향은 롤테이너 축 그대로 (손목 회전축이 맞춘다고 봄)
+- **`LoadingPlayer`**: `placer` 칸 추가. 연결하면 움직임만 넘기고 상자 생성·지표·`Placed` 이벤트는 그대로 → 대시보드 적재율 카드가 상자마다 올라감. 일시정지·배속도 팔에 전달
+- **`CenterLayout`**: `RobotBase`, `RobotPickup`, `RollContainerPos`, `BeltTopY` 상수
+
+### 검증 (에디터 Play)
+- 12상자 순서대로, 상자당 약 9 s, 끝나면 반복. 겹침 0 · 밖 0, 적재율 카드 0 → 45.5 %
+- 계획의 픽업·벽 위·목표 점 48개 모두 IK 도달 가능 (`RobotArm.CanReach`)
+- 콘솔 오류·경고 0
+
+### 막힌 것 / 배운 것
+- 에디터가 뒤에 있으면 Play 루프가 멈춰 시간 측정이 틀림 → 테스트 때만 `EditorApplication.update`에서 `QueuePlayerLoopUpdate()`를 계속 불러 돌림
+- 팔이 도는 중(yaw 따라잡는 중)에는 툴 끝이 명령점에서 잠깐 벗어난다 → 집기·놓기 전에 `Settled`까지 기다림
+
+### 남은 것
+- 팔 모델을 Blender로 (마디 분리 `SK_RobotArm`), 팔과 롤테이너 벽 충돌 검사 없음
+- 1인칭으로 셀 앞까지 걸어가 보기는 그대로 가능 (펜스 안은 진입 불가)

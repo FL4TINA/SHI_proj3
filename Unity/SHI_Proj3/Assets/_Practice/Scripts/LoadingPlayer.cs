@@ -11,6 +11,9 @@ using UnityEngine;
 /// 상자 하나의 움직임:  등장(앞쪽 위) → 같은 높이로 목표 바로 위까지 수평 이동 → 수직 하강 → 놓기
 ///   수직으로 내리는 이유: 비스듬히 내려오면 이미 놓인 상자를 옆으로 스치고 지나간다 (실제 로봇팔도 위에서 내림)
 ///
+/// P10 4단계: placer(IBoxPlacer, 예: ArmBoxPlacer)를 연결하면 움직임은 그쪽이 맡는다 (컨베이어 → 로봇팔 → 롤테이너).
+///   상자 만들기·지표·Placed 이벤트는 그대로라 대시보드는 바뀌지 않는다.
+///
 /// 씬 구성:
 ///   Container (빈 오브젝트) ← 롤테이너 내부 원점 = 왼쪽 앞 바닥 모서리. +x 오른쪽, +y 위, +z 안쪽
 ///   이 스크립트를 아무 오브젝트에 붙이고 Container 칸 연결
@@ -39,6 +42,8 @@ public class LoadingPlayer : MonoBehaviour
     [SerializeField] float moveSpeed = 1.2f;        // m/s 수평
     [SerializeField] float descendSpeed = 0.6f;     // m/s 하강
     [SerializeField] float pauseBetween = 0.25f;    // 상자 사이 쉬는 시간 s
+    [Tooltip("움직임을 맡길 IBoxPlacer (예: ArmBoxPlacer). 비우면 공중에서 내려놓는다")]
+    [SerializeField] MonoBehaviour placer;
 
     [Header("Playback")]
     [SerializeField] bool autoPlay = true;
@@ -147,6 +152,12 @@ public class LoadingPlayer : MonoBehaviour
 
         // 3) 경로: 등장 → 목표 위 → 목표 (상자 중심 기준 웨이포인트. P6에서 로봇팔 끝이 이 점들을 따라간다)
         float travelY = Units.CmToM(innerCm.y) + travelClearance + sizeM.y * 0.5f;
+        if (placer is IBoxPlacer arm)
+        {
+            yield return arm.Place(box, targetLocal, sizeM, travelY, () => paused ? 0f : speedScale);
+            box.localPosition = targetLocal;
+            yield break;
+        }
         Vector3[] path = DropPath(spawnLocal, targetLocal, travelY);
 
         box.localPosition = path[0];
