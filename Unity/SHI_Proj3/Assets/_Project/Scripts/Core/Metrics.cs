@@ -211,6 +211,36 @@ public static class Metrics
         return result;
     }
 
+    /// <summary>
+    /// 연쇄 붕괴까지 포함한 위험 상자 id. FindUnsupported(직접 불안정)에서 시작해서,
+    /// 위험 상자 위에 (조금이라도) 얹힌 상자를 위쪽으로 따라가며 모두 위험으로 본다.
+    /// 아래가 무너지면 위도 같이 무너진다는 보수적인 가정 (실제로는 다른 받침 덕에 버티는 경우도 있다)
+    /// </summary>
+    public static List<string> FindAtRisk(IReadOnlyList<PlacementDto> placements, float minRatio = MinSupportRatio)
+    {
+        var supports = FindSupports(placements);
+        var direct = new HashSet<string>(FindUnsupported(placements, minRatio));
+        var risk = new bool[placements.Count];
+        var queue = new Queue<int>();
+        for (int i = 0; i < placements.Count; i++)
+            if (direct.Contains(placements[i].parcel)) { risk[i] = true; queue.Enqueue(i); }
+
+        while (queue.Count > 0)
+        {
+            int low = queue.Dequeue();
+            foreach (var s in supports)
+                if (s.Lower == low && !risk[s.Upper])
+                {
+                    risk[s.Upper] = true;
+                    queue.Enqueue(s.Upper);
+                }
+        }
+
+        var result = new List<string>();
+        for (int i = 0; i < placements.Count; i++) if (risk[i]) result.Add(placements[i].parcel);
+        return result;
+    }
+
     /// <summary>무거운 상자가 가벼운 상자 위에 바로 얹힌 쌍 (upper = 무거운 위 상자, lower = 가벼운 아래 상자)</summary>
     public static List<(string upper, string lower)> FindHeavyOnLight(IReadOnlyList<PlacementDto> placements,
         float toleranceKg = HeavyOnLightToleranceKg)

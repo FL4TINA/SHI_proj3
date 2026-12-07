@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 
 /// <summary>
@@ -27,10 +28,37 @@ public class PhysicsStackRunner : MonoBehaviour
     [Tooltip("boxPrefab이 없을 때 Cube에 입힐 URP 머티리얼 (WebGL 분홍색 방지)")]
     [SerializeField] Material boxMaterial;
 
-    [Header("Plans (StreamingAssets/mock/loading_{id}.json, RC-01은 loading.json)")]
-    [SerializeField] string[] planIds = { "RC-01", "RC-99", "RC-98" };
-    [SerializeField] int startPlan;
+    /// <summary>버튼 하나 = 시나리오 하나. id로 StreamingAssets/mock/loading_{id}.json을 읽는다 (RC-01은 loading.json)</summary>
+    public struct Scenario
+    {
+        public string id;
+        public string label;     // 버튼 글자
+        public string expect;    // 무엇을 보는 시나리오이고 기대 결과가 무엇인지
+    }
+
+    // 시나리오 목록은 코드 한 곳에만 둔다. [SerializeField]로 두면 씬에 저장된 옛 설명이 남아 코드 수정이 반영되지 않는다
+    static readonly Scenario[] scenarios =
+    {
+        new() { id = "RC-01", label = "샘플",     expect = "정상 적재 12상자 (2×2, 3층). 기대: 붕괴 0, 무게 위반 0" },
+        new() { id = "RC-99", label = "받침 부족", expect = "33 % 걸침(P-103), 공중(P-104), 작은 상자 위 큰 상자(P-106). 기대: 이 3개 붕괴 = 예측과 일치" },
+        new() { id = "RC-98", label = "무게 위반", expect = "물리적으로는 안정. 기대: 붕괴 0, 무거운 것 위 P-202→P-201, 파손주의 위 짐 P-204→P-203 (노랑)" },
+        new() { id = "RC-97", label = "걸침 한계", expect = "같은 상자를 30 / 45 / 55 % 내밈. 기대: 55 %(P-313)만 붕괴. 45 %는 무게중심이 받침 안이라 버팀" },
+        new() { id = "RC-96", label = "다리·연쇄", expect = "틈을 건너는 다리(P-403)는 안정. P-405가 무너지면 그 위 P-406도 같이. 직접 예측은 P-405만, 연쇄 포함 예측이 P-406까지 잡는다" },
+        new() { id = "RC-95", label = "90°·앞쪽", expect = "rot_deg 90 상자 4개 정상 확인. P-505는 앞(−z)으로 20 cm 나감 → 롤테이너 밖 + 앞으로 떨어짐" },
+        new() { id = "RC-94", label = "겹침",     expect = "P-601·P-602가 10 cm 겹친 잘못된 계획. 기대: 겹침 경고 + 물리가 P-602를 약 10 cm 밀어내 붕괴로 잡힘 (예측은 못 봄)" },
+    };
+
+    [Header("Scenarios")]
+    [Tooltip("시작할 때 돌릴 시나리오 번호 (0 = 샘플)")]
+    [SerializeField] int startScenario;
     [SerializeField] bool autoRun = true;
+
+    [Header("Random")]
+    [Tooltip("랜덤 계획을 만들 롤테이너 내부 치수 (cm). 샘플과 같은 값")]
+    [SerializeField] Vector3 randomInnerCm = new(100f, 160f, 80f);
+    [SerializeField] int randomSeed = 1;
+    [Tooltip("켜면 판정이 끝날 때마다 다음 seed로 자동 반복 (예측 정확도 통계 쌓기)")]
+    [SerializeField] bool autoRepeatRandom;
 
     [Header("Physics")]
     [Tooltip("계획 위치보다 이만큼 위에서 놓는다 (cm). 딱 붙여 만들면 접촉면에서 튀어 오른다")]
@@ -56,12 +84,24 @@ public class PhysicsStackRunner : MonoBehaviour
     public string Status { get; private set; } = "";
     public bool Done { get; private set; }
     public List<StackChecker.BoxResult> Results { get; private set; } = new();
-    public List<string> Predicted { get; private set; } = new();                       // 물리 없이 예측한 붕괴
+    public List<string> Predicted { get; private set; } = new();                       // 물리 없이 예측한 붕괴 (직접: 받침 부족)
+    public List<string> AtRisk { get; private set; } = new();                          // 예측 + 그 위에 얹힌 연쇄 위험
     public List<(string upper, string lower)> HeavyOnLight { get; private set; } = new();
     public List<(string fragile, string upper)> LoadedFragile { get; private set; } = new();
     public List<(string a, string b)> Overlaps { get; private set; } = new();
+    public List<string> OutOfBounds { get; private set; } = new();
     public int Collapsed => StackChecker.CountCollapsed(Results);
     public int Frozen { get; private set; }
+    public string Expect { get; private set; } = "";
+
+    // 예측(Metrics) vs 물리(StackChecker) 비교. Hit = 둘 다 붕괴, Miss = 물리만 붕괴(예측이 놓침), FalseAlarm = 예측만 붕괴
+    public List<string> Hits { get; private set; } = new();
+    public List<string> Misses { get; private set; } = new();
+    public List<string> FalseAlarms { get; private set; } = new();
+
+    /// <summary>지금까지 돌린 모든 판정의 누적 (계획을 바꿔도 유지, 통계 초기화 버튼으로 0)</summary>
+    public struct Tally { public int Runs, Boxes, Hits, Misses, FalseAlarms; }
+    public Tally Total { get; private set; }
 
     /// <summary>판정이 끝날 때마다 (계획 id, 붕괴 수). P8 대시보드·게임 정산이 받는다</summary>
     public event Action<string, int> Evaluated;
@@ -84,28 +124,47 @@ public class PhysicsStackRunner : MonoBehaviour
             frictionCombine = PhysicsMaterialCombine.Average,
             bounceCombine = PhysicsMaterialCombine.Minimum,
         };
-        if (autoRun && planIds.Length > 0) RunPlan(planIds[Mathf.Clamp(startPlan, 0, planIds.Length - 1)]);
+        if (autoRun && scenarios.Length > 0) RunPlan(scenarios[Mathf.Clamp(startScenario, 0, scenarios.Length - 1)].id);
     }
 
-    /// <summary>계획 하나를 불러와 처음부터 쌓는다</summary>
-    public async void RunPlan(string id)
+    /// <summary>시나리오(JSON) 하나를 불러와 처음부터 쌓는다</summary>
+    public void RunPlan(string id)
+    {
+        autoRepeatRandom = false;
+        string expect = "";
+        foreach (var s in scenarios) if (s.id == id) expect = s.expect;
+        Begin(id, expect, () => new MockDataSource().GetLoadingPlan(id));
+    }
+
+    /// <summary>seed로 무작위 계획을 만들어 쌓는다. 같은 seed = 같은 계획</summary>
+    public void RunRandom(int seed)
+    {
+        randomSeed = seed;
+        Begin($"랜덤 #{seed}", "무작위 10~14상자를 위에서 떨어뜨리듯 배치 (걸침·작은 상자 위가 섞임). 예측과 물리가 얼마나 맞는지 본다",
+              () => Task.FromResult(RandomPlanGenerator.Create(seed, randomInnerCm)));
+    }
+
+    public void ResetTally() => Total = default;
+
+    async void Begin(string planId, string expect, Func<Task<LoadingPlanDto>> load)
     {
         int token = ++runToken;
         if (running != null) StopCoroutine(running);
         Clear();
-        PlanId = id;
+        PlanId = planId;
+        Expect = expect;
         Done = false;
         Status = "불러오는 중…";
 
         LoadingPlanDto plan;
         try
         {
-            plan = await new MockDataSource().GetLoadingPlan(id);
+            plan = await load();
         }
         catch (Exception e)
         {
             Debug.LogException(e);
-            Status = "불러오기 실패: " + id;
+            Status = "불러오기 실패: " + planId;
             return;
         }
         if (this == null || token != runToken) return;   // 기다리는 동안 파괴됐거나 다른 계획을 눌렀으면 버린다
@@ -121,7 +180,9 @@ public class PhysicsStackRunner : MonoBehaviour
 
         // 1) 물리 없이 미리 검사 (Metrics 한 곳에서만 계산)
         Overlaps = Metrics.FindOverlaps(ordered);
+        OutOfBounds = Metrics.FindOutOfBounds(ordered, innerCm);
         Predicted = Metrics.FindUnsupported(ordered);
+        AtRisk = Metrics.FindAtRisk(ordered);
         HeavyOnLight = Metrics.FindHeavyOnLight(ordered);
         LoadedFragile = Metrics.FindLoadedFragile(ordered);
         if (Overlaps.Count > 0)
@@ -167,12 +228,32 @@ public class PhysicsStackRunner : MonoBehaviour
         Status = $"완료 ({waited:F1} s)";
         running = null;
 
+        // 6) 예측 vs 물리 비교 + 누적
         var actualIds = Results.Where(r => r.Collapsed).Select(r => r.Id).ToList();
-        bool match = actualIds.OrderBy(x => x).SequenceEqual(Predicted.OrderBy(x => x));
+        // 비교 기준은 연쇄 포함 예측 (AtRisk)
+        Hits = actualIds.Where(AtRisk.Contains).ToList();
+        Misses = actualIds.Where(id => !AtRisk.Contains(id)).ToList();
+        FalseAlarms = AtRisk.Where(id => !actualIds.Contains(id)).ToList();
+        Tally t = Total;
+        t.Runs++;
+        t.Boxes += ids.Count;
+        t.Hits += Hits.Count;
+        t.Misses += Misses.Count;
+        t.FalseAlarms += FalseAlarms.Count;
+        Total = t;
+
+        bool match = Misses.Count == 0 && FalseAlarms.Count == 0;
         Debug.Log($"[P7] {plan.container}: 붕괴 {actualIds.Count}/{ids.Count} [{string.Join(", ", actualIds)}], " +
-                  $"예측 [{string.Join(", ", Predicted)}] {(match ? "일치" : "불일치")}, " +
+                  $"예측 [{string.Join(", ", Predicted)}] 연쇄 포함 [{string.Join(", ", AtRisk)}] {(match ? "일치" : $"불일치 (놓침 {Misses.Count}, 헛경보 {FalseAlarms.Count})")}, " +
                   $"무거운 것 위 {HeavyOnLight.Count}, 파손주의 위 짐 {LoadedFragile.Count}, 얼림 {Frozen}/{bodies.Count}");
         Evaluated?.Invoke(plan.container, actualIds.Count);
+
+        // 랜덤 자동 반복: 잠깐 결과를 보여 주고 다음 seed
+        if (autoRepeatRandom && PlanId.StartsWith("랜덤"))
+        {
+            yield return new WaitForSeconds(1.5f);
+            if (autoRepeatRandom) RunRandom(randomSeed + 1);
+        }
     }
 
     // ───────────── 상자·벽 ─────────────
@@ -295,25 +376,65 @@ public class PhysicsStackRunner : MonoBehaviour
     void OnGUI()
     {
         if (!showGui) return;
-        GUILayout.BeginArea(new Rect(Screen.width - 350, 10, 340, 330), GUI.skin.box);
+        float w = Mathf.Min(400f, Screen.width - 20f);
+        GUILayout.BeginArea(new Rect(Screen.width - w - 10f, 10f, w, Screen.height - 20f));
+        GUILayout.BeginVertical(GUI.skin.box);
         GUILayout.Label($"P7 물리 쌓기 · {PlanId}   {Status}");
 
+        // 시나리오 버튼 (한 줄에 4개)
+        const int perRow = 4;
+        for (int i = 0; i < scenarios.Length; i += perRow)
+        {
+            GUILayout.BeginHorizontal();
+            for (int j = i; j < Mathf.Min(i + perRow, scenarios.Length); j++)
+                if (GUILayout.Button(scenarios[j].label)) RunPlan(scenarios[j].id);
+            GUILayout.EndHorizontal();
+        }
+
+        // 랜덤
         GUILayout.BeginHorizontal();
-        foreach (string id in planIds)
-            if (GUILayout.Button(id)) RunPlan(id);
+        if (GUILayout.Button("새 랜덤")) { autoRepeatRandom = false; RunRandom(randomSeed + 1); }
+        if (GUILayout.Button($"다시 #{randomSeed}")) { autoRepeatRandom = false; RunRandom(randomSeed); }
+        if (GUILayout.Button(autoRepeatRandom ? "자동 반복 끄기" : "랜덤 자동 반복"))
+        {
+            autoRepeatRandom = !autoRepeatRandom;
+            if (autoRepeatRandom) RunRandom(randomSeed + 1);
+        }
         GUILayout.EndHorizontal();
 
+        // 속도 (Time.timeScale. 물리·대기 시간이 같이 빨라진다)
+        GUILayout.BeginHorizontal();
+        GUILayout.Label($"속도 x{Time.timeScale:0.##}", GUILayout.Width(70f));
+        foreach (float s in new[] { 0.25f, 1f, 3f })
+            if (GUILayout.Button($"x{s:0.##}")) Time.timeScale = s;
+        if (GUILayout.Button("통계 초기화")) ResetTally();
+        GUILayout.EndHorizontal();
+
+        if (!string.IsNullOrEmpty(Expect)) GUILayout.Label("▶ " + Expect);
+
         GUILayout.Label($"[예측] 받침 부족: {List(Predicted)}");
+        GUILayout.Label($"[예측] 연쇄 포함: {List(AtRisk)}");
         GUILayout.Label($"[무게] 무거운 것 위: {List(HeavyOnLight.Select(x => $"{x.upper}→{x.lower}"))}");
         GUILayout.Label($"[무게] 파손주의 위 짐: {List(LoadedFragile.Select(x => $"{x.upper}→{x.fragile}"))}");
-        if (Overlaps.Count > 0) GUILayout.Label($"[경고] 겹침 {Overlaps.Count}쌍");
+        if (Overlaps.Count > 0) GUILayout.Label($"[경고] 겹침: {List(Overlaps.Select(x => $"{x.a}↔{x.b}"))}");
+        if (OutOfBounds.Count > 0) GUILayout.Label($"[경고] 롤테이너 밖: {List(OutOfBounds)}");
 
         if (Done)
         {
             GUILayout.Label($"[물리] 붕괴 {Collapsed} / {Results.Count}   얼림 {Frozen}");
             foreach (var r in Results.Where(r => r.Collapsed))
                 GUILayout.Label($"   {r.Id}: 밀림 {r.ShiftCm:F1} cm, 기울기 {r.TiltDeg:F0}°");
+            GUILayout.Label($"[비교] 맞춤 {List(Hits)} · 놓침 {List(Misses)} · 헛경보 {List(FalseAlarms)}");
         }
+
+        Tally t = Total;
+        if (t.Runs > 0)
+        {
+            int judged = t.Hits + t.Misses + t.FalseAlarms;
+            string acc = judged == 0 ? "-" : $"{(float)t.Hits / judged:P0}";
+            GUILayout.Label($"[누적] {t.Runs}회 {t.Boxes}상자: 맞춤 {t.Hits}, 놓침 {t.Misses}, 헛경보 {t.FalseAlarms} → 붕괴 예측 적중 {acc}");
+        }
+        GUILayout.EndVertical();
         GUILayout.EndArea();
     }
 

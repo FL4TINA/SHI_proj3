@@ -27,6 +27,7 @@
 - `Units.MToCm` 추가, `LoadingPlayer.FitToUnitBox` public으로
 - 결과: RC-01 붕괴 0/12, RC-99 붕괴 3/7(P-103, P-104, P-106 = 예측과 일치), RC-98 붕괴 0 + 무거운 것 위 1 + 파손주의 위 짐 1
 - 주의: 새 스크립트가 Unity 컴파일 목록에 안 들어가는 일이 있었음 → 에디터에서 파일 이름 바꿨다 되돌리니 해결
+- 시나리오 버튼 7개(RC-01, 99, 98, 97, 96, 95, 94) + 랜덤(`RandomPlanGenerator`, seed 고정·자동 반복) + 속도 + 예측 vs 물리 누적 통계. `Metrics.FindAtRisk`(연쇄 포함 예측) 추가. 상세는 practice-log P7
 
 ### P6 메모 (2026-12-04)
 

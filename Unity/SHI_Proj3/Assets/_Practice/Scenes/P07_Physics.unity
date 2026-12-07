@@ -372,12 +372,11 @@ MonoBehaviour:
   container: {fileID: 128994793}
   boxPrefab: {fileID: 7503024600548066802, guid: c8f5cf947a7e0474c897334fb010a0ce, type: 3}
   boxMaterial: {fileID: 2100000, guid: 37bb0d04350f78d4d95b4daae129e1fe, type: 2}
-  planIds:
-  - RC-01
-  - RC-99
-  - RC-98
-  startPlan: 0
+  startScenario: 0
   autoRun: 1
+  randomInnerCm: {x: 100, y: 160, z: 80}
+  randomSeed: 1
+  autoRepeatRandom: 0
   dropGapCm: 0.2
   placeInterval: 0.35
   settleTime: 2
