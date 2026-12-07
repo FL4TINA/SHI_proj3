@@ -44,4 +44,32 @@ public readonly struct RackSpec
 
     /// <summary>랙 전체 유효 부피 (cm³). 선반 기준 부피 활용률의 분모</summary>
     public float UsableVolumeCm3 => InnerWidthCm * LevelHeightCm * InnerDepthCm * Levels;
+
+    /// <summary>
+    /// AGV가 이 랙 밑에 들어가서 들 수 있는가. 다리 사이 안쪽 = 유효 폭 × 유효 깊이 (기둥이 모서리에만 있음).
+    /// AGV 길이는 랙의 긴 쪽, 폭은 짧은 쪽에 맞춰 들어간다고 본다. reason에 이유·여유를 적는다.
+    /// </summary>
+    public bool AgvFits(out string reason)
+    {
+        float longSide = Mathf.Max(InnerWidthCm, InnerDepthCm);
+        float shortSide = Mathf.Min(InnerWidthCm, InnerDepthCm);
+        float lengthGap = (longSide - AgvSpec.LengthCm) / 2f;   // 한쪽 여유
+        float widthGap = (shortSide - AgvSpec.WidthCm) / 2f;
+        float liftReach = AgvSpec.LiftTopCm + AgvSpec.LiftTravelCm;
+
+        if (widthGap < AgvSpec.SideClearanceCm)
+            reason = $"폭 {AgvSpec.WidthCm} cm가 다리 사이 {shortSide} cm에 안 들어감";
+        else if (lengthGap < AgvSpec.SideClearanceCm)
+            reason = $"길이 {AgvSpec.LengthCm} cm가 다리 사이 {longSide} cm에 안 들어감";
+        else if (AgvSpec.LiftTopCm >= UndersideCm)
+            reason = $"리프트 {AgvSpec.LiftTopCm} cm가 선반 밑면 {UndersideCm} cm보다 높아 밑으로 못 들어감";
+        else if (liftReach <= UndersideCm)
+            reason = $"리프트를 올려도 {liftReach} cm라 밑면 {UndersideCm} cm에 안 닿음";
+        else
+        {
+            reason = $"가능 · 진입 방향 {(InnerWidthCm >= InnerDepthCm ? "x" : "z")} · 여유 폭 {widthGap:0.#} / 길이 {lengthGap:0.#} cm · 들림 {liftReach - UndersideCm:0.#} cm";
+            return true;
+        }
+        return false;
+    }
 }

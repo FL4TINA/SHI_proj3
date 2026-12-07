@@ -16,6 +16,8 @@ public class RackInspector : MonoBehaviour
     List<RackChecker.Line> lines = new();
     readonly List<GameObject> volumes = new();
     int failures;
+    bool agvOk;
+    string agvReason = "";
 
     void Start()
     {
@@ -36,6 +38,8 @@ public class RackInspector : MonoBehaviour
             if (l.Ok) Debug.Log(msg); else Debug.LogWarning(msg + " ← 오차 큼");
         }
         Debug.Log($"[P9] 랙 치수 검사: {lines.Count}항목 중 불일치 {failures}");
+        agvOk = spec.AgvFits(out agvReason);
+        Debug.Log($"[P9] AGV {AgvSpec.LengthCm}×{AgvSpec.WidthCm} cm: {agvReason}");
     }
 
     /// <summary>단마다 유효 공간 크기의 반투명 상자. 위치·크기는 RackSpec(cm) → Units로 m 변환</summary>
@@ -65,12 +69,14 @@ public class RackInspector : MonoBehaviour
         UiFont.Apply();
         if (lines.Count == 0) return;
 
-        GUILayout.BeginArea(new Rect(Screen.width - 330, 10, 320, 40 + lines.Count * 22), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(Screen.width - 330, 10, 320, 90 + lines.Count * 22), GUI.skin.box);
         GUILayout.Label($"P9 랙 치수 검사 · {spec.InnerWidthCm}×{spec.InnerDepthCm} cm · {spec.Levels}단 × {spec.LevelHeightCm} cm");
         var ok = new GUIStyle(GUI.skin.label);
         var bad = new GUIStyle(GUI.skin.label) { normal = { textColor = new Color(1f, 0.45f, 0.4f) } };
         foreach (var l in lines)
             GUILayout.Label($"{(l.Ok ? "✓" : "✗")} {l.Label}: {l.MeasuredCm:0.##} / {l.ExpectedCm:0.##} cm", l.Ok ? ok : bad);
+        var wrap = new GUIStyle(agvOk ? ok : bad) { wordWrap = true };
+        GUILayout.Label($"{(agvOk ? "✓" : "✗")} AGV {AgvSpec.LengthCm}×{AgvSpec.WidthCm} cm: {agvReason}", wrap);
         GUILayout.EndArea();
     }
 }

@@ -17,7 +17,7 @@
 | P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | https://fl4tina.github.io/SHI_proj3-demo/p06/ |
 | P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터·WebGL 확인 | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | https://fl4tina.github.io/SHI_proj3-demo/p07/ |
 | P8 대시보드 UI | ✅ 에디터·WebGL(로컬) 확인, 웹 미배포 | `P08_UI`, `Dashboard.uxml/uss`, `Dashboard.cs`, `DashboardModel.cs`, `MinimapElement.cs`, `CenterLayout.cs` | - |
-| P9 Blender → Unity (GTP 랙) | ✅ 에디터 확인 (치수 16항목 오차 0) | `P09_Rack`, `SM_GtpRack.fbx`, `RackSpec.cs`, `RackChecker.cs`, `Models/gtp_rack.blend` | - |
+| P9 Blender → Unity (GTP 랙) | ✅ 에디터 확인 (치수 16항목 오차 0, AGV 78×50으로 변경) | `P09_Rack`, `SM_GtpRack.fbx`, `RackSpec.cs`, `RackChecker.cs`, `Models/gtp_rack.blend` | - |
 | P10 | ⬜ 미착수 | | |
 
 ### 한글 글꼴 (2026-12-07)
