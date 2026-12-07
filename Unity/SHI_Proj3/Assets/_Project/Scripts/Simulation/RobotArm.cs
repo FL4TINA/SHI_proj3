@@ -11,7 +11,7 @@ using UnityEngine;
 ///                                                                     └ Elbow(pitch) ─ Forearm
 ///                                                                                     └ Wrist(pitch) ─ Tool
 ///                                                                                                     └ Tip ─ SuctionCup
-/// 나중에 Blender 모델(SK_RobotArm)로 바꿀 때도 관절 Transform만 연결하면 된다.
+/// Blender 모델(SK_RobotArm.fbx)로 바꾸려면 model 칸에 넣고 ⋮ → Use Model. 관절은 그대로, 큐브 대신 모델 마디가 붙는다.
 /// </summary>
 public class RobotArm : MonoBehaviour
 {
@@ -136,6 +136,72 @@ public class RobotArm : MonoBehaviour
         command = RestPoint;
         pose = TwoLinkIK.Solve(command, arm);
         Apply(pose);
+    }
+
+    // ───────────── Blender 모델로 바꾸기 (컴포넌트 ⋮ → Use Model) ─────────────
+
+    [Header("Model")]
+    [Tooltip("SK_RobotArm.fbx. 마디 6개(Base, Turret, UpperArm, Forearm, Wrist, SuctionCup)가 루트 바로 밑에 있고,\n" +
+             "각 원점 = 회전 관절, 쉬는 자세 = 팔이 +Z로 수평. 크기는 위 Size 값과 같아야 한다")]
+    [SerializeField] GameObject model;
+
+    /// <summary>
+    /// 관절 Transform 사슬(Turret → Shoulder → Elbow → Wrist → Tip)은 코드로 만들고, 모델 마디를 각 관절 밑에 붙인다.
+    /// FBX 안에서 마디를 중첩시키면 Blender의 축 변환(bake_space_transform)이 중첩 계층에서 로컬 회전을 틀리게 써서,
+    /// 모델은 한 층(루트 밑에 나란히)으로 내보내고 계층은 여기서 만든다. 관절 위치는 모델 마디 원점에서 읽어 Size와 비교한다.
+    /// </summary>
+    [ContextMenu("Use Model")]
+    public void UseModel()
+    {
+        if (model == null) { Debug.LogWarning("[RobotArm] model(SK_RobotArm)을 넣어 주세요"); return; }
+        foreach (string n in new[] { "Base", "Turret", "Model" })
+        {
+            Transform old = transform.Find(n);
+            if (old) DestroyImmediate(old.gameObject);
+        }
+
+        // 모델을 쉬는 자세로 루트에 맞춰 놓고 마디를 하나씩 떼어 관절에 붙인다
+        var inst = Instantiate(model, transform, false);
+        inst.name = "Model";
+        Transform Part(string n) => inst.transform.Find(n);
+
+        Vector3 Pos(string n) => Part(n) != null ? Part(n).localPosition : Vector3.zero;
+        CheckSize("어깨 높이", shoulderHeight, Pos("UpperArm").y);
+        CheckSize("상완", upperLength, Pos("Forearm").z - Pos("UpperArm").z);
+        CheckSize("전완", foreLength, Pos("Wrist").z - Pos("Forearm").z);
+        CheckSize("툴", toolLength, Pos("SuctionCup").z - Pos("Wrist").z);
+
+        turret = Joint("Turret", transform, Vector3.zero);
+        shoulder = Joint("Shoulder", turret, new Vector3(0f, shoulderHeight, 0f));
+        elbow = Joint("Elbow", shoulder, new Vector3(0f, 0f, upperLength));
+        wrist = Joint("Wrist", elbow, new Vector3(0f, 0f, foreLength));
+        tip = Joint("Tip", wrist, new Vector3(0f, 0f, toolLength));
+
+        Attach(Part("Base"), transform);
+        Attach(Part("Turret"), turret);
+        Attach(Part("UpperArm"), shoulder);
+        Attach(Part("Forearm"), elbow);
+        Attach(Part("Wrist"), wrist);
+        Attach(Part("SuctionCup"), tip);
+        DestroyImmediate(inst);
+
+        arm = new TwoLinkIK.Arm(shoulderHeight, upperLength, foreLength, toolLength);
+        command = RestPoint;
+        pose = TwoLinkIK.Solve(command, arm);
+        Apply(pose);
+    }
+
+    static void Attach(Transform part, Transform joint)
+    {
+        if (part == null) return;
+        part.SetParent(joint, false);     // 마디 원점 = 관절 → 로컬 0
+        part.localPosition = Vector3.zero;
+        part.localRotation = Quaternion.identity;
+    }
+
+    static void CheckSize(string label, float expected, float model)
+    {
+        if (Mathf.Abs(expected - model) > 0.001f) Debug.LogWarning($"[RobotArm] {label}: 코드 {expected} m ≠ 모델 {model:0.###} m");
     }
 
     static Transform Joint(string jointName, Transform parent, Vector3 localPos)

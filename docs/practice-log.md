@@ -501,3 +501,13 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 - AGV에 차체 크기 BoxCollider + kinematic Rigidbody, 들려 다니는 선반에도 BoxCollider → 몸이 뚫고 지나가지 않음
 - 안전 정지: 사람(CharacterController)이 AGV(들고 있으면 선반) 바닥 사각형에서 가는 쪽 0.8 m 안이면 멈추고 "사람 감지 · 정지", 비키면 이어서 간다. 오빗 보기(FirstPersonController 꺼짐)일 때는 무시
 - 검증(Play): 세로 레인 x −4.2를 따라 z 18 → 30 걸어 들어감, 블록 쪽으로는 벽에서 멈춤, AGV가 사람 1.6 m 앞에서 정지 후 비키자 재출발
+
+## 로봇팔 정식 모델 SK_RobotArm (2026-12-07)
+- Blender로 6마디(Base, Turret, UpperArm, Forearm, Wrist, SuctionCup) 모델링, 2,216 tris (예산 8k). `Models/robot_arm.blend` → `_Project/Art/Models/SK_RobotArm.fbx`
+- 원점 = 회전 관절, 쉬는 자세 = 팔이 +Z로 수평 (TwoLinkIK의 관절 축과 같음: 어깨·팔꿈치·손목은 X축 pitch, 터렛은 Y축 yaw)
+- `RobotArm` ⋮ → **Use Model**: 관절 Transform 사슬은 코드로 만들고 모델 마디를 각 관절에 붙임. 모델 원점 간격으로 치수(어깨 높이·상완·전완·툴)를 코드 값과 비교해 다르면 경고
+- P10_Demo의 큐브 팔을 교체. Play에서 컨베이어 → 롤테이너 적재 그대로 동작, 콘솔 에러 0
+
+### 막힌 것 → 해결
+- **FBX 안에서 마디를 중첩하면 축 변환이 깨짐**: Blender `bake_space_transform`은 한 층짜리 계층(랙 소켓)에선 맞았는데, 부모-자식이 여러 층이면 자식의 로컬 회전 90°·위치 부호가 틀어짐. Unity Bake Axis Conversion으로 바꿔도 루트에 회전이 남음
+  → 모델은 **루트 밑 한 층**으로 내보내고(각 마디 원점만 관절 위치), **관절 계층은 Unity 코드에서** 만든다. 리깅(본) 없이 기계 팔을 다룰 때 가장 단순
