@@ -1,0 +1,181 @@
+/* 대시보드 스타일 (USS = Unity판 CSS. flex 레이아웃, px 단위)
+   색: 잉크 #2B2521, 크라프트 #C99A5F, 안전 노랑 #FFC400, 파손 빨강 #D9231A (CLAUDE.md 에셋 규칙)
+   좁은 화면: Dashboard.cs가 패널 폭 900 px 미만이면 .root에 .narrow를 붙인다 (USS에는 @media가 없다) */
+
+.root {
+    flex-grow: 1;
+    padding: 10px;
+    font-size: 13px;
+    color: rgb(240, 236, 230);
+}
+
+/* ───── 공통 패널 ───── */
+.panel {
+    background-color: rgba(43, 37, 33, 0.88);
+    border-radius: 8px;
+    padding: 8px 10px;
+    border-width: 1px;
+    border-color: rgba(201, 154, 95, 0.35);
+}
+.panel-head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+.panel-title {
+    -unity-font-style: bold;
+    font-size: 14px;
+    color: rgb(201, 154, 95);
+    padding: 0;
+}
+.muted {
+    color: rgb(170, 160, 150);
+    font-size: 11px;
+    padding: 0;
+}
+
+/* ───── 위: 제목 + 카드 ───── */
+.top {
+    flex-direction: row;
+    align-items: stretch;
+    flex-shrink: 0;
+}
+.title-bar {
+    width: 190px;
+    justify-content: center;
+    margin-right: 8px;
+}
+.title {
+    -unity-font-style: bold;
+    font-size: 16px;
+    white-space: normal;
+    padding: 0;
+}
+.cards {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-wrap: wrap;
+}
+.card {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 130px;
+    margin-right: 6px;
+    margin-bottom: 0;
+    border-left-width: 4px;
+    border-left-color: rgb(201, 154, 95);
+}
+.card-title { color: rgb(190, 180, 170); font-size: 12px; padding: 0; }
+.card-value { -unity-font-style: bold; font-size: 24px; padding: 0; margin: 2px 0; }
+.card-sub   { color: rgb(170, 160, 150); font-size: 11px; padding: 0; white-space: normal; }
+.card.warn { border-left-color: rgb(255, 196, 0); }
+.card.warn .card-sub { color: rgb(255, 196, 0); }
+.card.bad  { border-left-color: rgb(217, 35, 26); }
+.card.bad .card-value, .card.bad .card-sub { color: rgb(255, 110, 100); }
+
+/* ───── 아래: 단계 패널 / 빈 공간 / 미니맵·조작 ───── */
+.body {
+    flex-grow: 1;
+    flex-direction: row;
+    align-items: flex-end;
+    margin-top: 8px;
+}
+.spacer { flex-grow: 1; }
+
+.stage-panel {
+    width: 360px;
+    max-height: 100%;
+}
+.stage-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+.stage-tab {
+    margin: 0 4px 4px 0;
+    padding: 3px 7px;
+    font-size: 12px;
+    border-radius: 4px;
+    border-width: 0;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: rgb(230, 225, 218);
+}
+.stage-tab:hover { background-color: rgba(255, 255, 255, 0.18); }
+.stage-tab.selected {
+    background-color: rgb(201, 154, 95);
+    color: rgb(43, 37, 33);
+    -unity-font-style: bold;
+}
+.stage-detail { margin-top: 4px; flex-shrink: 1; }
+.stage-title { -unity-font-style: bold; font-size: 16px; padding: 0; margin-bottom: 2px; }
+.stage-desc  { white-space: normal; padding: 0; margin-bottom: 6px; color: rgb(215, 208, 200); }
+.io-row { flex-direction: row; margin-bottom: 2px; }
+.io-key {
+    width: 34px;
+    flex-shrink: 0;
+    padding: 0;
+    color: rgb(201, 154, 95);
+    -unity-font-style: bold;
+}
+.io-value { flex-shrink: 1; white-space: normal; padding: 0; }
+.stage-rows {
+    margin-top: 6px;
+    max-height: 170px;
+    border-top-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.12);
+    padding-top: 4px;
+}
+.data-row { white-space: normal; padding: 2px 0; font-size: 12px; }
+.data-row.warn { color: rgb(255, 196, 0); }
+.data-row.bad  { color: rgb(255, 110, 100); }
+
+.side {
+    width: 330px;
+    align-items: stretch;
+}
+.minimap-panel { margin-bottom: 6px; }
+.minimap-host { height: 120px; }
+.controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+.control-button, .small-button {
+    border-radius: 4px;
+    border-width: 0;
+    background-color: rgba(255, 255, 255, 0.1);
+    color: rgb(240, 236, 230);
+    padding: 4px 8px;
+    margin: 2px;
+}
+.control-button:hover, .small-button:hover { background-color: rgba(255, 196, 0, 0.35); }
+.small-button { font-size: 11px; padding: 2px 6px; margin: 0; }
+
+.hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    -unity-text-align: middle-center;
+    font-size: 15px;
+    color: rgb(255, 255, 255);
+    background-color: rgba(0, 0, 0, 0.45);
+    padding: 8px;
+    display: none;
+}
+.hint.visible { display: flex; }
+
+/* 접기: 단계 내용 숨김 */
+.stage-panel.collapsed .stage-detail { display: none; }
+
+/* ───── 좁은 화면 (폭 900 px 미만) ───── */
+.narrow .top { flex-direction: column; }
+.narrow .title-bar { width: auto; flex-direction: row; justify-content: space-between; align-items: center; margin-right: 0; margin-bottom: 6px; }
+.narrow .card { flex-basis: 30%; min-width: 90px; margin-bottom: 6px; }
+.narrow .card-value { font-size: 18px; }
+.narrow .body { flex-direction: column-reverse; align-items: stretch; }
+.narrow .stage-panel { width: auto; max-height: 45%; }
+.narrow .stage-rows { max-height: 90px; }
+.narrow .side { width: auto; margin-bottom: 6px; }
+.narrow .minimap-panel { display: none; }
+.narrow .controls { justify-content: flex-start; }

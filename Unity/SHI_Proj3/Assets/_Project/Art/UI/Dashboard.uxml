@@ -1,0 +1,60 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 대시보드 구조만. 색·크기는 Dashboard.uss, 값 채우기·버튼 동작은 Dashboard.cs
+         picking-mode="Ignore": 빈 틀은 클릭을 3D 장면으로 흘려보낸다 (패널만 클릭을 받음) -->
+    <Style src="Dashboard.uss" />
+    <ui:VisualElement name="root" class="root" picking-mode="Ignore">
+
+        <!-- 위: 제목 + 지표 카드 -->
+        <ui:VisualElement name="top" class="top" picking-mode="Ignore">
+            <ui:VisualElement class="panel title-bar">
+                <ui:Label text="물류센터 디지털 트윈" class="title" />
+                <ui:Label name="data-status" text="데이터 불러오는 중…" class="muted" />
+            </ui:VisualElement>
+            <ui:VisualElement name="cards" class="cards" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- 아래: 왼쪽 단계 패널 / 가운데 빈 공간(3D) / 오른쪽 미니맵·조작 -->
+        <ui:VisualElement name="body" class="body" picking-mode="Ignore">
+            <ui:VisualElement name="stage-panel" class="panel stage-panel">
+                <ui:VisualElement class="panel-head">
+                    <ui:Label text="작업 단계" class="panel-title" />
+                    <ui:Button name="collapse" text="접기" class="small-button" />
+                </ui:VisualElement>
+                <ui:VisualElement name="stage-tabs" class="stage-tabs" />
+                <ui:VisualElement name="stage-detail" class="stage-detail">
+                    <ui:Label name="stage-title" class="stage-title" />
+                    <ui:Label name="stage-desc" class="stage-desc" />
+                    <ui:VisualElement class="io-row">
+                        <ui:Label text="입력" class="io-key" />
+                        <ui:Label name="stage-input" class="io-value" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="io-row">
+                        <ui:Label text="출력" class="io-key" />
+                        <ui:Label name="stage-output" class="io-value" />
+                    </ui:VisualElement>
+                    <ui:ScrollView name="stage-rows" class="stage-rows" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="spacer" picking-mode="Ignore" />
+
+            <ui:VisualElement name="side" class="side" picking-mode="Ignore">
+                <ui:VisualElement name="minimap-panel" class="panel minimap-panel">
+                    <ui:VisualElement class="panel-head">
+                        <ui:Label text="미니맵" class="panel-title" />
+                        <ui:Label text="점 클릭 → 단계 이동" class="muted" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="minimap-host" class="minimap-host" />
+                </ui:VisualElement>
+                <ui:VisualElement class="panel controls">
+                    <ui:Button name="overview" text="전체 보기" class="control-button" />
+                    <ui:Button name="mode" text="1인칭 (Tab)" class="control-button" />
+                    <ui:Button name="pause" text="적재 일시정지" class="control-button" />
+                    <ui:Button name="restart" text="적재 다시" class="control-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:Label name="hint" text="화면을 클릭하면 시선 고정 · Esc 해제 · Tab 오빗" class="hint" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

@@ -267,4 +267,64 @@ public static class Metrics
         }
         return result;
     }
+
+    // ───────────── P8: 진열·포장 지표 (대시보드 카드, 게임 정산 공통) ─────────────
+
+    // TODO(팀 확정) 상자 채움률이 이 값 미만이면 과대포장 (= 빈 공간 50 % 초과, CLAUDE.md 2단계 정산 규칙)
+    public const float OverPackFillThreshold = 0.5f;
+
+    /// <summary>물품 치수(외접 직육면체) 부피 cm³. 비정형 물품도 외접 상자로 본다</summary>
+    public static float ItemVolume(ItemDto item)
+    {
+        if (item?.dims_cm == null || item.dims_cm.Length < 3) return 0f;
+        return item.dims_cm[0] * item.dims_cm[1] * item.dims_cm[2];
+    }
+
+    /// <summary>
+    /// 선반 칸 용적 활용률 = 진열된 물품 부피 합 / 그 칸들 부피 합 (0~1, 부피 가중 평균).
+    /// 칸마다 비율을 내서 평균하면 작은 칸 하나가 전체를 흔들어서, 부피 합끼리 나눈다.
+    /// items에 없는 item_id(아직 검수 전)는 건너뛴다. matched = 계산에 들어간 칸 수
+    /// </summary>
+    public static float ShelfCellUtilization(IReadOnlyList<SlottingDto> slotting, IReadOnlyList<ItemDto> items, out int matched)
+    {
+        var byId = new Dictionary<string, ItemDto>();
+        foreach (var it in items) if (it?.item_id != null) byId[it.item_id] = it;
+
+        float itemSum = 0f, cellSum = 0f;
+        matched = 0;
+        foreach (var s in slotting)
+        {
+            if (s?.cell_size_cm == null || s.cell_size_cm.Length < 3) continue;
+            if (!byId.TryGetValue(s.item_id, out ItemDto item)) continue;
+            itemSum += ItemVolume(item);
+            cellSum += s.cell_size_cm[0] * s.cell_size_cm[1] * s.cell_size_cm[2];
+            matched++;
+        }
+        return cellSum > 0f ? itemSum / cellSum : 0f;
+    }
+
+    /// <summary>포장 상자 채움률 평균 (0~1). 포장 JSON의 fill_ratio를 그대로 평균</summary>
+    public static float AveragePackingFill(IReadOnlyList<PackingDto> packing)
+    {
+        if (packing == null || packing.Count == 0) return 0f;
+        float sum = 0f;
+        foreach (var p in packing) sum += p.fill_ratio;
+        return sum / packing.Count;
+    }
+
+    /// <summary>과대포장 건수 (채움률 &lt; OverPackFillThreshold)</summary>
+    public static int CountOverPacked(IReadOnlyList<PackingDto> packing)
+    {
+        int n = 0;
+        if (packing != null) foreach (var p in packing) if (p.fill_ratio < OverPackFillThreshold) n++;
+        return n;
+    }
+
+    /// <summary>확신도 경고 건수 (confidence &lt; 0.6, ItemDto.IsLowConfidence)</summary>
+    public static int CountLowConfidence(IReadOnlyList<ItemDto> items)
+    {
+        int n = 0;
+        if (items != null) foreach (var i in items) if (i.IsLowConfidence) n++;
+        return n;
+    }
 }

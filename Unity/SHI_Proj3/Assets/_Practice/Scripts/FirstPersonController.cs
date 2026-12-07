@@ -41,7 +41,10 @@ public class FirstPersonController : MonoBehaviour
 
     void HandleCursorLock()
     {
-        if (Mouse.current.leftButton.wasPressedThisFrame)
+        // UI(대시보드 버튼) 위 클릭은 시선 잠금으로 치지 않는다. EventSystem이 없는 씬에서는 항상 false
+        bool overUi = UnityEngine.EventSystems.EventSystem.current != null
+                      && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+        if (Mouse.current.leftButton.wasPressedThisFrame && !overUi)
         {
             Cursor.lockState = CursorLockMode.Locked;   // WebGL은 사용자 클릭 이후에만 잠김
             Cursor.visible = false;

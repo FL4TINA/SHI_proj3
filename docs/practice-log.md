@@ -248,3 +248,43 @@ RobotArm (ArmController)
 - 비교: 맞춤(둘 다 붕괴) · 놓침(물리만 붕괴) · 헛경보(예측만). 랜덤 6회 74상자 → 맞춤 45, 놓침 10, 헛경보 0. 놓침은 대부분 옆 상자가 쓰러지며 친 경우 (받침 관계가 아니라 예측 밖)
 - 랜덤 생성: 완전 무작위로만 놓으면 거의 다 무너짐 → 85 % 확률로 기존 상자 위에 최대 20 % 걸치게. 실패한 "맞춰 쌓기"를 바로 버리면 완전 무작위만 살아남아 비율이 무너지므로 목표 상자를 10번까지 바꿔 본다. 결과: 예측 불안정 약 26 %
 - 시나리오 목록은 `static readonly`. `[SerializeField]` 배열로 두면 씬에 저장된 옛 설명 문구가 남아 코드 수정이 안 보인다
+
+---
+
+## P8 대시보드 UI (2026-12-07)
+
+UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 복사 + 대시보드 (IMGUI 시점 메뉴·적재 패널은 끔)
+
+### 구성
+| 파일 | 역할 |
+|---|---|
+| `Art/UI/Dashboard.uxml` | 구조: 위 제목+카드 / 왼쪽 단계 패널 / 오른쪽 미니맵·조작 / 1인칭 안내 |
+| `Art/UI/Dashboard.uss` | 스타일. 잉크·크라프트·안전 노랑·파손 빨강. `.narrow`면 좁은 화면 배치 |
+| `Art/UI/DashboardPanel.asset` | PanelSettings: Scale With Screen Size 1280×720, match 0.5 |
+| `Art/UI/DashboardTheme.tss` | 기본 런타임 테마 (`unity-theme://default`). 없으면 버튼 기본 모양이 안 나온다 |
+| `Scripts/Core/CenterLayout.cs` | CLAUDE.md 레이아웃 표를 코드로: 구역 7개, 단계 7개(설명·입출력·카메라 시점), 근접 판정 |
+| `Scripts/UI/DashboardModel.cs` | 순수 C#. JSON 3종 로드 + 카드 5개·단계 데이터 줄 문장 생성 (계산은 Metrics) |
+| `Scripts/UI/MinimapElement.cs` | Painter2D로 평면도 직접 그리기 (구역·메인 라인·단계 점·AGV·보는 방향) |
+| `Scripts/UI/Dashboard.cs` | 얇은 MonoBehaviour: 요소 찾기, 버튼 연결, 0.25 s마다 갱신 |
+| `Scripts/Core/Metrics.cs` | 추가: `ShelfCellUtilization`, `AveragePackingFill`, `CountOverPacked`, `CountLowConfidence` |
+
+### 지표 카드 (mock 기준 값)
+- 입고 검수 3건, 확신도 경고 1건 (0.55 항목 → 노랑)
+- 선반 칸 사용률 14.6 % = 물품 부피 합 / 칸 부피 합 (칸별 비율 평균이 아니라 부피 가중)
+- 상자 채움률 평균 52 %, 과대포장 1건 (채움 < 50 %, `OverPackFillThreshold` TODO 팀 확정)
+- 롤테이너 적재율: 상자가 하나 놓일 때마다 0 → 45.5 % (`LoadingPlayer.Placed` 이벤트)
+- 배치 실패: 겹침 + 롤테이너 밖 (있으면 빨강)
+
+### 배운 것
+- UI Toolkit = 웹(HTML/CSS)과 같은 구조. UXML은 뼈대, USS는 flex 레이아웃·색, C#은 `Q("이름")`으로 찾아 값만 넣는다
+- USS에는 `@media`가 없다 → 루트 폭을 `GeometryChangedEvent`로 보고 `.narrow` 클래스를 붙였다 떼서 배치를 바꾼다
+- 빈 틀(`picking-mode="Ignore"`)은 클릭을 3D로 흘려보내고, 패널만 클릭을 받는다. 씬에 EventSystem이 있으면 UI Toolkit 패널도 `IsPointerOverGameObject()`에 잡혀서 패널 위 드래그는 카메라가 안 돈다 (OrbitCamera, FirstPersonController 둘 다 확인)
+- 한글: 루트에 `style.unityFontDefinition = FontDefinition.FromFont(Pretendard)` 한 번 → 자식이 물려받음
+- 미니맵은 렌더 텍스처 대신 2D로 직접 그림 → WebGL에서 카메라 하나를 덜 그린다. 글자는 Painter2D로 못 그려서 Label을 얹음
+- 1인칭으로 작업장 4 m 안에 들어가면 그 단계가 자동 선택 (CLAUDE.md 규칙). 탭·미니맵 점을 누르면 그 단계 시점으로 FlyTo
+
+### 검증 (WebGL 로컬)
+- 1280×720: 위 카드 5개 한 줄, 왼쪽 아래 단계 패널, 오른쪽 아래 미니맵·버튼. 한글 정상
+- 480×760: 카드 3+2 줄바꿈, 버튼 줄이 카드 아래, 단계 패널 맨 아래, 미니맵 숨김
+- 함정: 스크립트로 PanelSettings 에셋을 만든 직후 UIDocument에 넣었더니 씬 저장 후 참조가 비어 있었음 → 빌드에서 UI가 통째로 안 보임 (오류 메시지도 없음). 에셋 저장 후 `LoadAssetAtPath`로 다시 불러 연결
+- 웹 데모에는 올리지 않음 (사용자 결정)
