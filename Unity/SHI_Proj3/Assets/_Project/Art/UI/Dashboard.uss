@@ -249,3 +249,65 @@
 .narrow .legend { display: none; }
 .narrow .shelf-panel { width: auto; margin-right: 0; margin-bottom: 6px; max-height: 50%; }
 .narrow .levels { max-height: 120px; }
+
+/* ───── P10 3단계: 배치 결과 패널 (StoragePanel.cs) ───── */
+.results-panel {
+    width: 360px;
+    max-height: 100%;
+    border-left-width: 4px;
+    border-left-color: rgb(229, 83, 61);
+}
+.results-big { -unity-font-style: bold; font-size: 22px; padding: 0; margin-bottom: 4px; color: rgb(255, 255, 255); }
+.results-stats { margin-bottom: 6px; }
+.stat-key {
+    width: 92px;
+    flex-shrink: 0;
+    padding: 0;
+    color: rgb(201, 154, 95);
+    -unity-font-style: bold;
+    font-size: 12px;
+}
+.bad-text { color: rgb(255, 110, 100); }
+.filter-row { flex-direction: row; flex-wrap: wrap; margin-bottom: 4px; }
+.filter-button {
+    border-radius: 4px;
+    border-width: 0;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: rgb(230, 225, 218);
+    padding: 2px 8px;
+    margin: 0 4px 0 0;
+    font-size: 12px;
+}
+.filter-button:hover { background-color: rgba(255, 255, 255, 0.18); }
+.filter-button.selected { background-color: rgb(201, 154, 95); color: rgb(43, 37, 33); -unity-font-style: bold; }
+.sku-list {
+    max-height: 230px;
+    flex-shrink: 1;
+    border-top-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.12);
+    padding-top: 2px;
+}
+.sku-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+.sku-row:hover { background-color: rgba(255, 255, 255, 0.08); }
+.sku-row.selected { background-color: rgba(255, 196, 0, 0.3); }
+.grade-chip {
+    width: 18px;
+    padding: 0;
+    margin-right: 6px;
+    border-radius: 3px;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+    font-size: 11px;
+    color: rgb(30, 26, 23);
+}
+.sku-name { flex-grow: 1; flex-shrink: 1; padding: 0; font-size: 12px; }
+.sku-info { padding: 0; font-size: 11px; color: rgb(170, 160, 150); }
+.chip.marked { background-color: rgb(255, 196, 0); color: rgb(43, 37, 33); }
+
+.narrow .results-panel { width: auto; max-height: 45%; }
+.narrow .sku-list { max-height: 90px; }

@@ -12,6 +12,8 @@ using UnityEngine;
 /// 호출: Call(칸, 스테이션) → 쉬는 AGV 중 가장 가까운 것이
 ///   레인 → 칸 앞 → 칸 밑 → 들기 → 후진 → 앞 레인 → 정차 칸 → (작업 대기) → 같은 길로 반납 → 내리기 → 후진
 /// 움직임(Ambient): 켜 두면 쉬는 AGV가 무작위 선반을 스테이션으로 나른다 (아티팩트 "움직임" 버튼).
+/// 진열 결과(P10 3단계): SetContents로 ShelfContents를 받으면 선반 단 위에 낱개 상자를 등급 색으로 그린다.
+///   제자리 선반의 상자는 인스턴싱(등급별 한 번), 들려 다니는 선반은 자식 큐브로. Mark(SKU)는 그 SKU 상자만 노랗게.
 /// AGV끼리 충돌 회피는 없다 (레인이 넓고 대수가 적어 겹침은 드묾). TODO 예약 기반 교통 관리
 /// </summary>
 [ExecuteAlways]
@@ -27,6 +29,9 @@ public class StorageController : MonoBehaviour
     [SerializeField] float ambientInterval = 2.5f;        // 쉬는 AGV에 일을 주는 간격 s
     [SerializeField] int ambientSeed = 7;
     [SerializeField] Material highlightMaterial;          // 선택 선반 테두리 (안전 노랑)
+    [Tooltip("진열 상자 색: A, B, C, 등급 없음 순서. 인스턴싱 켠 머티리얼")]
+    [SerializeField] Material[] gradeMaterials = new Material[4];
+    [SerializeField] Material markMaterial;               // 찾는 SKU 상자 (없으면 highlightMaterial)
 
     public bool Ambient { get => ambient; set => ambient = value; }
     public IReadOnlyList<AgvShelfCarrier> Agvs => agvs;
@@ -48,6 +53,13 @@ public class StorageController : MonoBehaviour
     System.Random rng;
     float nextAmbient;
     Transform highlight;
+
+    // 진열 상자
+    ShelfContents contents;
+    string marked;
+    Mesh cubeMesh;
+    readonly List<Matrix4x4>[] boxMatrices = { new(), new(), new(), new(), new() };   // A, B, C, 없음, 표시
+    const int MarkIndex = 4;
 
     // ───────────── 상태 조회 (대시보드용) ─────────────
 
@@ -99,6 +111,8 @@ public class StorageController : MonoBehaviour
             if (!away[s]) slotMatrices.Add(Matrix4x4.TRS(StorageGrid.SlotCenter(s), StorageGrid.RackRotation, Vector3.one));
         parkedCount = slotMatrices.Count;
 
+        RebuildBoxMatrices();
+
         matrices = new Matrix4x4[parts.Count][];
         for (int p = 0; p < parts.Count; p++)
         {
@@ -121,6 +135,8 @@ public class StorageController : MonoBehaviour
             Graphics.RenderMeshInstanced(rp, parts[p].Mesh, 0, matrices[p], parkedCount);
         }
 
+        RenderBoxes();
+
         if (!Application.isPlaying) return;
         UpdateHighlight();
 
@@ -128,6 +144,96 @@ public class StorageController : MonoBehaviour
         {
             nextAmbient = Time.time + ambientInterval;
             GiveAmbientJob();
+        }
+    }
+
+    // ───────────── 진열 상자 ─────────────
+
+    /// <summary>진열 결과를 받아 상자를 다시 그린다 (null이면 지움)</summary>
+    public void SetContents(ShelfContents c)
+    {
+        contents = c;
+        dirty = true;
+        foreach (var kv in spawned) if (kv.Value != null) BuildBoxChildren(kv.Key, kv.Value);
+    }
+
+    /// <summary>이 SKU 상자만 표시 색으로 (null이면 해제)</summary>
+    public void Mark(string itemId)
+    {
+        if (marked == itemId) return;
+        marked = itemId;
+        dirty = true;
+        foreach (var kv in spawned) if (kv.Value != null) BuildBoxChildren(kv.Key, kv.Value);
+    }
+
+    public string Marked => marked;
+
+    int MaterialIndex(in ShelfContents.Box b) =>
+        marked != null && b.ItemId == marked ? MarkIndex : b.Grade == "A" ? 0 : b.Grade == "B" ? 1 : b.Grade == "C" ? 2 : 3;
+
+    Material BoxMaterial(int index) =>
+        index == MarkIndex ? (markMaterial != null ? markMaterial : highlightMaterial)
+        : gradeMaterials != null && index < gradeMaterials.Length ? gradeMaterials[index] : null;
+
+    void RebuildBoxMatrices()
+    {
+        foreach (var l in boxMatrices) l.Clear();
+        if (contents == null) return;
+        foreach (int slot in contents.Slots)
+        {
+            if (away[slot]) continue;
+            Matrix4x4 rack = Matrix4x4.TRS(StorageGrid.SlotCenter(slot), StorageGrid.RackRotation, Vector3.one);
+            foreach (var b in contents.BoxesOf(slot))
+                boxMatrices[MaterialIndex(b)].Add(rack * Matrix4x4.TRS(b.Center, Quaternion.identity, b.Size));
+        }
+    }
+
+    void RenderBoxes()
+    {
+        if (contents == null) return;
+        if (cubeMesh == null) cubeMesh = CubeMesh();
+        for (int m = 0; m < boxMatrices.Length; m++)
+        {
+            var list = boxMatrices[m];
+            Material mat = BoxMaterial(m);
+            if (list.Count == 0 || mat == null) continue;
+            var rp = new RenderParams(mat) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+            // 한 번에 최대 1023개
+            for (int start = 0; start < list.Count; start += 1023)
+                Graphics.RenderMeshInstanced(rp, cubeMesh, 0, list, Mathf.Min(1023, list.Count - start), start);
+        }
+    }
+
+    static Mesh CubeMesh()
+    {
+        var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Mesh mesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+        if (Application.isPlaying) Destroy(tmp); else DestroyImmediate(tmp);
+        return mesh;
+    }
+
+    /// <summary>들려 다니는 선반: 상자를 자식 오브젝트로 (선반과 같이 움직임)</summary>
+    void BuildBoxChildren(int slot, Transform rack)
+    {
+        Transform old = rack.Find("Contents");
+        if (old != null) Destroy(old.gameObject);
+        if (contents == null) return;
+        if (cubeMesh == null) cubeMesh = CubeMesh();
+
+        var root = new GameObject("Contents").transform;
+        root.SetParent(rack, false);
+        // 프리팹 루트의 스케일·회전과 무관하게 랙 pivot 기준 로컬(m)로 놓는다
+        root.localPosition = Vector3.zero;
+        root.localRotation = Quaternion.identity;
+        root.localScale = new Vector3(1f / rack.lossyScale.x, 1f / rack.lossyScale.y, 1f / rack.lossyScale.z);
+        foreach (var b in contents.BoxesOf(slot))
+        {
+            var go = new GameObject("Box");
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = b.Center;
+            go.transform.localScale = b.Size;
+            go.AddComponent<MeshFilter>().sharedMesh = cubeMesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = BoxMaterial(MaterialIndex(b));
         }
     }
 
@@ -303,6 +409,7 @@ public class StorageController : MonoBehaviour
         var go = Instantiate(rackPrefab, StorageGrid.SlotCenter(slot), StorageGrid.RackRotation, transform);
         go.name = StorageGrid.SlotId(slot);
         var info = go.AddComponent<CarriableShelf>();   // 밑면 33 cm (기본값 = RackSpec.Artifact.UndersideCm)
+        BuildBoxChildren(slot, go.transform);
         spawned[slot] = go.transform;
         away[slot] = true;
         dirty = true;

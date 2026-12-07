@@ -10185,6 +10185,12 @@ MonoBehaviour:
   ambientInterval: 2.5
   ambientSeed: 7
   highlightMaterial: {fileID: 2100000, guid: 1344b182bc5924c49b0ef7c60b337c2c, type: 2}
+  gradeMaterials:
+  - {fileID: 2100000, guid: 92838f1ba980e144ba4acea5efaae1f2, type: 2}
+  - {fileID: 2100000, guid: 4cda2350be6aea140865fe8f27a76cb0, type: 2}
+  - {fileID: 2100000, guid: 30ac65713e5db2b4fadc8468fd10ccd6, type: 2}
+  - {fileID: 2100000, guid: 292f5dab65b3a6c47be07eaf2ae3ca6a, type: 2}
+  markMaterial: {fileID: 0}
 --- !u!4 &947026814
 Transform:
   m_ObjectHideFlags: 0
@@ -15008,6 +15014,7 @@ MonoBehaviour:
   viewCamera: {fileID: 672609726}
   flyDuration: 1.2
   clickSlopPx: 6
+  panRight: 1.6
   showLabels: 1
   startOverview: 1
 --- !u!1 &1604238135

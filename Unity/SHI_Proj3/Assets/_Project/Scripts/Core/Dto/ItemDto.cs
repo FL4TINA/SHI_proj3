@@ -14,6 +14,11 @@ public class ItemDto
     public bool cold;
     public float confidence;    // 0~1. 0.6 미만이면 대시보드 경고
 
+    // P10 3단계 (진열용으로 추가한 필드. 없는 JSON은 빈 값/0으로 들어온다)
+    public string name;         // 표시 이름 "생수 2L 6입"
+    public string grade;        // 출고 빈도 ABC 등급 "A" | "B" | "C"
+    public int qty;             // 입고 수량 (낱개)
+
     public const float LowConfidenceThreshold = 0.6f;
     public bool IsLowConfidence => confidence < LowConfidenceThreshold;   // 프로퍼티는 JsonUtility가 무시하므로 계산용으로 써도 안전
 }

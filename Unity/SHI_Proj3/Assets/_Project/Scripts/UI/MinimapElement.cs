@@ -4,7 +4,7 @@ using UnityEngine.UIElements;
 
 /// <summary>
 /// 위에서 본 센터 평면도를 2D로 직접 그리는 UI Toolkit 요소 (렌더 텍스처 없이 → WebGL에서 카메라 하나 덜 그림).
-/// 그리는 것: 건물 바닥, CenterLayout 구역, 보관 블록, 입고·출고 흐름선, 단계 점(번호), AGV들, 선택 선반, 보는 사람 위치·방향.
+/// 그리는 것: 건물 바닥, CenterLayout 구역, 보관 블록, 물품 든 선반(등급 색), 입고·출고 흐름선, 단계 점(번호), AGV들, 선택 선반, 보는 사람 위치·방향.
 ///
 /// 좌표: 월드 x → 오른쪽, 월드 z → 위 (뒷벽 z 44가 위, 도크가 아래). 앞쪽(−z)에서 내려다보는 전체 보기 화면과 방향이 같다.
 /// 비율은 유지하고 칸 가운데에 맞춘다.
@@ -23,6 +23,7 @@ public class MinimapElement : VisualElement
     public bool HasShelf;
     public Vector3 ShelfPos;
     public int SelectedStage = -1;
+    public readonly System.Collections.Generic.List<(Vector3 pos, Color color)> ShelfMarks = new();   // 물품이 든 선반 (등급 색)
 
     const float StageDotRadius = 5f;
     const float ClickRadius = 14f;   // px. 이 안의 점을 누르면 그 단계로
@@ -105,6 +106,13 @@ public class MinimapElement : VisualElement
                 Rect k = StorageGrid.BlockRect(r, c);
                 FillRect(p, ToMap(k.xMin, k.yMin), ToMap(k.xMax, k.yMax), new Color(0.27f, 0.45f, 0.8f, 0.7f), new Color(0f, 0f, 0f, 0f));
             }
+
+        // 물품이 든 선반 (StoragePanel이 채움)
+        foreach (var (pos, color) in ShelfMarks)
+        {
+            Vector2 m = ToMap(pos);
+            FillRect(p, m - new Vector2(1.5f, 1.5f), m + new Vector2(1.5f, 1.5f), color, new Color(0f, 0f, 0f, 0f));
+        }
 
         // 입고·출고 흐름선
         Polyline(p, CenterLayout.InboundFlow, FlowIn);

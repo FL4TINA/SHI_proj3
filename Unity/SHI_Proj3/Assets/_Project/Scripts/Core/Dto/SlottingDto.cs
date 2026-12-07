@@ -8,4 +8,11 @@ public class SlottingDto
     public string cell;           // "L3-C2"
     public float[] cell_size_cm;  // [x, y, z]
     public string zone;           // "ambient" | "cold"
+
+    // P10 3단계 (추가 필드). 없으면 qty 1 · layers 1로 본다 (예전 mock과 호환)
+    public int qty;               // 이 칸에 넣은 낱개 수
+    public int layers;            // 쌓은 층수 (눕혀서 짧은 변 높이로)
+
+    public int Qty => qty > 0 ? qty : 1;
+    public int Layers => layers > 0 ? layers : 1;
 }

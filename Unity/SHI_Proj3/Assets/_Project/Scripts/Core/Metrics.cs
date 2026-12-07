@@ -296,7 +296,7 @@ public static class Metrics
         {
             if (s?.cell_size_cm == null || s.cell_size_cm.Length < 3) continue;
             if (!byId.TryGetValue(s.item_id, out ItemDto item)) continue;
-            itemSum += ItemVolume(item);
+            itemSum += ItemVolume(item) * s.Qty;   // 칸 하나에 낱개 여러 개 (qty 없는 예전 mock은 1)
             cellSum += s.cell_size_cm[0] * s.cell_size_cm[1] * s.cell_size_cm[2];
             matched++;
         }
@@ -329,7 +329,8 @@ public static class Metrics
         public float LoadKg;                       // 물품 무게 합
         public float MaxHeightCm;                  // 가장 높은 물품 높이 (짧은 변)
         public float FloorRatio;                   // 바닥 점유율 = 물품 바닥 면적 합 / 단 바닥 면적 (0~1)
-        public readonly List<string> Items = new();
+        public readonly List<string> Items = new();      // item_id (진열 JSON 순서)
+        public readonly List<int> Qty = new();            // Items와 같은 순서의 수량
     }
 
     /// <summary>진열 cell "L3-C2" → 단 3. 형식이 다르면 0</summary>
@@ -359,10 +360,12 @@ public static class Metrics
             if (level < 1 || level > stats.Length) continue;
             var st = stats[level - 1];
             st.Items.Add(s.item_id);
-            if (!byId.TryGetValue(s.item_id, out ItemDto it) || it.dims_cm == null || it.dims_cm.Length < 3) continue;
-            st.LoadKg += it.weight_kg;
-            st.MaxHeightCm = Mathf.Max(st.MaxHeightCm, it.dims_cm[2]);
-            st.FloorRatio += it.dims_cm[0] * it.dims_cm[1] / floorArea;
+            st.Qty.Add(s.Qty);
+            if (!byId.TryGetValue(s.item_id, out ItemDto it) || !SlottingRules.HasDims(it)) continue;
+            st.LoadKg += it.weight_kg * s.Qty;
+            st.MaxHeightCm = Mathf.Max(st.MaxHeightCm, it.dims_cm[2] * s.Layers);
+            // 바닥에 깔린 낱개 수 = 수량 ÷ 층수 (올림)
+            st.FloorRatio += it.dims_cm[0] * it.dims_cm[1] * Mathf.Ceil(s.Qty / (float)s.Layers) / floorArea;
         }
         return stats;
     }
@@ -373,6 +376,79 @@ public static class Metrics
         float kg = RackSpec.ShelfWeightKg;
         foreach (var l in levels) kg += l.LoadKg;
         return kg;
+    }
+
+    // ───────────── P10 3단계: 진열 결과 요약 ─────────────
+
+    public class SlottingSummary
+    {
+        public int Skus;              // 진열된 SKU 종류 수
+        public int Units;             // 진열된 낱개 합
+        public int Shelves;           // 쓴 선반 수
+        public int Unplaced;          // 입고 수량을 다 못 넣은 SKU 수 (배치 실패)
+        public int OverLevels;        // 단 하중·높이 초과한 단 수
+        public int OverShelves;       // AGV 한도 넘는 선반 수
+        public float VolumeUtil;      // 물품 부피 합 / 쓴 선반 유효 부피 합 (0~1)
+        public float FloorUtil;       // 쓴 선반 단들의 바닥 점유율 평균 (0~1)
+        public float MaxShelfKg;      // 가장 무거운 선반 총하중 (선반 무게 포함)
+        public string MaxShelf;
+        public float AvgTripA;        // A등급 진열 칸 → 가까운 스테이션 AGV 이동 거리 평균 (m)
+        public float AvgTripAll;      // 모든 진열 칸 평균 (m)
+    }
+
+    /// <summary>진열 JSON 전체 요약. 입고 물품(items)의 qty와 비교해 덜 넣은 SKU를 센다</summary>
+    public static SlottingSummary SummarizeSlotting(IReadOnlyList<SlottingDto> slotting, IReadOnlyList<ItemDto> items, RackSpec spec)
+    {
+        var sum = new SlottingSummary();
+        var byId = new Dictionary<string, ItemDto>();
+        if (items != null) foreach (var it in items) if (it?.item_id != null) byId[it.item_id] = it;
+        if (slotting == null) return sum;
+
+        var placed = new Dictionary<string, int>();
+        var shelves = new HashSet<string>();
+        float goodsCm3 = 0f, tripA = 0f, tripAll = 0f;
+        int nA = 0, nAll = 0;
+        foreach (var s in slotting)
+        {
+            if (s == null) continue;
+            placed.TryGetValue(s.item_id, out int q);
+            placed[s.item_id] = q + s.Qty;
+            shelves.Add(s.shelf);
+            sum.Units += s.Qty;
+            if (byId.TryGetValue(s.item_id, out ItemDto it) && SlottingRules.HasDims(it)) goodsCm3 += ItemVolume(it) * s.Qty;
+
+            int slot = StorageGrid.IndexOf(s.shelf);
+            if (slot < 0) continue;
+            float d = Mathf.Min(StorageGrid.DistanceToStop(slot, CenterLayout.InboundStop), StorageGrid.DistanceToStop(slot, CenterLayout.PickingStop));
+            tripAll += d; nAll++;
+            if (it != null && it.grade == "A") { tripA += d; nA++; }
+        }
+        sum.Skus = placed.Count;
+        sum.Shelves = shelves.Count;
+        sum.AvgTripA = nA > 0 ? tripA / nA : 0f;
+        sum.AvgTripAll = nAll > 0 ? tripAll / nAll : 0f;
+        if (items != null)
+            foreach (var it in items)
+                if (it != null && it.station == "inbound" && it.qty > 0 && (!placed.TryGetValue(it.item_id, out int q) || q < it.qty)) sum.Unplaced++;
+
+        float floor = 0f;
+        int levelCount = 0;
+        foreach (string shelf in shelves)
+        {
+            var levels = ShelfLevels(shelf, slotting, items, spec);
+            foreach (var l in levels)
+            {
+                floor += Mathf.Clamp01(l.FloorRatio);
+                levelCount++;
+                if (l.LoadKg > RackSpec.MaxLevelLoadKg || l.MaxHeightCm > spec.LevelHeightCm) sum.OverLevels++;
+            }
+            float kg = ShelfTotalKg(levels);
+            if (kg > AgvSpec.MaxPayloadKg) sum.OverShelves++;
+            if (kg > sum.MaxShelfKg) { sum.MaxShelfKg = kg; sum.MaxShelf = shelf; }
+        }
+        sum.FloorUtil = levelCount > 0 ? floor / levelCount : 0f;
+        sum.VolumeUtil = shelves.Count > 0 ? goodsCm3 / (shelves.Count * spec.UsableVolumeCm3) : 0f;
+        return sum;
     }
 
     /// <summary>확신도 경고 건수 (confidence &lt; 0.6, ItemDto.IsLowConfidence)</summary>

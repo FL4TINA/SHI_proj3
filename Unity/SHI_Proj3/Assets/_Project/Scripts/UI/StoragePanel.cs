@@ -12,6 +12,8 @@ using UnityEngine.UIElements;
 ///  - 범례 + "움직임" 버튼 (StorageController.Ambient)
 ///  - 선반 클릭: 오빗 모드에서 클릭(드래그 아님) → StorageController.Pick → 선반 패널
 ///  - 선반 패널: 하중·이동 거리·단별 카드(하중/높이/바닥 점유율/물품), AGV 호출, 정면·위에서 보기
+///  - 배치 결과 패널 (3단계): 진열 요약(Metrics.SummarizeSlotting) + SKU 목록(등급 필터). SKU를 누르면 그 상자를 노랗게,
+///    첫 선반을 골라 카메라 이동. 선반 위 상자는 StorageController.SetContents(ShelfContents)로 등급 색으로 그린다
 /// 숫자는 Metrics.ShelfLevels / StorageGrid에서 나온다 (지표 계산은 Metrics 한 곳).
 /// </summary>
 [RequireComponent(typeof(UIDocument))]
@@ -22,14 +24,22 @@ public class StoragePanel : MonoBehaviour
     [SerializeField] CameraModeSwitcher switcher;
     [SerializeField] Camera viewCamera;
     [SerializeField] float flyDuration = 1.2f;
-    [SerializeField] float clickSlopPx = 6f;   // 이보다 많이 끌면 클릭이 아니라 카메라 회전
+    [SerializeField] float clickSlopPx = 6f;
+    [SerializeField] float panRight = 1.6f;    // 선반 보기에서 화면을 오른쪽으로 미는 거리 m (패널에 가리지 않게)   // 이보다 많이 끌면 클릭이 아니라 카메라 회전
     [SerializeField] bool showLabels = true;
     [Tooltip("시작하면 전체 보기로 (CameraModeSwitcher는 1인칭 눈높이에서 오빗을 시작한다)")]
     [SerializeField] bool startOverview = true;
 
     VisualElement root, labelLayer, shelfPanel, levelsHost;
     Label shelfTitle, shelfSub, shelfLoad, shelfStatus;
-    Button labelsButton, motionButton;
+    Button labelsButton, motionButton, resultsButton;
+    VisualElement resultsPanel, stagePanel, skuList, filterRow;
+    Label resultsHead, resultsBig;
+    VisualElement resultsStats;
+    bool showResults = true;
+    string gradeFilter;          // null = 전체
+    ShelfContents contents;
+    MinimapElement minimap;
     readonly List<(Label label, Vector3 world)> worldLabels = new();
     Label shelfLabel;
 
@@ -43,6 +53,11 @@ public class StoragePanel : MonoBehaviour
 
     static readonly Color InColor = new Color32(0x3D, 0xD6, 0x8C, 0xFF);
     static readonly Color OutColor = new Color32(0x4A, 0x9B, 0xFF, 0xFF);
+    // 진열 상자 등급 색 (M_GradeA/B/C와 같은 색)
+    public static readonly Color GradeA = new Color32(0xE5, 0x53, 0x3D, 0xFF);
+    public static readonly Color GradeB = new Color32(0x4F, 0xC3, 0xA1, 0xFF);
+    public static readonly Color GradeC = new Color32(0xC9, 0x9A, 0x5F, 0xFF);
+    public static Color GradeColor(string g) => g == "A" ? GradeA : g == "B" ? GradeB : g == "C" ? GradeC : Color.gray;
 
     // ───────────── 시작 ─────────────
 
@@ -54,6 +69,7 @@ public class StoragePanel : MonoBehaviour
         BuildLabels();
         BuildShelfPanel();
         BuildLegendAndButtons();
+        BuildResultsPanel();
         ShowShelf(-1);
     }
 
@@ -67,6 +83,7 @@ public class StoragePanel : MonoBehaviour
             if (this == null) return;
             items = inbound;
             shownSlot = -2;   // 데이터가 왔으니 열려 있는 패널 다시 채움
+            ApplySlotting();
         }
         catch (Exception e) { Debug.LogException(e); }
     }
@@ -156,6 +173,9 @@ public class StoragePanel : MonoBehaviour
         AddLegend(legend, InColor, "입고 흐름");
         AddLegend(legend, OutColor, "출고 흐름");
         AddLegend(legend, new Color(0.27f, 0.45f, 0.8f), "GTP 선반");
+        AddLegend(legend, GradeA, "A등급 물품");
+        AddLegend(legend, GradeB, "B등급");
+        AddLegend(legend, GradeC, "C등급");
         AddLegend(legend, new Color32(0xF0, 0x8A, 0x24, 0xFF), "AGV");
         AddLegend(legend, new Color32(0xFF, 0xC4, 0x00, 0xFF), "레인·정차 칸·선택");
         side.Insert(0, legend);
@@ -165,6 +185,159 @@ public class StoragePanel : MonoBehaviour
         motionButton = MakeButton("", ToggleMotion, "control-button");
         controls.Insert(0, labelsButton);
         controls.Insert(1, motionButton);
+        resultsButton = MakeButton("", ToggleResults, "control-button");
+        controls.Insert(2, resultsButton);
+    }
+
+    // ───────────── 배치 결과 (P10 3단계) ─────────────
+
+    void BuildResultsPanel()
+    {
+        resultsPanel = new VisualElement { name = "results-panel" };
+        resultsPanel.AddToClassList("panel");
+        resultsPanel.AddToClassList("results-panel");
+
+        var head = new VisualElement();
+        head.AddToClassList("panel-head");
+        resultsHead = new Label("배치 결과");
+        resultsHead.AddToClassList("panel-title");
+        var hint = new Label("mock 엔진 · SKU 누르면 위치 표시");
+        hint.AddToClassList("muted");
+        head.Add(resultsHead);
+        head.Add(hint);
+        resultsPanel.Add(head);
+
+        resultsBig = new Label("–");
+        resultsBig.AddToClassList("results-big");
+        resultsPanel.Add(resultsBig);
+        resultsStats = new VisualElement();
+        resultsStats.AddToClassList("results-stats");
+        resultsPanel.Add(resultsStats);
+
+        filterRow = new VisualElement();
+        filterRow.AddToClassList("filter-row");
+        foreach (string g in new[] { null, "A", "B", "C" })
+        {
+            string grade = g;
+            var b = MakeButton(g == null ? "전체" : $"{g}등급", () => { gradeFilter = grade; FillSkuList(); }, "filter-button");
+            b.userData = grade;
+            filterRow.Add(b);
+        }
+        resultsPanel.Add(filterRow);
+
+        skuList = new ScrollView();
+        skuList.AddToClassList("sku-list");
+        resultsPanel.Add(skuList);
+
+        // 몸통 맨 앞(작업 단계 패널 자리)에. 보일 때는 작업 단계 패널을 숨긴다
+        var body = root.Q("body");
+        stagePanel = root.Q("stage-panel");
+        body.Insert(0, resultsPanel);
+        ApplyResultsVisibility();
+    }
+
+    void ToggleResults()
+    {
+        showResults = !showResults;
+        ApplyResultsVisibility();
+    }
+
+    void ApplyResultsVisibility()
+    {
+        resultsPanel.style.display = showResults ? DisplayStyle.Flex : DisplayStyle.None;
+        if (stagePanel != null) stagePanel.style.display = showResults ? DisplayStyle.None : DisplayStyle.Flex;
+        if (resultsButton != null) resultsButton.text = showResults ? "작업 단계" : "배치 결과";
+    }
+
+    /// <summary>진열·물품 JSON이 오면: 선반 상자, 요약, SKU 목록, 미니맵 점</summary>
+    void ApplySlotting()
+    {
+        var spec = RackSpec.Artifact;
+        contents = new ShelfContents(slotting, items, spec);
+        if (storage != null) storage.SetContents(contents);
+
+        var sum = Metrics.SummarizeSlotting(slotting, items, spec);
+        int inbound = 0;
+        foreach (var it in items) if (it.station == "inbound") inbound++;
+        resultsHead.text = $"배치 결과 · 입고 {inbound}종";
+        resultsBig.text = $"{sum.VolumeUtil * 100f:0.0}%  선반 부피 활용률";
+
+        resultsStats.Clear();
+        AddStat("SKU · 낱개", $"{sum.Skus}종 · {sum.Units}개");
+        AddStat("사용 선반", $"{sum.Shelves} / {StorageGrid.SlotCount}개 · 칸 {slotting.Length}개");
+        AddStat("단 바닥 점유", $"평균 {sum.FloorUtil * 100f:0}%");
+        AddStat("최대 총하중", $"{sum.MaxShelf} {sum.MaxShelfKg:0.#} / {AgvSpec.MaxPayloadKg:0} kg", sum.OverShelves > 0);
+        AddStat("단 한도 초과", $"{sum.OverLevels}단 (하중 {RackSpec.MaxLevelLoadKg:0} kg·높이)", sum.OverLevels > 0);
+        AddStat("AGV 이동 평균", $"A등급 {sum.AvgTripA:0.0} m · 전체 {sum.AvgTripAll:0.0} m");
+        AddStat("배치 실패", sum.Unplaced > 0 ? $"{sum.Unplaced}종 덜 넣음" : "없음", sum.Unplaced > 0);
+
+        minimap ??= root.Q<MinimapElement>();   // Dashboard가 만든 것 (OnEnable 순서와 무관하게 여기서 찾음)
+        if (minimap != null)
+        {
+            minimap.ShelfMarks.Clear();
+            foreach (int slot in contents.Slots) minimap.ShelfMarks.Add((StorageGrid.SlotCenter(slot), GradeColor(contents.GradeOf(slot))));
+            minimap.MarkDirtyRepaint();
+        }
+        FillSkuList();
+    }
+
+    void AddStat(string key, string value, bool bad = false)
+    {
+        var row = new VisualElement();
+        row.AddToClassList("io-row");
+        var k = new Label(key);
+        k.AddToClassList("stat-key");
+        var v = new Label(value);
+        v.AddToClassList("io-value");
+        v.EnableInClassList("bad-text", bad);
+        row.Add(k);
+        row.Add(v);
+        resultsStats.Add(row);
+    }
+
+    void FillSkuList()
+    {
+        foreach (var b in filterRow.Children()) b.EnableInClassList("selected", (string)b.userData == gradeFilter);
+        skuList.Clear();
+        if (contents == null) return;
+        foreach (var it in items)
+        {
+            if (it.station != "inbound" || (gradeFilter != null && it.grade != gradeFilter)) continue;
+            var shelves = contents.SlotsOf(it.item_id);
+            var row = new VisualElement();
+            row.AddToClassList("sku-row");
+            row.EnableInClassList("selected", storage != null && storage.Marked == it.item_id);
+
+            var grade = new Label(string.IsNullOrEmpty(it.grade) ? "-" : it.grade);
+            grade.AddToClassList("grade-chip");
+            grade.style.backgroundColor = GradeColor(it.grade);
+            var name = new Label(string.IsNullOrEmpty(it.name) ? it.item_id : it.name);
+            name.AddToClassList("sku-name");
+            string where = shelves.Count == 0 ? "미배치" : shelves.Count == 1 ? StorageGrid.SlotId(shelves[0]) : $"{StorageGrid.SlotId(shelves[0])} 외 {shelves.Count - 1}";
+            var info = new Label($"{it.qty}개 · {where}");
+            info.AddToClassList("sku-info");
+            info.EnableInClassList("bad-text", shelves.Count == 0);
+            row.Add(grade);
+            row.Add(name);
+            row.Add(info);
+            string id = it.item_id;
+            row.RegisterCallback<ClickEvent>(_ => MarkSku(id));
+            skuList.Add(row);
+        }
+    }
+
+    /// <summary>SKU 위치 표시: 상자를 노랗게, 첫 선반 선택 + 카메라 이동. 같은 SKU를 다시 누르면 해제</summary>
+    void MarkSku(string itemId)
+    {
+        if (storage == null || contents == null) return;
+        bool off = storage.Marked == itemId;
+        storage.Mark(off ? null : itemId);
+        FillSkuList();
+        if (off) return;
+        var shelves = contents.SlotsOf(itemId);
+        if (shelves.Count == 0) return;
+        Select(shelves[0]);
+        ViewSelected(top: false);
     }
 
     static void AddLegend(VisualElement legend, Color color, string text)
@@ -322,10 +495,20 @@ public class StoragePanel : MonoBehaviour
             empty.AddToClassList("muted");
             chips.Add(empty);
         }
-        foreach (string item in l.Items)
+        for (int k = 0; k < l.Items.Count; k++)
         {
-            var chip = new Label(item);
+            string id = l.Items[k];
+            ItemDto it = contents?.Item(id);
+            var chip = new Label($"{(it != null && !string.IsNullOrEmpty(it.name) ? it.name : id)} ×{l.Qty[k]}");
             chip.AddToClassList("chip");
+            bool isMarked = storage != null && storage.Marked == id;
+            if (!isMarked && it != null && !string.IsNullOrEmpty(it.grade))   // 인라인 색은 USS .marked보다 강해서 표시 중엔 안 씀
+            {
+                Color c = GradeColor(it.grade);
+                chip.style.backgroundColor = new Color(c.r, c.g, c.b, 0.35f);
+            }
+            chip.EnableInClassList("marked", storage != null && storage.Marked == id);
+            chip.RegisterCallback<ClickEvent>(_ => { MarkSku(id); shownSlot = -2; });
             chips.Add(chip);
         }
         card.Add(chips);
@@ -359,7 +542,10 @@ public class StoragePanel : MonoBehaviour
         // 정면 = 선반이 드나드는 레인 쪽에서
         float side = Mathf.Sign(StorageGrid.AccessLaneZ(storage.Selected) - p.z);
         if (Mathf.Approximately(side, 0f)) side = 1f;
-        Vector3 cam = top ? p + new Vector3(0f, 9f, side * 0.5f) : p + new Vector3(0f, 1.8f, side * 4f);
-        orbit.FlyTo(cam, look, flyDuration);
+        Vector3 cam = top ? p + new Vector3(0f, 9f, side * 0.5f) : p + new Vector3(0f, 2f, side * 4.5f);
+        // 선반 패널이 화면 가운데~오른쪽을 덮으므로, 화면을 오른쪽으로 밀어 선반이 왼쪽 빈 곳에 보이게
+        Vector3 right = Vector3.Cross(Vector3.up, look - cam).normalized;
+        Vector3 pan = right * (shelfPanel.style.display.value == DisplayStyle.Flex ? panRight : 0f);
+        orbit.FlyTo(cam + pan, look + pan, flyDuration);
     }
 }
