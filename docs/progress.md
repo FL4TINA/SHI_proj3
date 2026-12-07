@@ -15,7 +15,7 @@
 | P4 JSON 로딩 + 상자 생성 | 🟡 에디터 확인, WebGL은 P11 빌드 안에서 확인. practice-log P4 기록·단독 데모 남음 | `P04_Json`, `LoadingPlanView.cs`, 데이터 계층 | - |
 | P5 적재 계획 재생 | ✅ 에디터 확인 (WebGL 데모 미배포) | `P05_Loading`, `LoadingPlayer.cs`, `Metrics.cs` | - |
 | P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | https://fl4tina.github.io/SHI_proj3-demo/p06/ |
-| P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터 확인 (WebGL 미배포) | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | - |
+| P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터·WebGL 확인 | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | https://fl4tina.github.io/SHI_proj3-demo/p07/ |
 | P8~P10 | ⬜ 미착수 | | |
 
 ### 한글 글꼴 (2026-12-07)
