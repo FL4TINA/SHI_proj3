@@ -258,6 +258,7 @@ public class ArmController : MonoBehaviour
 
     void OnGUI()
     {
+        UiFont.Apply();   // WebGL에서 한글이 보이도록 (UiFont 참고)
         if (!showGui) return;
         GUILayout.BeginArea(new Rect(Screen.width - 290, 10, 280, 200), GUI.skin.box);
         GUILayout.Label("P6 2마디 IK");

@@ -267,6 +267,7 @@ public class LoadingPlayer : MonoBehaviour
 
     void OnGUI()
     {
+        UiFont.Apply();   // WebGL에서 한글이 보이도록 (UiFont 참고)
         if (!showGui || ordered == null) return;
 
         // 오른쪽 위 (왼쪽 위는 ViewpointMenu). 라벨은 영어: WebGL IMGUI 기본 폰트에 한글 없음

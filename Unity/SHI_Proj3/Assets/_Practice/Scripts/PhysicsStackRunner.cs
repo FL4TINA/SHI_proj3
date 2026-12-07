@@ -375,6 +375,7 @@ public class PhysicsStackRunner : MonoBehaviour
 
     void OnGUI()
     {
+        UiFont.Apply();   // WebGL에서 한글이 보이도록 (UiFont 참고)
         if (!showGui) return;
         float w = Mathf.Min(400f, Screen.width - 20f);
         GUILayout.BeginArea(new Rect(Screen.width - w - 10f, 10f, w, Screen.height - 20f));

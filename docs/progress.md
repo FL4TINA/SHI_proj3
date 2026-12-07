@@ -18,6 +18,11 @@
 | P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터 확인 (WebGL 미배포) | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | - |
 | P8~P10 | ⬜ 미착수 | | |
 
+### 한글 글꼴 (2026-12-07)
+
+- WebGL에서 IMGUI 패널 한글이 안 보이던 문제 → Pretendard(SIL OFL 1.1) 추가. `Resources/Fonts/Pretendard-Regular.otf`를 `UiFont.Apply()`가 불러와 `GUI.skin.font`에 지정. 모든 `OnGUI` 첫 줄에서 호출 (ArmController, LoadingPlayer, PhysicsStackRunner, ViewpointMenu)
+- 다른 굵기는 `_Project/Art/Fonts` (Resources 밖이라 쓰기 전엔 빌드에 안 들어감). 새 OnGUI를 만들면 첫 줄에 `UiFont.Apply();`
+
 ### P7 메모 (2026-12-07)
 
 - `Metrics` 추가 (물리 없이 계획만으로): `FindSupports`(받침 관계, 높이 ±0.5 cm), `SupportRatios`, `FindUnsupported`(지지율 < 50 % 또는 무게중심이 받침면 밖), `FindHeavyOnLight`, `FindLoadedFragile`. 한도는 `// TODO(팀 확정)` 상수

@@ -57,6 +57,7 @@ public class ViewpointMenu : MonoBehaviour
 
     void OnGUI()
     {
+        UiFont.Apply();   // WebGL에서 한글이 보이도록 (UiFont 참고)
         GUILayout.BeginArea(new Rect(10, 10, 160, 400));
 
         foreach (var vp in viewpoints)
