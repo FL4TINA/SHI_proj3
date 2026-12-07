@@ -12,7 +12,7 @@
 | P1 WebGL 빌드 | ✅ 완료 | `_Practice/Scenes/P01_WebGL`, `Spinner.cs` | - |
 | P2 1인칭 컨트롤러 | ✅ 완료 | `P02_FPS`, `FirstPersonController.cs` | [p02](https://fl4tina.github.io/SHI_proj3-demo/p02/) |
 | P3 오빗 카메라 | ✅ 완료 | `P03_Orbit`, `OrbitCamera.cs`, `CameraModeSwitcher.cs`, `ViewpointMenu.cs` | [p03](https://fl4tina.github.io/SHI_proj3-demo/p03/) |
-| P4 JSON 로딩 + 상자 생성 | 🟡 에디터 확인, WebGL은 P11 빌드 안에서 확인. practice-log P4 기록·단독 데모 남음 | `P04_Json`, `LoadingPlanView.cs`, 데이터 계층 | - |
+| P4 JSON 로딩 + 상자 생성 | ✅ 에디터 확인 (12상자, 겹침 0). WebGL은 같은 데이터 계층을 쓰는 P10 웹 데모에서 확인, 단독 빌드 안 함 | `P04_Json`, `LoadingPlanView.cs`, 데이터 계층 | - |
 | P5 적재 계획 재생 | ✅ 에디터 확인 (WebGL 데모 미배포) | `P05_Loading`, `LoadingPlayer.cs`, `Metrics.cs` | - |
 | P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | https://fl4tina.github.io/SHI_proj3-demo/p06/ |
 | P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터·WebGL 확인 | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | https://fl4tina.github.io/SHI_proj3-demo/p07/ |
@@ -63,43 +63,6 @@
   - `AgvShelfCarrier.shelves` 배열 순서대로 하나씩: 선반 자리 → 남쪽 통로(z -10.8) → 로봇셀 입구(18.6, -9.2) → 내려놓는 자리(21.0, -9.2) → 대기 → 같은 길로 반납
   - **`BoltlessPod` 프리팹은 `Assets/WarehousePack/`(git 미추적) 프리팹을 참조**. 팀원 PC에 이 팩이 없으면 선반 부분이 빠진다 → 팩 커밋 여부(라이선스) 결정 필요
 - 주의: Unity MCP 패키지가 Play 종료 직후 웹소켓 스레드에서 에디터를 크래시시킨 적 있음(1회). 크래시 나면 Unity 재시작 → MCP 자동 재연결
-
----
-
-## 지금 하던 것: P4 (이어서 할 일)
-
-### 작성된 코드 (2026-12-04, 커밋 fdd77dd WIP. **Unity에서 컴파일·실행 미확인**)
-| 파일 | 내용 |
-|---|---|
-| `_Project/Scripts/Core/Units.cs` | `MetersPerCm`, `CmToM(float/Vector3)`, `ToVector3(float[])` |
-| `_Project/Scripts/Core/Dto/LoadingPlanDto.cs` | `LoadingPlanDto`, `PlacementDto` |
-| `_Project/Scripts/Core/Dto/ItemDto.cs`, `SlottingDto.cs`, `PackingDto.cs` | JSON 4종 DTO (snake_case 필드 = JSON 키) |
-| `_Project/Scripts/Core/JsonUtil.cs` | `FromJsonArray<T>` — 최상위 배열 JSON을 `{"items":[...]}`로 감싸 읽기 |
-| `_Project/Scripts/Core/BoxGeometry.cs` | `SizeCm(dims, rot)`: rot0 → (L,S,M), rot90 → (M,S,L) / `CenterCm(min, size)` |
-| `_Project/Scripts/Data/IDataSource.cs` | CLAUDE.md 정의 그대로 |
-| `_Project/Scripts/Data/MockDataSource.cs` | `UnityWebRequest` + `await SendWebRequest()`. 에디터 경로는 `file:///`로 변환, 경로는 `/`로만 연결 |
-| `_Practice/Scripts/LoadingPlanView.cs` | `async void Start` → `GetLoadingPlan` → order순 `SpawnBox`. 크라프트/파손 색, Gizmo로 롤테이너 내부 표시 |
-
-`_Practice/Scenes/P04_Json.unity`는 만들어져 있음 (구성은 미완).
-
-### 남은 단계
-1. **씬 구성** (`P04_Json`)
-   - 빈 오브젝트 `Container` (0,0,0) ← 롤테이너 내부 원점(왼쪽 앞 바닥 모서리)
-   - 빈 오브젝트 `PlanView` + `LoadingPlanView`, Container 칸 연결
-   - 카메라 (0.5, 1.2, -1.5) 근처 또는 OrbitCamera(Target (0.5, 0.4, 0.4))
-2. **에디터 확인**
-   - Console: `[P4] RC-01: placements 12개`
-   - 2×2×3층, 겹침 없음, 맨 위 P-011/P-012 빨강·조금 작음
-   - `P-001`: localPosition (0.25, 0.15, 0.2), localScale (0.5, 0.3, 0.4)
-   - 노란 Gizmo 상자(100×160×80 cm) 안에 전부 들어감
-3. **WebGL 확인** (Development 프로필, Scene List 0번 = P04_Json) ← 완료 기준
-4. practice-log에 P4 기록 → CLAUDE.md P4 체크 → 커밋/push
-5. (선택) Release 빌드 → 데모 저장소 `p04/`
-
-### 예상 함정
-- `await request.SendWebRequest()`가 컴파일 안 되면: Unity 6의 AsyncOperation awaiter 문제 → 코루틴/TaskCompletionSource로 감싸기
-- DTO 값이 전부 0/null → 필드 이름 오타 또는 `[Serializable]` 누락
-- 에디터에서만 되고 WebGL에서 안 됨 → URL 경로 문제(`\` 섞임)
 
 ---
 

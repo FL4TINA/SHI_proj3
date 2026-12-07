@@ -130,6 +130,40 @@ CameraRig     + CameraModeSwitcher   (Camera, Orbit, FirstPerson=Player, CameraP
 
 ---
 
+## P4 JSON 로딩 + 상자 생성 (2026-12-07 완료)
+
+씬 `_Practice/Scenes/P04_Json`, 스크립트 `_Practice/Scripts/LoadingPlanView.cs`
+데이터 계층 `_Project/Scripts/Core/` (`Units`, `BoxGeometry`, `JsonUtil`, `Dto/*`), `_Project/Scripts/Data/` (`IDataSource`, `MockDataSource`)
+
+### 구성
+```
+Container  (0,0,0)          ← 롤테이너 내부 원점 = 왼쪽 앞 바닥 모서리. 상자는 이 자식
+PlanView   + LoadingPlanView (Container, Box Material = M_Kraft)
+Player / CameraRig          ← P2·P3 그대로 (1인칭 ↔ 오빗)
+```
+흐름: `async void Start` → `IDataSource.GetLoadingPlan("RC-01")` → `order` 순으로 `SpawnBox` → cm 계산(`BoxGeometry`) → `Units.CmToM`으로 m 변환해 `localPosition`·`localScale`
+
+### 배운 것
+- **비동기는 async/await로 통일**. Unity 6은 `await request.SendWebRequest()`를 바로 쓸 수 있다 (코루틴·TaskCompletionSource 필요 없음). 다운로드 동안 프레임은 계속 돌고, 끝나면 메인 스레드에서 다음 줄부터 이어 간다
+- `Task.Run`·스레드는 WebGL에서 안 된다. await는 스레드를 새로 만들지 않아서 괜찮다
+- WebGL에선 `File.ReadAllText` 불가 → StreamingAssets도 웹 서버의 파일이라 `UnityWebRequest`로 내려받는다. 에디터는 디스크 경로라 `new Uri(path).AbsoluteUri`로 `file:///` URL로 바꿔 같은 코드로 처리
+- URL은 `Path.Combine` 대신 `"/"`로 잇는다 (Windows `\`가 섞이면 깨짐)
+- `async void`는 Unity 이벤트 함수(Start)에서만. 예외가 밖으로 안 나오므로 안에서 try/catch, await 뒤에는 `this == null`(오브젝트 파괴)부터 확인
+- `JsonUtility`는 최상위 배열을 못 읽는다 → `JsonUtil.FromJsonArray`가 `{"items":[...]}`로 감싸서 읽음. DTO는 `[Serializable]` + public 필드 + JSON 키와 같은 이름(snake_case)
+- 좌표 규칙은 순수 함수 `BoxGeometry` 한 곳: `pos_cm`은 최소 모서리 → 중심 = 최소 + 크기/2. `rot_deg`는 회전 대신 축 교환(0: 긴·짧은·중간, 90: 중간·짧은·긴)
+- 기본 Cube는 1 m라 `localScale`에 m 크기를 그대로 넣으면 된다. `SetParent(container, false)`로 로컬 값이 그대로 들어가게
+- `IDataSource` 타입으로 받고 `new MockDataSource()`만 바꾸면 나중에 `ApiDataSource`로 교체
+
+### 막힌 것 → 해결
+- WebGL에서 상자가 분홍색 → `CreatePrimitive` 기본 머티리얼의 셰이더가 빌드에서 빠짐. 에셋 머티리얼(`M_Kraft`)을 지정하고 색은 `material.color`로 (상자별 복사본)
+- 도메인 리로드 뒤 Gizmo가 빈 계획을 그림 → Unity가 private 필드도 직렬화해 빈 DTO를 복원. `[System.NonSerialized]`로 막음
+
+### 검증
+- 에디터 Play: `[P4] RC-01: placements 12개`, 12상자 2×2×3층, 겹침 0, 롤테이너(100×160×80) 밖으로 나간 것 0, P-001 위치 (0.25, 0.15, 0.20)·크기 (0.5, 0.3, 0.4) m, 맨 위 P-011·P-012 빨강
+- WebGL: P4 단독 빌드는 하지 않음. 같은 `MockDataSource`·`loading.json` 경로를 P10 웹 데모(https://fl4tina.github.io/SHI_proj3-demo/p10/)가 그대로 쓰고 있어 WebGL 동작은 거기서 확인
+
+---
+
 ## P5. 적재 계획 재생 (2026-12-04 완료)
 
 씬 `_Practice/Scenes/P05_Loading` (P11 롤테이너에도 적용), 스크립트 `_Practice/Scripts/LoadingPlayer.cs`, `_Project/Scripts/Core/Metrics.cs`

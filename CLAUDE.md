@@ -236,7 +236,7 @@ Blender MCP로 에셋을 하나 만들 때마다 한 줄을 추가한다. 2단�
   - 완료 기준: WebGL에서 클릭 후 시선 고정, 벽·펜스 통과 안 됨, 눈높이 1.65 m, 걷기 3.8 m/s
 - [x] **P3. 오빗 카메라** `OrbitCamera`: 드래그 회전, 휠 확대, 우클릭 이동, `FlyTo(position, target, duration)`
   - 완료 기준: 버튼을 누르면 1.5초 동안 부드럽게(ease in-out) 지정 시점으로 이동. 1인칭 ↔ 오빗 전환 가능
-- [ ] **P4. JSON 로딩 + 상자 생성** `MockDataSource`, `Units`, DTO
+- [x] **P4. JSON 로딩 + 상자 생성** `MockDataSource`, `Units`, DTO
   - `StreamingAssets/mock/loading.json`을 `UnityWebRequest`로 읽어 cm 치수대로 상자 12개 생성 (아래 샘플)
   - 완료 기준: 에디터와 WebGL 둘 다 동작. 단위 변환은 `Units`에서만. async/await 또는 코루틴 중 하나로 통일
 - [x] **P5. 적재 계획 재생** `LoadingPlayer`
