@@ -25,8 +25,9 @@ public readonly struct RackSpec
         PostCm = postCm; DeckCm = deckCm; UndersideCm = undersideCm; LipHeightCm = lipHeightCm;
     }
 
-    // TODO(팀 확정) 아티팩트 "1200×600·3단" 프리셋. 선반판·기둥·밑면 높이는 우리 가정 (밑면 33 cm = Kiva 선반과 같은 AGV 리프트 높이)
-    public static readonly RackSpec Artifact = new(120f, 60f, 50f, 3, 4f, 2f, 33f, 4f);
+    // TODO(팀 확정) 정사각형 900×900·3단 (2026-12-07 피드백: 선반은 정사각형. 처음엔 아티팩트 "1200×600"이었음).
+    // 단 높이 500, 선반판·기둥·밑면 높이는 우리 가정 (밑면 33 cm = Kiva 선반과 같은 AGV 리프트 높이)
+    public static readonly RackSpec Gtp = new(90f, 90f, 50f, 3, 4f, 2f, 33f, 4f);
 
     // TODO(팀 확정) 아티팩트 설정값: 단 허용 하중 80 kg, 선반 자체 무게 120 kg
     public const float MaxLevelLoadKg = 80f;

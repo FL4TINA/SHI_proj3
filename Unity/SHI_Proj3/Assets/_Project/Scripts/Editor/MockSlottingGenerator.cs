@@ -10,7 +10,7 @@ using UnityEngine;
 /// 팀 배치 엔진이 나오기 전 임시 "엔진"이다. 결과 JSON 형식만 엔진과 맞으면 이 파일은 버려도 된다.
 /// 메뉴: Tools ▸ P10 ▸ Generate Mock Slotting (Editor 전용, 빌드에 안 들어감)
 ///
-/// 규칙 (SlottingRules, RackSpec.Artifact):
+/// 규칙 (SlottingRules, RackSpec.Gtp):
 ///   - 등급 A → B → C 순서로, 각 등급 안에서는 무거운 것부터
 ///   - 선반은 가까운 스테이션까지 AGV 이동 거리 순. 등급마다 앞 등급이 쓴 마지막 선반 다음부터 → A가 스테이션 가까이
 ///   - 단 순서: 5 kg 이상은 1단부터, 파손주의는 3단부터, 나머지는 2 → 1 → 3단
@@ -86,7 +86,7 @@ public static class MockSlottingGenerator
     [MenuItem("Tools/P10/Generate Mock Slotting")]
     public static void Generate()
     {
-        var spec = RackSpec.Artifact;
+        var spec = RackSpec.Gtp;
         var items = new List<ItemDto>();
         foreach (var k in Skus)
             items.Add(new ItemDto { item_id = k.Id, station = "inbound", category = k.Category, irregular = k.Irregular,

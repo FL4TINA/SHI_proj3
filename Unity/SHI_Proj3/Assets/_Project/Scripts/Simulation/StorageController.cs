@@ -408,7 +408,7 @@ public class StorageController : MonoBehaviour
         if (spawned.TryGetValue(slot, out Transform t) && t != null) return t;
         var go = Instantiate(rackPrefab, StorageGrid.SlotCenter(slot), StorageGrid.RackRotation, transform);
         go.name = StorageGrid.SlotId(slot);
-        var info = go.AddComponent<CarriableShelf>();   // 밑면 33 cm (기본값 = RackSpec.Artifact.UndersideCm)
+        var info = go.AddComponent<CarriableShelf>();   // 밑면 33 cm (기본값 = RackSpec.Gtp.UndersideCm)
         BuildBoxChildren(slot, go.transform);
         spawned[slot] = go.transform;
         away[slot] = true;

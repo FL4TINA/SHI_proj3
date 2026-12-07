@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// P9 연습 화면: 임포트한 랙(SM_GtpRack)을 RackChecker로 재서 규격(RackSpec.Artifact)과 비교해 보여 준다.
+/// P9 연습 화면: 임포트한 랙(SM_GtpRack)을 RackChecker로 재서 규격(RackSpec.Gtp)과 비교해 보여 준다.
 ///  - 각 단의 유효 공간(120×50×60 cm)을 반투명 상자로 표시 → 기둥·턱·위 선반판에 닿지 않고 딱 맞는지 눈으로도 확인
 ///  - 오른쪽 위 패널: 항목별 기대값 / 측정값 / 오차, 0.1 cm 넘으면 빨강
 /// </summary>
@@ -12,7 +12,7 @@ public class RackInspector : MonoBehaviour
     [SerializeField] Material volumeMaterial;     // 반투명 (M_BinClear)
     [SerializeField] bool showVolumes = true;
 
-    readonly RackSpec spec = RackSpec.Artifact;
+    readonly RackSpec spec = RackSpec.Gtp;
     List<RackChecker.Line> lines = new();
     readonly List<GameObject> volumes = new();
     int failures;

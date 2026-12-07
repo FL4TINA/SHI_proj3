@@ -252,7 +252,7 @@ public class StoragePanel : MonoBehaviour
     /// <summary>진열·물품 JSON이 오면: 선반 상자, 요약, SKU 목록, 미니맵 점</summary>
     void ApplySlotting()
     {
-        var spec = RackSpec.Artifact;
+        var spec = RackSpec.Gtp;
         contents = new ShelfContents(slotting, items, spec);
         if (storage != null) storage.SetContents(contents);
 
@@ -448,7 +448,7 @@ public class StoragePanel : MonoBehaviour
         if (slot < 0) return;
 
         string id = StorageGrid.SlotId(slot);
-        var spec = RackSpec.Artifact;
+        var spec = RackSpec.Gtp;
         var levels = Metrics.ShelfLevels(id, slotting, items, spec);
         float total = Metrics.ShelfTotalKg(levels);
         float toStation = Mathf.Min(StorageGrid.DistanceToStop(slot, CenterLayout.InboundStop),

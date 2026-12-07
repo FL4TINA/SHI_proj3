@@ -5,8 +5,9 @@ using UnityEngine;
 /// AGV 보관 구역(QR 그리드)의 칸·레인·경로 계산. 순수 C# (씬 없이 테스트 가능). 단위 m, 월드 좌표.
 ///
 /// 배치 (CLAUDE.md "AGV 보관 구역"):
-///   칸 0.8 (x) × 1.4 (z). 블록 = 6칸(x) × 2칸(z). 블록 7열 × 5줄, 사이 레인 1.6 m → 420칸
-///   랙(SM_GtpRack)은 긴 쪽(유효 120 cm)을 z로 세운다 → AGV(길이 78)가 레인에서 z 방향으로 곧게 들어간다
+///   칸 1.1 × 1.1 m (정사각형 랙 바깥 98 cm + 사이 12 cm). 블록 = 6칸(x) × 2칸(z) = 6.6 × 2.2 m
+///   블록 7열 × 5줄, 사이 레인 1.6 m → 420칸. 보관 구역 x −27.9 ~ 27.9, z 18.8 ~ 39.4
+///   AGV(76 × 76)는 레인에서 z 방향으로 곧게 들어간다
 ///   앞줄 칸(j = 0)은 블록 앞(−z, 도크 쪽) 레인에서, 뒷줄 칸(j = 1)은 블록 뒤(+z) 레인에서 들어간다
 /// 번호: index = 줄 r × 84 + 열 c × 12 + j × 6 + i,  선반 ID = S-(index+1) → S-001은 앞 왼쪽 첫 칸
 ///
@@ -15,23 +16,23 @@ using UnityEngine;
 public static class StorageGrid
 {
     // TODO(팀 확정) 아티팩트는 540칸. 블록 크기·레인 폭은 우리 가정
-    public const float XMin = -21.6f, XMax = 21.6f;      // 보관 구역 좌우
-    public const float ZFront = 18.8f, ZBack = 42.4f;  // 보관 구역 앞(정면 작업 구역 쪽)·뒤
+    public const float XMin = -27.9f, XMax = 27.9f;      // 보관 구역 좌우 (7 × 6.6 + 6 × 1.6 = 55.8)
+    public const float ZFront = 18.8f, ZBack = 39.4f;  // 보관 구역 앞(정면 작업 구역 쪽)·뒤 (5 × 2.2 + 6 × 1.6 = 20.6)
     public const float LaneWidth = 1.6f;
-    public const float SlotX = 0.8f, SlotZ = 1.4f;
+    public const float SlotX = 1.1f, SlotZ = 1.1f;
     public const int SlotsX = 6, SlotsZ = 2;             // 블록 하나
     public const int BlockCols = 7, BlockRows = 5;
-    public const float BlockW = SlotsX * SlotX;          // 4.8
-    public const float BlockD = SlotsZ * SlotZ;          // 2.8
+    public const float BlockW = SlotsX * SlotX;          // 6.6
+    public const float BlockD = SlotsZ * SlotZ;          // 2.2
     public const int SlotsPerBlock = SlotsX * SlotsZ;    // 12
     public const int SlotsPerRow = BlockCols * SlotsPerBlock;   // 84
     public const int SlotCount = BlockRows * SlotsPerRow;       // 420
 
-    /// <summary>랙 회전: 랙 로컬 x(긴 쪽)를 월드 z로</summary>
+    /// <summary>랙 회전: 랙 로컬 x를 월드 z로 (정사각형이라 모양은 같지만 칸 C1 방향·소켓 규칙을 그대로 두려고 유지)</summary>
     public static readonly Quaternion RackRotation = Quaternion.Euler(0f, 90f, 0f);
 
-    /// <summary>클릭 판정용 랙 외곽 (월드 x, y, z). SM_GtpRack 바깥 128 × 191 × 68 cm를 90° 돌린 것</summary>
-    public static readonly Vector3 RackSize = Units.CmToM(new Vector3(RackSpec.Artifact.OuterCm.z, RackSpec.Artifact.OuterCm.y, RackSpec.Artifact.OuterCm.x));
+    /// <summary>클릭 판정용 랙 외곽 (월드 x, y, z). SM_GtpRack 바깥 98 × 191 × 98 cm</summary>
+    public static readonly Vector3 RackSize = Units.CmToM(new Vector3(RackSpec.Gtp.OuterCm.z, RackSpec.Gtp.OuterCm.y, RackSpec.Gtp.OuterCm.x));
 
     public static float FrontLaneZ => ZFront + LaneWidth / 2f;                                   // 19.6
     public static float BlockFrontZ(int row) => ZFront + LaneWidth + row * (BlockD + LaneWidth);  // 블록 앞면 (z 작은 쪽)
