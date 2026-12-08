@@ -1,0 +1,284 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 입고·피킹 스테이션 작업자. AGV가 선반을 정차 칸에 세우면 StorageController가 Work()를 부르고, 끝날 때까지 기다렸다가 반납한다.
+///   입고: 컨베이어 끝 토트에서 낱개를 꺼내 불 켜진 선반 칸에 넣는다 (넣기 전까지 그 상자는 안 보임)
+///   피킹: 불 켜진 칸에서 낱개를 꺼내 주문 토트에 넣는다 (꺼낸 상자는 선반에서 사라짐, 반납되면 데이터대로 다시 그려짐)
+/// 어느 칸인지는 진열 결과(ShelfContents)가 그린 상자 중 작업자 쪽 면(A/B)에서 고른다. 사람이 하는 일이라 AI 처리기와 무관하고,
+/// 게임 모드에서는 같은 자리를 플레이어 입력이나 상점 장비(피킹 로봇팔)로 바꿔 끼운다.
+///
+/// 모델 SK_Worker: Body(발 = 원점), ArmL·ArmR(원점 = 어깨, 쉬는 자세 = 아래로 늘어뜨림). ⋮ → Use Model로 붙인다.
+/// 팔은 오른팔 하나만 쓴다: 어깨에서 목표점 쪽으로 돌리고, 낱개는 손끝을 따라간다 (IK 없이 방향만).
+/// </summary>
+public class StationWorker : MonoBehaviour
+{
+    [SerializeField] StorageController.Station station;
+    [Tooltip("CenterGraybox가 만든 컨베이어 끝 토트 이름 (Tote_Inbound / Tote_Picking)")]
+    [SerializeField] string toteName = "Tote_Inbound";
+    [SerializeField] Material lightMaterial;    // M_StatusGlow (넣을·꺼낼 칸 불빛, put-to-light)
+
+    [Header("작업 속도")]
+    // TODO(팀 확정) 한 번에 옮기는 낱개 수와 동작 시간 → 스테이션 처리량 지표에 쓸 값
+    [SerializeField] int itemsPerVisit = 2;
+    [SerializeField] float turnSpeed = 300f;    // 도/s
+    [SerializeField] float reachTime = 0.35f;   // 팔 뻗기
+    [SerializeField] float carryTime = 0.6f;    // 들고 돌기
+    [SerializeField] float placeTime = 0.2f;    // 손 → 칸 (또는 토트)
+    [SerializeField] float emptyFaceTime = 3f;  // 보여 준 면이 비어 있을 때 확인만 하는 시간
+
+    [Header("Model (Use Model이 채운다)")]
+    [SerializeField] GameObject model;          // SK_Worker.fbx
+    [SerializeField] Transform armR;
+    [SerializeField] float armLength = 0.62f;   // 어깨 → 손 가운데
+
+    public bool Busy { get; private set; }
+    public string Status { get; private set; } = "대기";
+    public int Moved { get; private set; }      // 지금까지 옮긴 낱개 수
+
+    Transform tote;
+    float yaw;
+    Quaternion armRestLocal;
+    Vector3 armDownLocal;   // 쉬는 자세에서 팔이 뻗은 방향 (팔 로컬)
+
+    void Awake()
+    {
+        yaw = transform.eulerAngles.y;
+        if (armR != null)
+        {
+            armRestLocal = armR.localRotation;
+            armDownLocal = armR.InverseTransformDirection(Vector3.down).normalized;
+        }
+    }
+
+    void Start()
+    {
+        var t = GameObject.Find(toteName);
+        if (t != null) tote = t.transform;
+    }
+
+    // ───────────── 작업 ─────────────
+
+    /// <summary>정차 칸의 선반에서 face(0 = A, 1 = B) 면을 상대로 작업한다. StorageController가 끝날 때까지 기다린다</summary>
+    public IEnumerator Work(Transform shelf, int face)
+    {
+        Busy = true;
+        bool inbound = station == StorageController.Station.Inbound;
+        List<Renderer> boxes = FaceBoxes(shelf, face);
+        if (boxes.Count == 0)
+        {
+            Status = "빈 면 확인";
+            yield return Turn(shelf.position);
+            yield return new WaitForSeconds(emptyFaceTime);
+            Finish();
+            yield break;
+        }
+
+        List<Renderer> chosen = Choose(boxes, itemsPerVisit);
+        if (inbound) foreach (var b in chosen) b.enabled = false;   // 아직 토트 안에 있는 물건
+
+        foreach (var b in chosen)
+        {
+            GameObject light = PutLight(shelf, b);
+            Vector3 cell = b.bounds.center;
+            Vector3 totePoint = TotePoint();
+            if (inbound)
+            {
+                Status = "토트에서 꺼내는 중";
+                yield return Turn(totePoint);
+                yield return Reach(totePoint);
+                GameObject item = Clone(b, Hand());
+                Status = "선반 칸에 넣는 중";
+                yield return Carry(item, cell);
+                Destroy(item);
+                b.enabled = true;
+            }
+            else
+            {
+                Status = "선반 칸에서 꺼내는 중";
+                yield return Turn(cell);
+                yield return Reach(cell);
+                GameObject item = Clone(b, cell);
+                b.enabled = false;
+                Status = "주문 토트에 넣는 중";
+                yield return Carry(item, totePoint);
+                Destroy(item);
+            }
+            Destroy(light);
+            Moved++;
+            yield return Lower();
+        }
+        yield return Turn(shelf.position);   // 다음 선반을 기다리며 정면
+        Finish();
+    }
+
+    void Finish()
+    {
+        Status = "대기";
+        Busy = false;
+    }
+
+    /// <summary>선반 Contents 밑에서 그 면 상자만 (StorageController가 이름을 Box_A / Box_B로 붙인다)</summary>
+    static List<Renderer> FaceBoxes(Transform shelf, int face)
+    {
+        var list = new List<Renderer>();
+        Transform root = shelf.Find("Contents");
+        if (root == null) return list;
+        string want = face == 1 ? "Box_B" : "Box_A";
+        foreach (Transform c in root)
+            if (c.name == want && c.TryGetComponent(out Renderer r) && r.enabled) list.Add(r);
+        return list;
+    }
+
+    static List<Renderer> Choose(List<Renderer> from, int n)
+    {
+        var pool = new List<Renderer>(from);
+        var pick = new List<Renderer>();
+        while (pick.Count < n && pool.Count > 0)
+        {
+            int i = Random.Range(0, pool.Count);
+            pick.Add(pool[i]);
+            pool.RemoveAt(i);
+        }
+        return pick;
+    }
+
+    /// <summary>
+    /// 칸 불빛: 상자 바로 앞 선반 끝에 초록 막대. 정차 칸에서는 작업자 쪽 면이 항상 −z를 본다 (B면이면 이미 180° 돌려 놓음).
+    /// 선반 자식으로 붙여 같이 움직인다
+    /// </summary>
+    GameObject PutLight(Transform shelf, Renderer box)
+    {
+        Bounds b = box.bounds;
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = "PutLight";
+        Destroy(go.GetComponent<Collider>());
+        if (lightMaterial != null) go.GetComponent<Renderer>().sharedMaterial = lightMaterial;
+        float frontZ = shelf.position.z - StorageGrid.RackSize.z / 2f;
+        go.transform.position = new Vector3(b.center.x, b.min.y + 0.0125f, frontZ - 0.015f);
+        go.transform.localScale = new Vector3(b.size.x + 0.04f, 0.025f, 0.02f);
+        go.transform.SetParent(shelf, true);
+        return go;
+    }
+
+    static GameObject Clone(Renderer box, Vector3 at)
+    {
+        var go = Instantiate(box.gameObject, at, box.transform.rotation);
+        go.name = "CarriedItem";
+        go.transform.localScale = box.transform.lossyScale;
+        go.GetComponent<Renderer>().enabled = true;
+        return go;
+    }
+
+    Vector3 TotePoint() => tote != null
+        ? tote.position + Vector3.up * 0.22f
+        : transform.position + transform.right * (station == StorageController.Station.Inbound ? -0.9f : 0.9f) + Vector3.up * 1.0f;
+
+    // ───────────── 몸·팔 움직임 ─────────────
+
+    float YawTo(Vector3 target)
+    {
+        Vector3 d = target - transform.position;
+        return d.x * d.x + d.z * d.z < 1e-6f ? yaw : Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+    }
+
+    void TurnStep(float goal)
+    {
+        yaw = Mathf.MoveTowardsAngle(yaw, goal, turnSpeed * Time.deltaTime);
+        transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+    }
+
+    IEnumerator Turn(Vector3 target)
+    {
+        float goal = YawTo(target);
+        while (Mathf.Abs(Mathf.DeltaAngle(yaw, goal)) > 0.5f)
+        {
+            TurnStep(goal);
+            yield return null;
+        }
+    }
+
+    Quaternion ArmRestWorld => armR.parent.rotation * armRestLocal;
+
+    /// <summary>오른팔을 쉬는 자세(k = 0)에서 target을 가리키는 자세(k = 1) 사이로</summary>
+    void Aim(Vector3 target, float k)
+    {
+        if (armR == null) return;
+        Quaternion rest = ArmRestWorld;
+        Vector3 dir = (target - armR.position).normalized;
+        Quaternion aim = Quaternion.FromToRotation(rest * armDownLocal, dir) * rest;
+        armR.rotation = Quaternion.Slerp(rest, aim, Mathf.SmoothStep(0f, 1f, k));
+    }
+
+    Vector3 Hand() => armR != null
+        ? armR.position + armR.TransformDirection(armDownLocal) * armLength
+        : transform.position + Vector3.up * 1.0f + transform.forward * 0.4f;
+
+    IEnumerator Reach(Vector3 target)
+    {
+        for (float t = 0f; t < reachTime; t += Time.deltaTime)
+        {
+            Aim(target, t / reachTime);
+            yield return null;
+        }
+        Aim(target, 1f);
+    }
+
+    /// <summary>들고 dest 쪽으로 돌며 팔을 dest로 뻗고, 마지막에 손에서 dest로 내려놓는다</summary>
+    IEnumerator Carry(GameObject item, Vector3 dest)
+    {
+        float goal = YawTo(dest);
+        for (float t = 0f; t < carryTime; t += Time.deltaTime)
+        {
+            TurnStep(goal);
+            Aim(dest, 1f);
+            item.transform.position = Hand();
+            yield return null;
+        }
+        Vector3 from = item.transform.position;
+        for (float t = 0f; t < placeTime; t += Time.deltaTime)
+        {
+            item.transform.position = Vector3.Lerp(from, dest, t / placeTime);
+            yield return null;
+        }
+        item.transform.position = dest;
+    }
+
+    IEnumerator Lower()
+    {
+        if (armR == null) yield break;
+        Quaternion from = armR.rotation;
+        for (float t = 0f; t < reachTime; t += Time.deltaTime)
+        {
+            armR.rotation = Quaternion.Slerp(from, ArmRestWorld, Mathf.SmoothStep(0f, 1f, t / reachTime));
+            yield return null;
+        }
+        armR.localRotation = armRestLocal;
+    }
+
+    // ───────────── 모델 붙이기 (컴포넌트 ⋮ → Use Model) ─────────────
+
+    [ContextMenu("Use Model")]
+    public void UseModel()
+    {
+        if (model == null) { Debug.LogWarning("[StationWorker] model(SK_Worker)을 넣어 주세요"); return; }
+        Transform old = transform.Find("Model");
+        if (old != null) DestroyImmediate(old.gameObject);
+        var inst = Instantiate(model, transform, false);
+        inst.name = "Model";
+        armR = FindDeep(inst.transform, "ArmR");
+        if (armR == null) Debug.LogWarning("[StationWorker] 모델에 ArmR이 없음");
+    }
+
+    static Transform FindDeep(Transform t, string n)
+    {
+        if (t.name == n) return t;
+        foreach (Transform c in t)
+        {
+            Transform f = FindDeep(c, n);
+            if (f != null) return f;
+        }
+        return null;
+    }
+}

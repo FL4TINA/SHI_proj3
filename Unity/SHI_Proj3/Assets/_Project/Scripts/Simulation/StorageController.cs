@@ -25,7 +25,9 @@ public class StorageController : MonoBehaviour
 
     [SerializeField] GameObject rackPrefab;               // SM_GtpRack (FBX)
     [SerializeField] List<AgvShelfCarrier> agvs = new();
-    [SerializeField] float stationDwell = 5f;             // 스테이션 작업 시간 s
+    [SerializeField] float stationDwell = 5f;             // 스테이션 작업 시간 s (작업자가 없을 때)
+    [Tooltip("스테이션 작업자: 입고, 피킹 순서. 있으면 정차 시간 대신 작업자가 옮기기를 끝낼 때까지 기다린다")]
+    [SerializeField] StationWorker[] workers = new StationWorker[2];
     [SerializeField] bool ambient = true;
     [SerializeField] float ambientInterval = 2.5f;        // 쉬는 AGV에 일을 주는 간격 s
     [SerializeField] int ambientSeed = 7;
@@ -229,7 +231,7 @@ public class StorageController : MonoBehaviour
         root.localScale = new Vector3(1f / rack.lossyScale.x, 1f / rack.lossyScale.y, 1f / rack.lossyScale.z);
         foreach (var b in contents.BoxesOf(slot))
         {
-            var go = new GameObject("Box");
+            var go = new GameObject(b.Face == 1 ? "Box_B" : "Box_A");   // StationWorker가 면별로 찾는다
             go.transform.SetParent(root, false);
             go.transform.localPosition = b.Center;
             go.transform.localScale = b.Size;
@@ -387,7 +389,9 @@ public class StorageController : MonoBehaviour
         if (face == 1) { agv.Status = "B면으로 돌리는 중"; yield return agv.TurnShelf(180f); }
         SetState(slot, ShelfState.AtStation);
         agv.Status = $"{StationName(station)} 작업 중 ({(face == 1 ? "B" : "A")}면)";
-        yield return new WaitForSeconds(stationDwell);
+        StationWorker worker = workers != null && (int)station < workers.Length ? workers[(int)station] : null;
+        if (worker != null && shelf != null) yield return worker.Work(shelf, face);
+        else yield return new WaitForSeconds(stationDwell);
         if (face == 1) { agv.Status = "선반 방향 되돌리는 중"; yield return agv.TurnShelf(-180f); }
 
         // 4) 반납: 정차 칸에서 앞 레인으로 후진 → 칸 앞 레인 → 칸 밑 → 내리기 → 후진
