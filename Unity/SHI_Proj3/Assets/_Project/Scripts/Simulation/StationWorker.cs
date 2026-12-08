@@ -80,6 +80,8 @@ public class StationWorker : MonoBehaviour
 
         foreach (var b in chosen)
         {
+            // 작업 중에 선반 상자가 다시 그려지면(SKU 표시·진열 갱신) 고른 상자가 사라진다 → 건너뜀
+            if (b == null) continue;
             GameObject light = PutLight(shelf, b);
             Vector3 cell = b.bounds.center;
             Vector3 totePoint = TotePoint();
@@ -88,17 +90,19 @@ public class StationWorker : MonoBehaviour
                 Status = "토트에서 꺼내는 중";
                 yield return Turn(totePoint);
                 yield return Reach(totePoint);
+                if (b == null) { Destroy(light); continue; }
                 GameObject item = Clone(b, Hand());
                 Status = "선반 칸에 넣는 중";
                 yield return Carry(item, cell);
                 Destroy(item);
-                b.enabled = true;
+                if (b != null) b.enabled = true;
             }
             else
             {
                 Status = "선반 칸에서 꺼내는 중";
                 yield return Turn(cell);
                 yield return Reach(cell);
+                if (b == null) { Destroy(light); continue; }
                 GameObject item = Clone(b, cell);
                 b.enabled = false;
                 Status = "주문 토트에 넣는 중";

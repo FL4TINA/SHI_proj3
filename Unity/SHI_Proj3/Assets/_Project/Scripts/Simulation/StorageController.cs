@@ -52,6 +52,7 @@ public class StorageController : MonoBehaviour
     readonly bool[] away = new bool[StorageGrid.SlotCount];          // 인스턴싱에서 빼고 GameObject로 그리는 칸
     readonly Dictionary<int, Transform> spawned = new();
     readonly bool[] stationBusy = new bool[2];
+    readonly int[] stationClaims = new int[2];    // 이 스테이션으로 가는 중이거나 작업 중인 일 수 (대기 줄 포함)
     readonly Dictionary<AgvShelfCarrier, int> jobs = new();
     System.Random rng;
     float nextAmbient;
@@ -156,6 +157,7 @@ public class StorageController : MonoBehaviour
     public void SetContents(ShelfContents c)
     {
         contents = c;
+        stocked = null;
         dirty = true;
         foreach (var kv in spawned) if (kv.Value != null) BuildBoxChildren(kv.Key, kv.Value);
     }
@@ -304,6 +306,7 @@ public class StorageController : MonoBehaviour
         AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(slot));
         if (agv == null) return false;
         if (face < 0) face = AutoFace(slot);
+        stationClaims[(int)station]++;
         StartCoroutine(Job(agv, slot, station, face));
         return true;
     }
@@ -336,18 +339,33 @@ public class StorageController : MonoBehaviour
         return best;
     }
 
+    /// <summary>
+    /// 움직임 모드: 비어 있는 스테이션에만 일을 준다. 스테이션은 한 번에 선반 하나라, 바쁜 스테이션에 또 보내면
+    /// AGV가 선반을 든 채 레인에서 줄을 서서 멈춰 있게 된다 (병목). 사용자가 부른 선반(Call)은 그대로 줄을 선다.
+    /// 진열 결과가 있으면 물품이 든 선반을 골라 작업자가 실제로 옮기는 장면이 나오게 한다.
+    /// </summary>
     void GiveAmbientJob()
     {
         if (IdleCount() == 0) return;
+        var free = new List<Station>(2);
+        if (stationClaims[(int)Station.Inbound] == 0) free.Add(Station.Inbound);
+        if (stationClaims[(int)Station.Picking] == 0) free.Add(Station.Picking);
+        if (free.Count == 0) return;
+        Station station = free[rng.Next(free.Count)];
+
+        if (stocked == null && contents != null) stocked = new List<int>(contents.Slots);
+        bool useStocked = stocked != null && stocked.Count > 0;
         // 선택한 선반은 사용자가 부를 수 있게 남겨 둔다
         for (int tries = 0; tries < 20; tries++)
         {
-            int slot = rng.Next(StorageGrid.SlotCount);
+            int slot = useStocked ? stocked[rng.Next(stocked.Count)] : rng.Next(StorageGrid.SlotCount);
             if (slot == Selected || states[slot] != ShelfState.Parked) continue;
-            Call(slot, rng.Next(2) == 0 ? Station.Inbound : Station.Picking, contents != null && contents.BoxesOf(slot).Count > 0 ? -1 : rng.Next(2));
+            Call(slot, station, contents != null && contents.BoxesOf(slot).Count > 0 ? -1 : rng.Next(2));
             return;
         }
     }
+
+    List<int> stocked;   // 물품이 든 선반 (움직임 모드용, SetContents 때 비움)
 
     void SetState(int slot, ShelfState s)
     {
@@ -400,6 +418,7 @@ public class StorageController : MonoBehaviour
         Vector3 frontLane = new(stop.x, 0f, StorageGrid.FrontLaneZ);
         yield return agv.Back(frontLane);
         stationBusy[(int)station] = false;
+        stationClaims[(int)station]--;
         yield return agv.DriveRoute(StorageGrid.Route(frontLane, access));
         yield return agv.Drive(center);
         agv.Status = "선반 내리는 중";
