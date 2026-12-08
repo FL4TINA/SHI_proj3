@@ -1,7 +1,65 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-04
+마지막 갱신: 2026-12-08
+
+---
+
+## 지금 상태와 다음 할 일 (2026-12-08)
+
+### 12-05 ~ 12-08에 한 것 (모두 `P10_Demo`, 브랜치 `setup/unity-project`)
+
+| 커밋 | 내용 |
+|---|---|
+| e248932 | 팀 설정서 규격: 1020×1020 양면 5단 선반, Geek+ P500R AGV |
+| 1676dc1 | 보관 구역 레인만 1인칭 보행, 사람 근처 AGV 정지 |
+| c501a37, 54a8901 | Blender 로봇팔 6마디(`SK_RobotArm`), 컨베이어·펜스·검수 아치 모델 |
+| cf028d6 ~ 8bc0529 | 컨베이어 ↔ 입고·피킹 스테이션 연결, 스테이션 작업자(토트 ↔ 선반 칸) |
+| 437bc3f | AGV 충돌 해결: 일방통행 레인망(`LaneNetwork`) + 앞 2.4 m 예약 |
+| e4efc5d | **입고 흐름**: 도크 → 컨베이어 → 검수 아치(확신도 경고) → 토트 → AGV가 선반 호출 → 칸에 넣음 (`InboundFeeder`, `ConveyorLine`) |
+| 1351fac | **출고 흐름**: 주문 피킹 → 토트 → 포장 → 출고 확인 → 로봇팔 적재 (`OutboundFlow`, `IParcelFeed`, mock `packing.json`·`loading_RC-10.json`) |
+| c97cd82 | 처리량 약 3배: 스테이션 대기 칸 3개, AGV 8대, 작업 연속 배정. 16.5분(4배속) 측정: 포장 16건, 피킹 41, 입고 17, 겹침 0, 강제 통과 0 |
+
+- **GitHub에 안 올린 커밋 5개** (437bc3f ~ c97cd82). 웹 데모(p10)도 그 전 상태. 새 흐름의 WebGL 프레임은 아직 확인 안 함
+- Play 테스트 요령: Play 들어간 뒤 `Application.runInBackground = true`(창이 포커스 없으면 멈춤), `Time.timeScale = 4`
+
+### 팀 자료 (12-08)
+
+- 팀 「시뮬레이션 환경 설정」 https://claude.ai/artifact/Nc5Am9A3XmJSf2xXgiXNkf — 텍스트로 받으면 「운영 규칙」「AI·평가」 본문이 빠진다. **브라우저로 화면을 직접 볼 것**
+- 모델 보고서 PDF 「물류공간 예측 프로젝트 — 전처리부터 산출물까지」: 입고 중분류 80%·대분류 89%, 치수 MAPE 긴 변 4% / 중간 5% / 두께 18.5% / 부피 22%. 출고는 분류 불가, 치수는 규격 상자 109종 반복
+- 질문 문서 「대시보드 ↔ 모델·배치 엔진 연결 질문」 https://claude.ai/artifact/VTbTW2bSSyVXLMkp4KnGL9 (Q1~Q13)
+- **팀 답변 zip** `C:\Users\samsung\Downloads\dashboard_handoff_2026-12-08.zip` (저장소에 안 넣음, 넣을지 미정). Q1~Q8 답 + 데이터:
+  - `items_inbound.json` 1,014개 / `items_outbound.json` 1,034개 예측 (물품 JSON, 필드 추가만: `category_minor`, `category_name`, `dims_spread_cm`, `n_images`, `name`, `item_folder`, 정답 `dims_true_cm`·`category_true`·`category_minor_true`)
+  - `category` = 폴더 번호 1~11(04 없음). 출고는 `category`·`confidence`·`category_minor`·`category_name`이 `null`, `item_id` = 바코드
+  - `box_sizes.json` 규격 상자 109종 B001~B109 (12×11×5.3 ~ 70×50×50 cm), 분류 이름 표, 샘플 사진 20개, 물품 단위 xlsx 2개
+  - 확신도 기준 0.6 유지 (경고 25%, 경고 물품 정확도 42% vs 통과 92%)
+  - 치수 90% 분위 배수: 긴 변 ×1.056, 중간 ×1.074, 짧은 ×1.16. 진열은 설정서 여유(간격 2.5 cm, 위 8 cm)만으로 약 90% 들어맞음. 포장 상자 고르기는 세 변 모두 여유 필요 (×1.1·×1.15·×1.3 → 89%)
+  - Q9~Q13(배치 엔진)은 아직 답 없음
+
+### 다음 할 일 (우선순위 순)
+
+1. **mock을 팀 실제 예측으로 교체** (사용자가 "나중에"로 미룸, 다음에 할 일 1순위)
+   - `ItemDto`에 추가 필드 넣기. 출고 JSON의 `null` → `JsonUtility`가 int/float에서 어떻게 읽는지 먼저 테스트
+   - 없는 필드 채우기: `grade`(설정서 비율 A 80% / B 15% / C 5%), `qty`(기본값), `liquid`(상품명 ml·L 추정, 약 120개)
+   - 961개(팔레트 대상 53개 제외) 중 선반 360칸에 몇 종 넣을지 정하고 `MockSlottingGenerator` 입력을 이 파일로
+   - 포장·적재 mock 상자를 109종에서 다시 뽑기 (지금 50×40×30은 목록에 없음)
+   - 검수 패널: 예측 vs 실제(`dims_true_cm`), `dims_spread_cm` 경고, 샘플 사진
+2. **진열 규칙을 설정서에 맞추기** (사용자가 "나중에"로 미룸)
+   - `SlottingRules.SafetyMargin = 1.1` 고정 → 변별 90% 분위(위 숫자). 설정서가 고정 비율을 쓰지 말라고 함
+   - 규칙 5 뒷부분: 높이 ÷ 밑변 > 3이면 눕히거나 토트
+   - 규칙 6 뒷부분: 극소형은 칸막이 토트, 앞면 낙하 방지 밴드
+3. 푸시 + p10 웹 데모 재배포 (WebGL 프레임 확인)
+4. 대시보드 UI에 입고·출고 흐름 숫자(검수, 경고, 피킹, 포장, 출고 확인)와 스테이션 상태 표시
+5. 다 찬 롤테이너 → 소팅 구역 → 출고 트럭, 빈 롤테이너 투입
+6. 포장 작업자, 도크 하차 연출
+7. 데이터 소스 선택 한 곳 + 검증·타임아웃 (계획의 상자가 안 오면 로봇팔이 영원히 기다림)
+8. `LaneNetwork`·`ConveyorLine`·`Metrics` 단위 테스트
+9. `FulfillmentCenter.unity`·`_Project`로 옮기기, main PR
+
+### 커밋하지 않는 것
+
+- `Assets/WarehousePack/`, `Assets/UnityWarehouseSceneHDRP/` (사용자 결정: 혼자 개발하므로 필요할 때 올림)
+- `Models/agv_shelf.blend`, `Models/worker.blend`: Claude가 바꾸지 않은 변경. 커밋·수정 금지, 사용자 확인 필요
 
 ---
 
