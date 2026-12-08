@@ -93,6 +93,34 @@ public class StorageController : MonoBehaviour
         rng = new System.Random(ambientSeed);
     }
 
+    void Start()
+    {
+        if (!Application.isPlaying) return;
+        // 시작 위치(뒤 레인)에 서 있으면 뒷줄 선반 길을 막는다 → 모두 주차 자리로
+        foreach (var a in agvs) if (a != null && !a.Busy) StartCoroutine(ParkJob(a));
+    }
+
+    Vector3 ParkingOf(AgvShelfCarrier agv)
+    {
+        int i = agvs.IndexOf(agv);
+        return StorageGrid.ParkingSpots[Mathf.Clamp(i, 0, StorageGrid.ParkingSpots.Length - 1)];
+    }
+
+    IEnumerator ParkJob(AgvShelfCarrier agv)
+    {
+        agv.Busy = true;
+        yield return Park(agv);
+        agv.Busy = false;
+    }
+
+    /// <summary>레인 위 지금 자리에서 주차 자리로 (주차 자리는 보관 구역 옆 가로 레인 끝)</summary>
+    IEnumerator Park(AgvShelfCarrier agv)
+    {
+        agv.Status = "주차 자리로";
+        yield return agv.DriveRoute(StorageGrid.Route(OnLane(agv.transform.position), ParkingOf(agv)));
+        agv.Status = "대기";
+    }
+
     void BuildParts()
     {
         parts.Clear();
@@ -383,6 +411,10 @@ public class StorageController : MonoBehaviour
         Vector3 stop = StopOf(station);
         SetState(slot, ShelfState.Fetching);
 
+        // 0) 스테이션이 빌 때까지 주차 자리에서 기다린다 (선반을 든 채 레인에서 줄 서면 다른 AGV 길을 막음)
+        while (stationBusy[(int)station]) { agv.Status = $"{StationName(station)} 순서 대기"; yield return null; }
+        stationBusy[(int)station] = true;
+
         // 1) 선반 앞 레인까지 → 선반 밑으로 (AGV는 레인 위 어딘가에 있다)
         agv.Status = $"{id} 가지러 가는 중";
         yield return agv.DriveRoute(StorageGrid.Route(OnLane(agv.transform.position), access));
@@ -397,8 +429,6 @@ public class StorageController : MonoBehaviour
         // 3) 후진해서 레인으로 → 앞 레인 → 스테이션 (정차 칸이 비기를 기다림)
         agv.Status = $"{StationName(station)}으로 운반 중";
         yield return agv.Back(access);
-        while (stationBusy[(int)station]) { agv.Status = $"{StationName(station)} 대기 중"; yield return null; }
-        stationBusy[(int)station] = true;
         agv.Status = $"{StationName(station)}으로 운반 중";
         var toStop = StorageGrid.RouteToStop(slot, stop);
         yield return agv.DriveRoute(toStop);
@@ -427,8 +457,8 @@ public class StorageController : MonoBehaviour
         SetState(slot, ShelfState.Parked);
         agv.Status = "레인으로 빠지는 중";
         yield return agv.Back(access);
+        yield return Park(agv);
 
-        agv.Status = "대기";
         jobs.Remove(agv);
         agv.Busy = false;
     }

@@ -38,6 +38,16 @@ public static class StorageGrid
     public static int LaneFace(int index) { Decompose(index, out _, out _, out int j, out _); return j; }
 
     public static float FrontLaneZ => ZFront + LaneWidth / 2f;                                   // 19.4
+
+    /// <summary>
+    /// 쉬는 AGV 주차 자리: 둘레 레인(x ±21.6) 바깥으로 1.2 m 더 나간 가로 레인 끝 (LaneNetwork의 양방향 가지).
+    /// 레인 안에 서 있으면 다른 AGV 길을 막으므로 일이 끝나면 여기로 빠진다. 순서대로 AGV 1, 2, 3, 4 (왼쪽 2, 오른쪽 2)
+    /// </summary>
+    public static readonly Vector3[] ParkingSpots =
+    {
+        new(XMin - 2f * LaneWidth, 0f, 26.6f), new(XMin - 2f * LaneWidth, 0f, 33.8f),
+        new(XMax + 2f * LaneWidth, 0f, 26.6f), new(XMax + 2f * LaneWidth, 0f, 33.8f),
+    };
     public static float BlockFrontZ(int row) => ZFront + LaneWidth + row * (BlockD + LaneWidth);  // 블록 앞면 (z 작은 쪽)
     public static float BlockLeftX(int col) => XMin + col * (BlockW + LaneWidth);
 
@@ -127,10 +137,16 @@ public static class StorageGrid
     // ───────────── 경로 ─────────────
 
     /// <summary>
-    /// 가로 레인 위 한 점 → 다른 점. 같은 레인이면 직선, 다르면 세로 레인을 거친다.
+    /// AGV가 실제로 달리는 경로: 일방통행 레인망(LaneNetwork) 최단 경로. 못 찾으면 양방향 직각 경로.
     /// 반환값에 출발점은 넣지 않는다 (AgvShelfCarrier.DriveRoute에 그대로 넘김).
     /// </summary>
-    public static List<Vector3> Route(Vector3 from, Vector3 to)
+    public static List<Vector3> Route(Vector3 from, Vector3 to) => LaneNetwork.Route(from, to) ?? ManhattanRoute(from, to);
+
+    /// <summary>
+    /// 방향 무시 직각 경로: 같은 레인이면 직선, 다르면 가장 가까운 세로 레인을 거친다.
+    /// 진열 평가 지표(DistanceToStop, "AGV 이동 평균")는 레인 방향과 무관한 이 거리로 잰다
+    /// </summary>
+    public static List<Vector3> ManhattanRoute(Vector3 from, Vector3 to)
     {
         var path = new List<Vector3>();
         if (Mathf.Abs(from.z - to.z) < 0.01f) { path.Add(to); return path; }
@@ -161,7 +177,9 @@ public static class StorageGrid
         Vector3 p = SlotCenter(index);
         float d = Vector3.Distance(p, AccessPoint(index));
         p = AccessPoint(index);
-        foreach (var q in RouteToStop(index, stop)) { d += Vector3.Distance(p, q); p = q; }
+        var path = ManhattanRoute(AccessPoint(index), new Vector3(stop.x, 0f, FrontLaneZ));
+        path.Add(stop);
+        foreach (var q in path) { d += Vector3.Distance(p, q); p = q; }
         return d;
     }
 }

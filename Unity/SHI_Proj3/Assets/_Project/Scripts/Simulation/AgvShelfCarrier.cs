@@ -40,6 +40,16 @@ public class AgvShelfCarrier : MonoBehaviour
     [Tooltip("사람(1인칭 CharacterController)이 AGV·들고 있는 선반 바깥에서 이 거리 안, 가는 쪽에 있으면 멈춘다 (m)")]
     [SerializeField] float stopDistance = 0.8f;
 
+    [Header("Traffic")]
+    [Tooltip("다른 AGV(들고 있는 선반 포함)와 띄울 여유 m")]
+    [SerializeField] float trafficMargin = 0.08f;
+    [Tooltip("앞으로 미리 잡아 두는 거리 m. 이만큼 앞이 비어야 계속 달린다 (긴 직선을 통째로 잡지 않음)")]
+    [SerializeField] float lookahead = 2.4f;
+    [Tooltip("가속·감속 m/s²")]
+    [SerializeField] float accel = 1.2f;
+    [Tooltip("이 시간(s) 넘게 한 걸음도 못 가면 교착으로 보고 그냥 지나간다 (마지막 수단, 횟수는 ForcedPasses)")]
+    [SerializeField] float deadlockWait = 20f;
+
     [Header("Mode")]
     [Tooltip("켜면 shelves 목록을 혼자 계속 운반 (P11). 끄면 다른 스크립트가 아래 공개 코루틴으로 시킨다 (P10 StorageController)")]
     [SerializeField] bool autoRun = true;
@@ -58,6 +68,58 @@ public class AgvShelfCarrier : MonoBehaviour
 
     CharacterController person;   // 1인칭 플레이어 (없으면 안전 정지 안 함)
     Behaviour walker;             // 그 플레이어의 FirstPersonController. 오빗 보기에선 꺼져 있고 몸만 남아 있으므로 그때는 무시
+
+    // ───────────── 교통 (AGV끼리) ─────────────
+    // 레인은 일방통행(LaneNetwork)이라 마주 오는 차는 없다. 남은 건 앞차 따라가기와 교차로 끼어들기:
+    // 직선을 달리는 동안 "지금 자리 ~ 앞으로 lookahead m"만 예약하고(지나간 뒤쪽은 바로 풀림),
+    // 앞쪽 새 구간이 다른 AGV가 차지한 자리와 겹치면 늘리지 못하고 예약 끝에서 감속해 선다 → 앞차가 비키면 다시 간다.
+    // 서 있는 동안은 자기 바닥 사각형만 차지한다. 긴 직선을 통째로 잡지 않으니 교차로에서 기다리는 차가 오래 막히지 않는다.
+
+    static readonly List<AgvShelfCarrier> fleet = new();
+    /// <summary>교착을 못 풀어 겹쳐 지나간 횟수 (0이어야 정상)</summary>
+    public static int ForcedPasses { get; private set; }
+
+    bool reserving;
+    Rect corridor;   // 지금 차지한 구간. x = 월드 x, y = 월드 z
+
+    void OnEnable() { if (!fleet.Contains(this)) fleet.Add(this); }
+    void OnDisable() { fleet.Remove(this); reserving = false; }
+
+    /// <summary>바닥 사각형 반 크기 (선반을 들었으면 선반 1.02 m, 아니면 차체 긴 변 0.95 m 기준 정사각형)</summary>
+    float HalfSize => Units.CmToM(carried != null ? Mathf.Max(RackSpec.Gtp.OuterWidthCm, RackSpec.Gtp.OuterDepthCm) : AgvSpec.LengthCm) / 2f;
+
+    Rect Occupied => reserving ? corridor : Square(transform.position, HalfSize);
+
+    static Rect Square(Vector3 p, float h) => Rect.MinMaxRect(p.x - h, p.z - h, p.x + h, p.z + h);
+
+    /// <summary>a~b를 차체(또는 선반) 반 크기로 감싼 사각형. 차지한 자리 표시용이라 여유는 안 넣는다 (여유는 잡으려는 쪽 Ahead에서 한 번만)</summary>
+    Rect Corridor(Vector3 a, Vector3 b)
+    {
+        float h = HalfSize;
+        return Rect.MinMaxRect(Mathf.Min(a.x, b.x) - h, Mathf.Min(a.z, b.z) - h, Mathf.Max(a.x, b.x) + h, Mathf.Max(a.z, b.z) + h);
+    }
+
+    /// <summary>
+    /// 앞으로 새로 잡을 띠: 차체 앞면이 along = from → to 사이를 지나며 쓸고 가는 자리 (좌우는 반 크기 + 여유).
+    /// 뒤쪽은 안 넣는다 → 바로 뒤에 붙은 차 때문에 출발을 못 하는 일이 없다
+    /// </summary>
+    Rect Ahead(Vector3 start, Vector3 dir, float from, float to)
+    {
+        float h = HalfSize + trafficMargin;
+        Vector3 a = start + dir * (from + h), b = start + dir * (to + h);
+        float side = h, ax = Mathf.Abs(dir.z) * side, az = Mathf.Abs(dir.x) * side;
+        return Rect.MinMaxRect(Mathf.Min(a.x, b.x) - ax, Mathf.Min(a.z, b.z) - az, Mathf.Max(a.x, b.x) + ax, Mathf.Max(a.z, b.z) + az);
+    }
+
+    static bool Overlaps(Rect a, Rect b) =>
+        a.xMin < b.xMax - 1e-3f && b.xMin < a.xMax - 1e-3f && a.yMin < b.yMax - 1e-3f && b.yMin < a.yMax - 1e-3f;
+
+    AgvShelfCarrier BlockerOf(Rect r)
+    {
+        foreach (var o in fleet)
+            if (o != this && o != null && o.isActiveAndEnabled && Overlaps(r, o.Occupied)) return o;
+        return null;
+    }
 
     void Awake()
     {
@@ -195,19 +257,66 @@ public class AgvShelfCarrier : MonoBehaviour
         transform.rotation = goal;
     }
 
+    /// <summary>
+    /// 직진. 앞쪽을 조금씩 예약하며(claim) 그 끝까지만 달린다: 속도 = min(최고 속도, 예약 끝까지 멈출 수 있는 속도).
+    /// 새로 늘릴 구간만 검사하므로 이미 붙어 서 있던 차끼리 서로 못 떠나는 일은 없다
+    /// </summary>
     IEnumerator Translate(Vector3 target)
     {
         Vector3 start = transform.position;
         target.y = start.y;
-        Vector3 dir = Flat(target - start).normalized;
-        float duration = Mathf.Max(0.2f, Vector3.Distance(start, target) / moveSpeed);
-        for (float t = 0f; t < duration; )
+        float total = Vector3.Distance(start, target);
+        Vector3 dir = total > 1e-5f ? (target - start) / total : Vector3.zero;
+        float travelled = 0f, claimed = 0f, speed = 0f, stuck = 0f;
+        string before = null;
+
+        reserving = true;
+        corridor = Corridor(start, start);
+        while (travelled < total - 1e-4f)
         {
-            if (!SafetyHold(dir)) t += Time.deltaTime;   // 사람이 앞에 있으면 시간을 멈춰 그 자리에 선다
-            transform.position = Vector3.Lerp(start, target, EaseInOut(t / duration));
+            // 1) 예약 늘리기
+            float want = Mathf.Min(total, travelled + lookahead);
+            if (want > claimed + 1e-4f)
+            {
+                Rect extension = Ahead(start, dir, claimed, want);
+                AgvShelfCarrier blocker = BlockerOf(extension);
+                if (blocker == null) claimed = want;
+                else if (claimed - travelled < 0.01f)
+                {
+                    // 한 걸음도 못 가는 중
+                    before ??= Status;
+                    if (heldStatus == null) Status = $"{blocker.name} 지나가길 대기";
+                    stuck += Time.deltaTime;
+                    if (stuck > deadlockWait)
+                    {
+                        ForcedPasses++;
+                        Debug.LogWarning($"[AGV] {name}: {blocker.name}에 {deadlockWait:0} s 넘게 막혀 그대로 지나감 (교착) " +
+                                         $"me {transform.position}->{target} / {blocker.name} at {blocker.transform.position} ({blocker.Status})");
+                        claimed = want;
+                        stuck = 0f;
+                    }
+                }
+            }
+            if (claimed - travelled > 0.01f)
+            {
+                stuck = 0f;
+                if (before != null) { Status = before; before = null; }
+            }
+
+            // 2) 예약 끝에서 설 수 있게 속도 정하기
+            float room = claimed - travelled;
+            float cap = Mathf.Min(moveSpeed, Mathf.Sqrt(2f * accel * room));
+            speed = SafetyHold(dir) ? 0f : Mathf.Min(cap, speed + accel * Time.deltaTime);
+            travelled = Mathf.Min(claimed, travelled + Mathf.Max(speed, room < 0.02f ? room : 0f) * Time.deltaTime);
+            if (room < 0.02f && claimed >= total - 1e-4f) travelled = total;
+
+            transform.position = start + dir * travelled;
+            corridor = Corridor(transform.position, start + dir * claimed);   // 지나간 뒤쪽은 풀어 준다
             yield return null;
         }
+        if (before != null) Status = before;
         transform.position = target;
+        reserving = false;
     }
 
     // ───────────── 안전 정지 ─────────────
