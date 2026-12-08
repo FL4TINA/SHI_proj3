@@ -522,7 +522,7 @@ public class StoragePanel : MonoBehaviour
         int slot = storage.Selected;
         string text = storage.StatusText(slot);
         if (storage.StateOf(slot) == StorageController.ShelfState.Parked && storage.IdleCount() == 0)
-            text += " · 쉬는 AGV 없음";
+            text += " · 쉬는 AGV 없음 (부르면 대기 목록에)";
         shelfStatus.text = text;
     }
 
@@ -532,7 +532,7 @@ public class StoragePanel : MonoBehaviour
         if (slot < 0) return;
         if (!storage.Call(slot, station))
             shelfStatus.text = storage.StateOf(slot) != StorageController.ShelfState.Parked
-                ? "이미 움직이는 선반" : "쉬는 AGV가 없음 (잠시 뒤 다시)";
+                ? "이미 움직이는 선반" : "호출할 수 없음";
     }
 
     void ViewSelected(bool top)

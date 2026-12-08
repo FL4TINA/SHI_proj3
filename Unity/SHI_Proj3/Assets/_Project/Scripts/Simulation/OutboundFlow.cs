@@ -29,7 +29,9 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     [SerializeField] float rollerSpeed = 0.6f;      // 피킹 → 포장 m/s
     [SerializeField] float beltSpeed = 0.8f;        // 포장 → 로봇팔 m/s
     [SerializeField] float packSeconds = 4f;        // 토트 하나 포장 시간
-    [SerializeField] int maxCalls = 2;              // 한 주문에서 동시에 부르는 선반 수 (스테이션 앞 줄)
+    [SerializeField] int callLimit = 4;             // 동시에 부르는 선반 수, 주문 전체 합 (정차 칸 + 대기 칸 + 오는 중)
+    [Tooltip("동시에 피킹하는 주문 수. 앞 주문의 마지막 선반이 멀리서 오는 동안 다음 주문 선반을 미리 부른다. 토트는 계획 순서대로만 떠난다")]
+    [SerializeField] int ordersAhead = 3;
 
     public int Picked { get; private set; }         // 주문 토트에 담긴 낱개
     public int Packed { get; private set; }         // 포장된 주문
@@ -44,6 +46,10 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     Transform stationTote;
     Mesh cube;
     bool packing;
+    int inFlight;          // 불러서 아직 작업이 안 끝난 선반 수 (모든 주문 합)
+    int picking;           // 피킹 중인 주문 수
+    int departTurn;        // 다음에 떠날 차례인 주문 순번 (계획 순서)
+    int atStation;         // 스테이션 토트 자리에 놓인 낱개 수 (놓을 자리 계산)
 
     async void Start()
     {
@@ -93,6 +99,7 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         while (loading == null || loading.Plan == null || storage == null || storage.Contents == null) yield return null;
         var plan = new List<PlacementDto>(loading.Plan.placements);
         plan.Sort((a, b) => a.order.CompareTo(b.order));
+        int seq = 0;
         while (true)
         {
             foreach (var p in plan)
@@ -102,69 +109,81 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
                     Debug.LogWarning($"[Outbound] 포장 JSON에 주문 {p.parcel}이 없음 (적재 계획 parcel = order_id여야 함)");
                     continue;
                 }
-                yield return PickOrder(order);
+                while (picking >= ordersAhead) yield return null;
+                StartCoroutine(PickOrder(order, seq++));
             }
         }
     }
 
-    IEnumerator PickOrder(PackingDto order)
+    IEnumerator PickOrder(PackingDto order, int seq)
     {
+        picking++;
         CurrentOrder = order.order_id;
         ShelfContents c = storage.Contents;
 
-        // 물품 줄 → (선반, SKU, 개수). 같은 SKU는 한 선반에서 한 번에
-        var lines = new List<(int slot, string item, int count)>();
+        // 물품 줄 → (SKU, 개수). 같은 SKU는 한 선반에서 한 번에. 선반은 부를 때 고른다 (그 SKU가 든 선반 중 지금 제자리에 있고 가까운 것)
+        var lines = new List<(string item, int count)>();
         var counts = new Dictionary<string, int>();
         foreach (var id in order.items) counts[id] = counts.TryGetValue(id, out int n) ? n + 1 : 1;
         foreach (var kv in counts)
         {
-            int slot = BestSlot(c, kv.Key);
-            if (slot < 0) { Debug.LogWarning($"[Outbound] {order.order_id}: {kv.Key}가 든 선반이 없음"); continue; }
-            lines.Add((slot, kv.Key, kv.Value));
+            if (c.SlotsOf(kv.Key).Count == 0) { Debug.LogWarning($"[Outbound] {order.order_id}: {kv.Key}가 든 선반이 없음"); continue; }
+            lines.Add((kv.Key, kv.Value));
         }
 
         var tote = new List<Transform>();
-        int pending = lines.Count, next = 0, inFlight = 0;
+        var called = new bool[lines.Count];
+        int pending = lines.Count;
         while (pending > 0)
         {
-            // 줄 앞에서부터 선반을 부른다 (동시에 maxCalls개까지)
-            if (next < lines.Count && inFlight < maxCalls)
+            // 아직 안 부른 줄 중 선반이 지금 비어 있는 것부터 (한 줄 선반이 다른 일 중이어도 나머지는 먼저 부른다). 프레임마다 하나
+            if (inFlight < callLimit)
             {
-                var (slot, item, count) = lines[next];
-                Status = $"{order.order_id}: {StorageGrid.SlotId(slot)} 호출 대기";
-                if (storage.StateOf(slot) == StorageController.ShelfState.Parked)
+                for (int i = 0; i < lines.Count; i++)
                 {
+                    if (called[i]) continue;
+                    var (item, count) = lines[i];
+                    int slot = BestSlot(c, item);
+                    if (slot < 0) continue;
                     worker.Expect(StorageGrid.SlotId(slot), item, count,
-                        picked => { Picked++; PutInTote(picked, tote.Count); tote.Add(picked); },
+                        picked => { Picked++; PutInTote(picked, atStation++); tote.Add(picked); },
                         () => { pending--; inFlight--; });
                     if (storage.Call(slot, StorageController.Station.Picking, c.FaceOf(slot, item)))
                     {
-                        next++;
+                        called[i] = true;
                         inFlight++;
-                        Status = $"{order.order_id} 피킹 중 ({lines.Count - pending}/{lines.Count})";
                     }
+                    break;
                 }
             }
+            int done = lines.Count - pending;
+            Status = $"{order.order_id} 피킹 중 ({done}/{lines.Count})";
             yield return null;
         }
 
-        // 토트 출발: 스테이션 토트를 복제해 낱개를 담아 롤러에 올린다 (스테이션 토트는 다음 주문용으로 남음)
+        // 토트 출발은 계획 순서대로 (로봇팔이 그 순서로 기다림). 뒤 주문이 먼저 다 담겨도 앞 주문이 떠날 때까지 기다린다
+        Status = $"{order.order_id} 출발 순서 대기";
+        while (departTurn != seq) yield return null;
+        picking--;
+        // 스테이션 토트를 복제해 이 주문 낱개만 담아 롤러에 올린다 (스테이션 토트는 다음 주문용으로 남음)
         Transform moving = MakeMovingTote(order);
+        atStation = Mathf.Max(0, atStation - tote.Count);
         foreach (var item in tote) if (item != null) item.SetParent(moving, true);
         while (!roller.CanAdd(0.3f)) yield return null;
         roller.Add(moving, new Vector3(0.4f, 0f, 0.6f), order);   // 토트 pivot = 바닥 → 높이 0
+        departTurn++;
         Status = $"{order.order_id} 포장대로";
     }
 
-    /// <summary>SKU가 든 선반 중 제자리에 있고 스테이션에 가까운 것</summary>
+    /// <summary>SKU가 든 선반 중 지금 제자리에 있고 스테이션에 가장 가까운 것. 다 다른 일 중이면 -1 (다음 프레임에 다시)</summary>
     int BestSlot(ShelfContents c, string itemId)
     {
         int best = -1;
         float bestD = float.MaxValue;
         foreach (int slot in c.SlotsOf(itemId))
         {
+            if (storage.StateOf(slot) != StorageController.ShelfState.Parked) continue;
             float d = StorageGrid.DistanceToStop(slot, CenterLayout.PickingStop);
-            if (storage.StateOf(slot) != StorageController.ShelfState.Parked) d += 1000f;   // 다른 일 중이면 뒤로
             if (d < bestD) { bestD = d; best = slot; }
         }
         return best;

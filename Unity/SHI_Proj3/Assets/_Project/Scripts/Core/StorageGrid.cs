@@ -41,12 +41,14 @@ public static class StorageGrid
 
     /// <summary>
     /// 쉬는 AGV 주차 자리: 둘레 레인(x ±21.6) 바깥으로 1.2 m 더 나간 가로 레인 끝 (LaneNetwork의 양방향 가지).
-    /// 레인 안에 서 있으면 다른 AGV 길을 막으므로 일이 끝나면 여기로 빠진다. 순서대로 AGV 1, 2, 3, 4 (왼쪽 2, 오른쪽 2)
+    /// 레인 안에 서 있으면 다른 AGV 길을 막으므로 일이 끝나면 여기로 빠진다. 순서대로 AGV 1, 2, 3 … (왼쪽 4, 오른쪽 4)
     /// </summary>
     public static readonly Vector3[] ParkingSpots =
     {
         new(XMin - 2f * LaneWidth, 0f, 26.6f), new(XMin - 2f * LaneWidth, 0f, 33.8f),
         new(XMax + 2f * LaneWidth, 0f, 26.6f), new(XMax + 2f * LaneWidth, 0f, 33.8f),
+        new(XMin - 2f * LaneWidth, 0f, 23.0f), new(XMin - 2f * LaneWidth, 0f, 30.2f),
+        new(XMax + 2f * LaneWidth, 0f, 23.0f), new(XMax + 2f * LaneWidth, 0f, 30.2f),
     };
     public static float BlockFrontZ(int row) => ZFront + LaneWidth + row * (BlockD + LaneWidth);  // 블록 앞면 (z 작은 쪽)
     public static float BlockLeftX(int col) => XMin + col * (BlockW + LaneWidth);

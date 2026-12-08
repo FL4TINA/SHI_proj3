@@ -442,6 +442,13 @@ public class CenterGraybox : MonoBehaviour
         Box(s, "Stop_B", stop + new Vector3(0f, 0.012f, -cell / 2f), new Vector3(cell, 0.004f, line), laneLine, false);
         Box(s, "Stop_L", stop + new Vector3(-cell / 2f, 0.012f, 0f), new Vector3(line, 0.004f, cell), laneLine, false);
         Box(s, "Stop_R", stop + new Vector3(cell / 2f, 0.012f, 0f), new Vector3(line, 0.004f, cell), laneLine, false);
+        // 대기 칸 (정차 칸 옆으로 한 줄, 다음 선반들이 기다리는 곳): 앞뒤 선만
+        for (int i = 0; i < CenterLayout.StationQueueCells; i++)
+        {
+            Vector3 queue = stop + CenterLayout.StationQueueOffset * (i + 1);
+            Box(s, $"Queue_{i}_F", queue + new Vector3(0f, 0.012f, cell / 2f), new Vector3(cell, 0.004f, line), laneLine, false);
+            Box(s, $"Queue_{i}_B", queue + new Vector3(0f, 0.012f, -cell / 2f), new Vector3(cell, 0.004f, line), laneLine, false);
+        }
         Vector3 worker = stop + CenterLayout.WorkerOffset;
         Vector3 desk = worker + new Vector3(-toteSide * 1.15f, 0f, 0f);
         Box(s, "WorkerMat", worker + new Vector3(0f, 0.01f, 0f), new Vector3(0.9f, 0.02f, 0.7f), wall, false);   // 작업자 발판

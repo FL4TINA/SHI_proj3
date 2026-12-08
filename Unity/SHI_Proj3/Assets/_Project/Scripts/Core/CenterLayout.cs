@@ -115,6 +115,15 @@ public static class CenterLayout
     /// <summary>AGV 정차 칸 (입고·피킹 스테이션 앞, 보관 구역 앞 레인 바로 밖)</summary>
     public static readonly Vector3 InboundStop = new(-8f, 0f, 17.6f);
     public static readonly Vector3 PickingStop = new(8f, 0f, 17.6f);
+    /// <summary>
+    /// 스테이션 앞 대기 칸 i(0 = 정차 칸 바로 옆) = 정차 칸 + 이 값 × (i + 1). 앞 레인 진행 방향(+x)의 반대쪽으로 한 줄.
+    /// 작업 중에 다음 선반들이 미리 와서 줄 서 있다가 한 칸씩 옆으로 당겨 들어간다
+    /// → 선반 교체 시간이 "주차 자리 → 칸 → 스테이션" 왕복(약 1분)에서 옆 칸 이동(몇 초)으로 줄어든다.
+    /// 책상·컨베이어(z ≤ 16.8)와 안 겹치고, 입고 줄(x −9.2 ~ −11.6)·피킹 줄(x 6.8 ~ 4.4) 모두 빈 바닥
+    /// </summary>
+    public static readonly Vector3 StationQueueOffset = new(-1.2f, 0f, 0f);
+    // TODO(팀 확정) 스테이션 앞 버퍼 칸 수 (실제 GTP 스테이션은 보통 2~4대가 줄 섬)
+    public const int StationQueueCells = 3;
 
     /// <summary>로봇팔 셀 (6단계). 베이스 = 받침대 바닥 중심, 픽업 = 출고 컨베이어 끝, 롤테이너 = 바닥 중심</summary>
     public static readonly Vector3 RobotBase = new(26.6f, 0f, 12.5f);

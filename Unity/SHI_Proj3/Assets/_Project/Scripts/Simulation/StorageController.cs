@@ -57,9 +57,15 @@ public class StorageController : MonoBehaviour
     readonly ShelfState[] states = new ShelfState[StorageGrid.SlotCount];
     readonly bool[] away = new bool[StorageGrid.SlotCount];          // 인스턴싱에서 빼고 GameObject로 그리는 칸
     readonly Dictionary<int, Transform> spawned = new();
-    readonly bool[] stationBusy = new bool[2];
+    readonly bool[] stationBusy = new bool[2];      // 정차 칸에 선반이 있거나 들어가는 중
+    readonly int[] tickets = new int[2];            // 대기 줄 자리를 맡은 AGV 수 (선반 가지러 가는 중 포함, 최대 StationQueueCells)
+    // 대기 칸 주인 [스테이션, 칸] (0번 = 정차 칸 바로 옆). 칸은 옆 칸이 비었을 때만 옮겨 가므로 줄 안에서 서로 지나치지 않는다
+    readonly AgvShelfCarrier[,] cells = new AgvShelfCarrier[2, CenterLayout.StationQueueCells];
     readonly int[] stationClaims = new int[2];    // 이 스테이션으로 가는 중이거나 작업 중인 일 수 (대기 줄 포함)
     readonly Dictionary<AgvShelfCarrier, int> jobs = new();
+    // 쉬는 AGV가 없을 때 들어온 호출. 선반을 반납한 AGV가 주차 자리로 돌아가지 않고 그 자리에서 바로 이어받는다
+    // (주차 왕복이 선반 한 번 나르는 거리의 절반쯤이라, 이걸 없애면 처리량이 크게 는다)
+    readonly List<(int slot, Station station, int face)> waiting = new();
     System.Random rng;
     float nextAmbient;
     Transform highlight;
@@ -81,12 +87,18 @@ public class StorageController : MonoBehaviour
 
     public static Vector3 StopOf(Station s) => s == Station.Inbound ? CenterLayout.InboundStop : CenterLayout.PickingStop;
 
+    /// <summary>스테이션 앞 대기 칸 i (0 = 정차 칸 바로 옆)</summary>
+    public static Vector3 QueueOf(Station s, int i = 0) => StopOf(s) + CenterLayout.StationQueueOffset * (i + 1);
+
+    bool QueueFull(Station s) => tickets[(int)s] >= CenterLayout.StationQueueCells;
+
     public static string StationName(Station s) => s == Station.Inbound ? "입고 스테이션" : "피킹 스테이션";
 
     /// <summary>이 칸 선반을 맡은 AGV가 지금 하는 일</summary>
     public string StatusText(int slot)
     {
         foreach (var kv in jobs) if (kv.Value == slot) return kv.Key.Status;
+        foreach (var w in waiting) if (w.slot == slot) return $"AGV 배정 대기 ({StationName(w.station)})";
         return states[slot] == ShelfState.Parked ? "보관 위치에 있음" : states[slot].ToString();
     }
 
@@ -177,6 +189,7 @@ public class StorageController : MonoBehaviour
 
         if (!Application.isPlaying) return;
         UpdateHighlight();
+        DispatchWaiting();
 
         if (ambient && Time.time >= nextAmbient)
         {
@@ -332,17 +345,49 @@ public class StorageController : MonoBehaviour
 
     /// <summary>
     /// 선반을 스테이션으로 부른다. face: 작업자에게 보여 줄 면 (0 = A, 1 = B, -1 = 자동: 찾는 SKU가 든 면 → B면에만 물품이 있으면 B → A).
-    /// 이미 움직이는 선반이거나 쉬는 AGV가 없으면 false
+    /// 이미 움직이는 선반이면 false. 쉬는 AGV가 없으면 대기 목록에 넣고(선반은 Fetching으로 표시) true
     /// </summary>
     public bool Call(int slot, Station station, int face = -1)
     {
         if (!Application.isPlaying || slot < 0 || states[slot] != ShelfState.Parked) return false;
-        AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(slot));
-        if (agv == null) return false;
         if (face < 0) face = AutoFace(slot);
         stationClaims[(int)station]++;
-        StartCoroutine(Job(agv, slot, station, face));
+        AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(slot));
+        if (agv != null) StartCoroutine(Job(agv, slot, station, face));
+        else
+        {
+            waiting.Add((slot, station, face));
+            SetState(slot, ShelfState.Fetching);
+        }
         return true;
+    }
+
+    /// <summary>대기 호출 중 near에 가장 가까운 것 (스테이션 앞 대기 칸이 빈 것만 — 레인 위에서 기다리면 길을 막음). 없으면 -1</summary>
+    int NearestWaiting(Vector3 near, bool needFreeQueue)
+    {
+        int best = -1;
+        float bestSq = float.MaxValue;
+        for (int i = 0; i < waiting.Count; i++)
+        {
+            if (needFreeQueue && QueueFull(waiting[i].station)) continue;
+            float sq = (StorageGrid.AccessPoint(waiting[i].slot) - near).sqrMagnitude;
+            if (sq < bestSq) { bestSq = sq; best = i; }
+        }
+        return best;
+    }
+
+    /// <summary>쉬는 AGV(주차 중)에 대기 호출을 준다. 주차 자리에서는 대기 칸을 기다려도 되므로 아무 호출이나</summary>
+    void DispatchWaiting()
+    {
+        while (waiting.Count > 0)
+        {
+            int k = NearestWaiting(StorageGrid.AccessPoint(waiting[0].slot), false);
+            var w = waiting[k];
+            AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(w.slot));
+            if (agv == null) return;
+            waiting.RemoveAt(k);
+            StartCoroutine(Job(agv, w.slot, w.station, w.face));
+        }
     }
 
     int AutoFace(int slot)
@@ -417,9 +462,11 @@ public class StorageController : MonoBehaviour
         Vector3 stop = StopOf(station);
         SetState(slot, ShelfState.Fetching);
 
-        // 0) 스테이션이 빌 때까지 주차 자리에서 기다린다 (선반을 든 채 레인에서 줄 서면 다른 AGV 길을 막음)
-        while (stationBusy[(int)station]) { agv.Status = $"{StationName(station)} 순서 대기"; yield return null; }
-        stationBusy[(int)station] = true;
+        // 0) 스테이션 앞 대기 줄에 자리가 날 때까지 주차 자리에서 기다린다 (선반을 든 채 레인에서 줄 서면 다른 AGV 길을 막음).
+        //    자리를 맡으면 앞 선반들이 작업 중이어도 미리 가져와 대기 칸에서 기다린다
+        int st = (int)station;
+        while (QueueFull(station)) { agv.Status = $"{StationName(station)} 순서 대기"; yield return null; }
+        tickets[st]++;
 
         // 1) 선반 앞 레인까지 → 선반 밑으로 (AGV는 레인 위 어딘가에 있다)
         agv.Status = $"{id} 가지러 가는 중";
@@ -436,8 +483,35 @@ public class StorageController : MonoBehaviour
         agv.Status = $"{StationName(station)}으로 운반 중";
         yield return agv.Back(access);
         agv.Status = $"{StationName(station)}으로 운반 중";
-        var toStop = StorageGrid.RouteToStop(slot, stop);
-        yield return agv.DriveRoute(toStop);
+        // 대기 칸으로: 줄 맨 뒤(맡긴 칸 중 가장 먼 칸의 다음)를 맡아 앞 레인에서 곧장 내려간다. 먼저 온 차를 새치기하지 않음.
+        // 맨 뒤가 줄 밖이면(앞 차들이 아직 안 당겨 옴) 빈 칸 중 가장 먼 칸. 표를 받았으니 빈 칸은 반드시 있다.
+        // 그 뒤로는 바로 앞 칸이 비면 한 칸씩 옆으로 당기고, 0번 칸에서 정차 칸이 비면 들어간다
+        int cell = 0;
+        for (int i = 0; i < CenterLayout.StationQueueCells; i++) if (cells[st, i] != null) cell = i + 1;
+        if (cell >= CenterLayout.StationQueueCells)
+            for (int i = CenterLayout.StationQueueCells - 1; i >= 0; i--) if (cells[st, i] == null) { cell = i; break; }
+        cells[st, cell] = agv;
+        yield return agv.DriveRoute(StorageGrid.RouteToStop(slot, QueueOf(station, cell)));
+        while (true)
+        {
+            if (cell == 0 && !stationBusy[st]) break;
+            if (cell > 0 && cells[st, cell - 1] == null)
+            {
+                cells[st, cell - 1] = agv;
+                cells[st, cell] = null;
+                cell--;
+                agv.Status = $"{StationName(station)} 줄 당기는 중";
+                yield return agv.Drive(QueueOf(station, cell));
+                continue;
+            }
+            agv.Status = $"{StationName(station)} 앞 대기 ({cell + 1}번 칸)";
+            yield return null;
+        }
+        stationBusy[st] = true;
+        cells[st, 0] = null;
+        tickets[st]--;
+        agv.Status = $"{StationName(station)}으로 들어가는 중";
+        yield return agv.Drive(stop);
 
         // 작업자는 정차 칸 앞(−z)에 있다. 보관 방향 그대로면 A면이 작업자 쪽 → B면이 필요하면 선반만 돌린다
         if (face == 1) { agv.Status = "B면으로 돌리는 중"; yield return agv.TurnShelf(180f); }
@@ -452,8 +526,9 @@ public class StorageController : MonoBehaviour
         SetState(slot, ShelfState.Returning);
         agv.Status = $"{id} 제자리로 반납 중";
         Vector3 frontLane = new(stop.x, 0f, StorageGrid.FrontLaneZ);
+        // 빠지기 시작할 때 정차 칸을 놓아 준다 → 대기 칸 AGV가 바로 옆으로 들어옴 (서로 닿는 건 예약이 막는다)
+        stationBusy[st] = false;
         yield return agv.Back(frontLane);
-        stationBusy[(int)station] = false;
         stationClaims[(int)station]--;
         yield return agv.DriveRoute(StorageGrid.Route(frontLane, access));
         yield return agv.Drive(center);
@@ -463,9 +538,18 @@ public class StorageController : MonoBehaviour
         SetState(slot, ShelfState.Parked);
         agv.Status = "레인으로 빠지는 중";
         yield return agv.Back(access);
-        yield return Park(agv);
-
         jobs.Remove(agv);
+
+        // 기다리는 호출이 있으면 주차하지 않고 여기서 바로 이어받는다 (대기 칸이 빈 스테이션 것만)
+        int next = NearestWaiting(agv.transform.position, true);
+        if (next >= 0)
+        {
+            var w = waiting[next];
+            waiting.RemoveAt(next);
+            StartCoroutine(Job(agv, w.slot, w.station, w.face));
+            yield break;
+        }
+        yield return Park(agv);
         agv.Busy = false;
     }
 
