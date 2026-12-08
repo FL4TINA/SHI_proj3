@@ -2,24 +2,20 @@
   "container": "RC-10",
   "camp": "camp-A",
   "robot": "arm-1",
-  "container_inner_cm": [
-    100,
-    160,
-    80
-  ],
-  "_note": "P10 출고 흐름용. parcel = packing.json의 order_id, dims_cm = 포장 상자 크기. 배치는 RC-01(loading.json)과 같다",
+  "container_inner_cm": [100, 160, 80],
+  "_note": "P10 출고 흐름용 (Editor/MockOrderGenerator). parcel = packing.json의 order_id, dims_cm = 규격 상자(팀 109종) 크기",
   "placements": [
-    {"order": 1, "parcel": "O-55101", "dims_cm": [50, 40, 30], "pos_cm": [0, 0, 0], "rot_deg": 0, "weight_kg": 6.7, "fragile": false},
-    {"order": 2, "parcel": "O-55102", "dims_cm": [50, 40, 30], "pos_cm": [50, 0, 0], "rot_deg": 0, "weight_kg": 18.8, "fragile": false},
-    {"order": 3, "parcel": "O-55103", "dims_cm": [50, 40, 30], "pos_cm": [0, 0, 40], "rot_deg": 0, "weight_kg": 4.0, "fragile": false},
-    {"order": 4, "parcel": "O-55104", "dims_cm": [50, 40, 30], "pos_cm": [50, 0, 40], "rot_deg": 0, "weight_kg": 7.6, "fragile": false},
-    {"order": 5, "parcel": "O-55105", "dims_cm": [50, 40, 25], "pos_cm": [0, 30, 0], "rot_deg": 0, "weight_kg": 2.4, "fragile": false},
-    {"order": 6, "parcel": "O-55106", "dims_cm": [50, 40, 25], "pos_cm": [50, 30, 0], "rot_deg": 0, "weight_kg": 4.1, "fragile": false},
-    {"order": 7, "parcel": "O-55107", "dims_cm": [50, 40, 25], "pos_cm": [0, 30, 40], "rot_deg": 0, "weight_kg": 4.1, "fragile": false},
-    {"order": 8, "parcel": "O-55108", "dims_cm": [50, 40, 25], "pos_cm": [50, 30, 40], "rot_deg": 0, "weight_kg": 5.0, "fragile": false},
-    {"order": 9, "parcel": "O-55109", "dims_cm": [50, 40, 20], "pos_cm": [0, 55, 0], "rot_deg": 0, "weight_kg": 8.1, "fragile": false},
-    {"order": 10, "parcel": "O-55110", "dims_cm": [50, 40, 20], "pos_cm": [0, 55, 40], "rot_deg": 0, "weight_kg": 3.3, "fragile": false},
-    {"order": 11, "parcel": "O-55111", "dims_cm": [45, 35, 20], "pos_cm": [50, 55, 0], "rot_deg": 0, "weight_kg": 3.9, "fragile": true},
-    {"order": 12, "parcel": "O-55112", "dims_cm": [45, 35, 20], "pos_cm": [50, 55, 40], "rot_deg": 0, "weight_kg": 4.3, "fragile": true}
+    {"order": 1, "parcel": "O-55101", "dims_cm": [54, 39, 34], "pos_cm": [0, 0, 0], "rot_deg": 0, "weight_kg": 1.4, "fragile": false},
+    {"order": 2, "parcel": "O-55102", "dims_cm": [34, 25, 21], "pos_cm": [54, 0, 0], "rot_deg": 0, "weight_kg": 1.3, "fragile": false},
+    {"order": 3, "parcel": "O-55103", "dims_cm": [36, 30, 15], "pos_cm": [54, 0, 25], "rot_deg": 0, "weight_kg": 0.7, "fragile": false},
+    {"order": 4, "parcel": "O-55104", "dims_cm": [36, 30, 15], "pos_cm": [0, 0, 39], "rot_deg": 0, "weight_kg": 5.3, "fragile": true},
+    {"order": 5, "parcel": "O-55105", "dims_cm": [31, 22, 21], "pos_cm": [54, 0, 55], "rot_deg": 0, "weight_kg": 4.7, "fragile": true},
+    {"order": 6, "parcel": "O-55106", "dims_cm": [30, 20, 11], "pos_cm": [54, 21, 0], "rot_deg": 0, "weight_kg": 1.2, "fragile": true},
+    {"order": 7, "parcel": "O-55107", "dims_cm": [30, 28, 10], "pos_cm": [0, 34, 0], "rot_deg": 0, "weight_kg": 1.1, "fragile": true},
+    {"order": 8, "parcel": "O-55108", "dims_cm": [34, 25, 21], "pos_cm": [30, 34, 0], "rot_deg": 0, "weight_kg": 1.1, "fragile": true},
+    {"order": 9, "parcel": "O-55109", "dims_cm": [20, 10, 10], "pos_cm": [88, 0, 0], "rot_deg": 90, "weight_kg": 0.9, "fragile": true},
+    {"order": 10, "parcel": "O-55110", "dims_cm": [28, 17, 10.5], "pos_cm": [36, 0, 39], "rot_deg": 90, "weight_kg": 0.9, "fragile": true},
+    {"order": 11, "parcel": "O-55111", "dims_cm": [36, 30, 15], "pos_cm": [54, 15, 25], "rot_deg": 0, "weight_kg": 0.7, "fragile": true},
+    {"order": 12, "parcel": "O-55112", "dims_cm": [15, 13, 10], "pos_cm": [85, 0, 55], "rot_deg": 0, "weight_kg": 0.5, "fragile": true}
   ]
 }

@@ -1,0 +1,196 @@
+﻿station,level,number,major_code,name,items
+inbound,major,1,1,가공식품,2873
+inbound,major,2,2,신선식품,126
+inbound,major,3,3,일상용품,3879
+inbound,major,5,5,"의약품,의료기기",103
+inbound,major,6,6,"교육,문화용품",609
+inbound,major,7,7,"디지털,가전",455
+inbound,major,8,8,"가구,인테리어",425
+inbound,major,9,9,의류,206
+inbound,major,10,10,"전문스포츠,레저",267
+inbound,major,11,11,패션잡화,185
+inbound,minor,0,1,가공식품 / 조미료,741
+inbound,minor,1,1,가공식품 / 유제품,6
+inbound,minor,2,1,가공식품 / 축산가공식품,7
+inbound,minor,3,1,가공식품 / 수산가공식품,58
+inbound,minor,4,1,가공식품 / 대용식재료,35
+inbound,minor,5,1,"가공식품 / 통조림,병",229
+inbound,minor,6,1,가공식품 / 농산가공식품,23
+inbound,minor,7,1,"가공식품 / 절임,발효식품",86
+inbound,minor,8,1,가공식품 / 분말류,197
+inbound,minor,9,1,"가공식품 / 즉석,편의식품",403
+inbound,minor,10,1,가공식품 / 영유아식품,14
+inbound,minor,11,1,가공식품 / 건강식품,4
+inbound,minor,12,1,가공식품 / 과자류,262
+inbound,minor,13,1,가공식품 / 음료류,346
+inbound,minor,14,1,"가공식품 / 빵류,떡류",17
+inbound,minor,15,1,"가공식품 / 커피,코코아",58
+inbound,minor,16,1,가공식품 / 차류,54
+inbound,minor,17,1,가공식품 / 주류,329
+inbound,minor,18,1,가공식품 / 기타가공식품,4
+inbound,minor,19,2,신선식품 / 농산물,125
+inbound,minor,20,2,신선식품 / 수산물,1
+inbound,minor,21,3,일상용품 / 위생용품,226
+inbound,minor,22,3,일상용품 / 일용잡화,62
+inbound,minor,23,3,일상용품 / 애완용품,209
+inbound,minor,24,3,일상용품 / 자동차용품,274
+inbound,minor,25,3,일상용품 / 주방용품,1508
+inbound,minor,26,3,"일상용품 / 청소,욕실용품",429
+inbound,minor,27,3,일상용품 / 세탁용품,163
+inbound,minor,28,3,일상용품 / 생활용품,625
+inbound,minor,29,3,일상용품 / 수집품,3
+inbound,minor,30,3,일상용품 / 건강의료용품,5
+inbound,minor,31,3,일상용품 / 공구,113
+inbound,minor,32,3,일상용품 / 영유아용품,87
+inbound,minor,33,3,일상용품 / 화장품,169
+inbound,minor,34,3,일상용품 / 기타일상용품,6
+inbound,minor,35,5,"의약품,의료기기 / 의약외품",69
+inbound,minor,36,5,"의약품,의료기기 / 의료기기",3
+inbound,minor,37,5,"의약품,의료기기 / 의료용품",31
+inbound,minor,38,6,"교육,문화용품 / 문구,사무용품",387
+inbound,minor,39,6,"교육,문화용품 / 완구",183
+inbound,minor,40,6,"교육,문화용품 / 서적",32
+inbound,minor,41,6,"교육,문화용품 / 악기",2
+inbound,minor,42,6,"교육,문화용품 / 음반",3
+inbound,minor,43,6,"교육,문화용품 / 음반,비디오소모품",1
+inbound,minor,44,6,"교육,문화용품 / 기타교육,문화용품",1
+inbound,minor,45,7,"디지털,가전 / 컴퓨터,주변기기",121
+inbound,minor,46,7,"디지털,가전 / PC액세서리",4
+inbound,minor,47,7,"디지털,가전 / 네트워크장비",5
+inbound,minor,48,7,"디지털,가전 / 노트북액세서리",6
+inbound,minor,49,7,"디지털,가전 / 통신가전",29
+inbound,minor,50,7,"디지털,가전 / 휴대폰액세서리",91
+inbound,minor,51,7,"디지털,가전 / 영상가전",1
+inbound,minor,52,7,"디지털,가전 / 음향가전",67
+inbound,minor,53,7,"디지털,가전 / 멀티미디어장비",11
+inbound,minor,54,7,"디지털,가전 / 주방가전",53
+inbound,minor,55,7,"디지털,가전 / 건강,냉난방가전",26
+inbound,minor,56,7,"디지털,가전 / 생활가전",34
+inbound,minor,57,7,"디지털,가전 / 카메라,캠코더용품",2
+inbound,minor,58,7,"디지털,가전 / 가전주변기기",5
+inbound,minor,59,8,"가구,인테리어 / 거실가구",3
+inbound,minor,60,8,"가구,인테리어 / 장식가구",37
+inbound,minor,61,8,"가구,인테리어 / 인테리어소품",49
+inbound,minor,62,8,"가구,인테리어 / 주방가구",4
+inbound,minor,63,8,"가구,인테리어 / 침구단품",2
+inbound,minor,64,8,"가구,인테리어 / 커튼,블라인드",4
+inbound,minor,65,8,"가구,인테리어 / DIY용품",261
+inbound,minor,66,8,"가구,인테리어 / 원예용품",65
+inbound,minor,67,9,의류 / 패션의류,188
+inbound,minor,68,9,의류 / 유아동의류,4
+inbound,minor,69,9,의류 / 언더웨어,10
+inbound,minor,70,9,의류 / 기타의류,4
+inbound,minor,71,10,"전문스포츠,레저 / 골프",6
+inbound,minor,72,10,"전문스포츠,레저 / 야구",3
+inbound,minor,73,10,"전문스포츠,레저 / 배드민턴",9
+inbound,minor,74,10,"전문스포츠,레저 / 축구",4
+inbound,minor,75,10,"전문스포츠,레저 / 탁구",4
+inbound,minor,76,10,"전문스포츠,레저 / 테니스,스쿼시",1
+inbound,minor,77,10,"전문스포츠,레저 / 등산",9
+inbound,minor,78,10,"전문스포츠,레저 / 자전거",25
+inbound,minor,79,10,"전문스포츠,레저 / 오토바이,스쿠터",2
+inbound,minor,80,10,"전문스포츠,레저 / 캠핑",122
+inbound,minor,81,10,"전문스포츠,레저 / 헬스",26
+inbound,minor,82,10,"전문스포츠,레저 / 스포츠액세서리",30
+inbound,minor,83,10,"전문스포츠,레저 / 요가,필라테스",15
+inbound,minor,84,10,"전문스포츠,레저 / 수상스포츠",2
+inbound,minor,85,10,"전문스포츠,레저 / 롤러,보드",2
+inbound,minor,86,10,"전문스포츠,레저 / 기타레저용품",7
+inbound,minor,87,11,패션잡화 / 남성가방,9
+inbound,minor,88,11,패션잡화 / 남성신발,2
+inbound,minor,89,11,패션잡화 / 여성가방,34
+inbound,minor,90,11,패션잡화 / 여성신발,11
+inbound,minor,91,11,"패션잡화 / 여행용가방,소품",5
+inbound,minor,92,11,패션잡화 / 장갑,2
+inbound,minor,93,11,패션잡화 / 지갑,9
+inbound,minor,94,11,패션잡화 / 패션소품,55
+inbound,minor,95,11,패션잡화 / 신발용품,16
+inbound,minor,96,11,패션잡화 / 유아동패션잡화,3
+inbound,minor,97,11,패션잡화 / 양말,6
+inbound,minor,98,11,패션잡화 / 유니섹스신발,33
+outbound,major,1,1,가공식품,2583
+outbound,major,2,2,신선식품,96
+outbound,major,3,3,일상용품,5254
+outbound,major,5,5,"의약품,의료기기",67
+outbound,major,6,6,"교육,문화용품",120
+outbound,major,7,7,"디지털,가전",365
+outbound,major,8,8,"가구,인테리어",646
+outbound,major,9,9,의류,18
+outbound,major,10,10,"전문스포츠,레저",94
+outbound,major,11,11,패션잡화,61
+outbound,minor,0,1,가공식품 / 조미료,295
+outbound,minor,1,1,가공식품 / 유제품,57
+outbound,minor,2,1,가공식품 / 축산가공식품,67
+outbound,minor,3,1,가공식품 / 수산가공식품,176
+outbound,minor,4,1,가공식품 / 대용식재료,49
+outbound,minor,5,1,"가공식품 / 통조림,병",71
+outbound,minor,6,1,가공식품 / 농산가공식품,46
+outbound,minor,7,1,"가공식품 / 절임,발효식품",89
+outbound,minor,8,1,"가공식품 / 어육,연식품류",46
+outbound,minor,9,1,가공식품 / 분말류,16
+outbound,minor,10,1,"가공식품 / 즉석,편의식품",473
+outbound,minor,11,1,가공식품 / 영유아식품,67
+outbound,minor,12,1,가공식품 / 건강식품,160
+outbound,minor,13,1,가공식품 / 과자류,516
+outbound,minor,14,1,가공식품 / 음료류,201
+outbound,minor,15,1,"가공식품 / 빵류,떡류",36
+outbound,minor,16,1,"가공식품 / 커피,코코아",120
+outbound,minor,17,1,가공식품 / 차류,62
+outbound,minor,18,1,가공식품 / 주류,1
+outbound,minor,19,1,가공식품 / 가공식품세트류,35
+outbound,minor,20,2,신선식품 / 농산물,72
+outbound,minor,21,2,신선식품 / 축산물,20
+outbound,minor,22,2,신선식품 / 수산물,3
+outbound,minor,23,2,신선식품 / 신선식품세트류,1
+outbound,minor,24,3,일상용품 / 위생용품,511
+outbound,minor,25,3,일상용품 / 일용잡화,14
+outbound,minor,26,3,일상용품 / 애완용품,475
+outbound,minor,27,3,일상용품 / 자동차용품,263
+outbound,minor,28,3,일상용품 / 주방용품,2403
+outbound,minor,29,3,"일상용품 / 청소,욕실용품",304
+outbound,minor,30,3,일상용품 / 세탁용품,387
+outbound,minor,31,3,일상용품 / 생활용품,265
+outbound,minor,32,3,일상용품 / 수집품,65
+outbound,minor,33,3,일상용품 / 건강의료용품,10
+outbound,minor,34,3,일상용품 / 공구,33
+outbound,minor,35,3,일상용품 / 영유아용품,178
+outbound,minor,36,3,일상용품 / 화장품,346
+outbound,minor,37,5,"의약품,의료기기 / 의약외품",56
+outbound,minor,38,5,"의약품,의료기기 / 의료용품",11
+outbound,minor,39,6,"교육,문화용품 / 문구,사무용품",106
+outbound,minor,40,6,"교육,문화용품 / 완구",14
+outbound,minor,41,7,"디지털,가전 / 컴퓨터,주변기기",66
+outbound,minor,42,7,"디지털,가전 / 네트워크장비",3
+outbound,minor,43,7,"디지털,가전 / 노트북액세서리",15
+outbound,minor,44,7,"디지털,가전 / 게임기,타이틀",6
+outbound,minor,45,7,"디지털,가전 / 통신가전",2
+outbound,minor,46,7,"디지털,가전 / 휴대폰액세서리",8
+outbound,minor,47,7,"디지털,가전 / 음향가전",18
+outbound,minor,48,7,"디지털,가전 / 멀티미디어장비",13
+outbound,minor,49,7,"디지털,가전 / 주방가전",94
+outbound,minor,50,7,"디지털,가전 / 건강,냉난방가전",101
+outbound,minor,51,7,"디지털,가전 / 생활가전",36
+outbound,minor,52,7,"디지털,가전 / 카메라,캠코더용품",2
+outbound,minor,53,7,"디지털,가전 / 가전주변기기",1
+outbound,minor,54,8,"가구,인테리어 / 거실가구",108
+outbound,minor,55,8,"가구,인테리어 / 장식가구",90
+outbound,minor,56,8,"가구,인테리어 / 인테리어소품",128
+outbound,minor,57,8,"가구,인테리어 / 주방가구",43
+outbound,minor,58,8,"가구,인테리어 / 침구단품",122
+outbound,minor,59,8,"가구,인테리어 / 침구세트",5
+outbound,minor,60,8,"가구,인테리어 / 커튼,블라인드",4
+outbound,minor,61,8,"가구,인테리어 / DIY용품",74
+outbound,minor,62,8,"가구,인테리어 / 원예용품",72
+outbound,minor,63,9,의류 / 패션의류,1
+outbound,minor,64,9,의류 / 스포츠웨어,1
+outbound,minor,65,9,의류 / 언더웨어,16
+outbound,minor,66,10,"전문스포츠,레저 / 캠핑",5
+outbound,minor,67,10,"전문스포츠,레저 / 헬스",89
+outbound,minor,68,11,패션잡화 / 여성가방,9
+outbound,minor,69,11,패션잡화 / 여성신발,2
+outbound,minor,70,11,"패션잡화 / 여행용가방,소품",31
+outbound,minor,71,11,패션잡화 / 장갑,3
+outbound,minor,72,11,패션잡화 / 패션소품,5
+outbound,minor,73,11,패션잡화 / 유아동패션잡화,1
+outbound,minor,74,11,패션잡화 / 양말,1
+outbound,minor,75,11,패션잡화 / 유니섹스신발,9

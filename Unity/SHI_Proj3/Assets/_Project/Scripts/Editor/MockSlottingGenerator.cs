@@ -2,88 +2,120 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// P10 3단계 mock: 입고 40종(SKU)과 진열 결과를 만들어 StreamingAssets/mock/items.json, slotting.json에 쓴다.
+/// P10 mock 진열: 팀 모델 예측(data/team/2026-12-08/items_inbound.json, 테스트 물품 1,014개)에서 SKU를 골라
+/// 진열 결과를 만들어 StreamingAssets/mock/items.json, slotting.json에 쓴다.
 /// 팀 배치 엔진이 나오기 전 임시 "엔진"이다. 결과 JSON 형식만 엔진과 맞으면 이 파일은 버려도 된다.
-/// 메뉴: Tools ▸ P10 ▸ Generate Mock Slotting (Editor 전용, 빌드에 안 들어감)
+/// 메뉴: Tools ▸ P10 ▸ Generate Mock Slotting (Editor 전용, 빌드에 안 들어감). 그다음 Generate Mock Orders.
+///
+/// 물품 (2026-12-09부터 실제 예측):
+///   - 치수는 모델 예측(dims_cm), 무게·플래그·상품명은 팀이 붙인 라벨 값. 팔레트 랙 대상(긴 변 50 cm 초과·20 kg 이상)은 뺀다
+///   - 대분류마다 고르게(물품 수 비율, 대분류당 최소 2개) SkuCount개를 seed 고정으로 뽑는다
+///   - 데이터에 없는 값은 우리가 채운다 (TODO(팀 확정)):
+///       grade: SKU의 20 % A · 30 % B · 50 % C (설정서 "A 80 % / B 15 % / C 5 %"는 출고량 비율 → 주문 생성기가 씀)
+///       qty: 등급별 범위에서 무작위, liquid: 상품명에 "숫자 + ml/L/리터"가 있으면
 ///
 /// 규칙 (SlottingRules, RackSpec.Gtp = 1020 양면 5단, 시뮬레이션 환경 설정서 운영 규칙):
-///   - 긴 변 50 cm 초과·20 kg 이상은 팔레트 랙 대상 → 선반에 안 넣음
 ///   - 등급 A → B → C 순서로, 각 등급 안에서는 무거운 것부터
 ///   - 선반은 가까운 스테이션까지 AGV 이동 거리 순. 등급마다 앞 등급이 쓴 마지막 선반 다음부터 → A가 스테이션 가까이
 ///   - 면은 레인 쪽 면 먼저, 그다음 반대 면
 ///   - 단 순서: 5 kg 이상은 1단부터 위로(무게중심), 나머지는 들어가는 단 중 낮은 단(250 mm)부터 → 높은 단은 큰 물품용으로 남김
 ///   - 한 면·한 단에 칸(cell)을 왼쪽부터 붙여 넣음: 폭 94 cm, 깊이 48 cm, 높이(위 여유 8 cm), 적층 4층(파손주의 2층, 액체 1층)
 ///   - 단 하중(양면 합) 150/100/50/50/50 kg, 선반 물품 합 400 kg
-/// 치수·무게는 지어낸 값이다 (AI Hub 실제 라벨 아님). 앞의 3종은 예전 mock(P8)의 id·값을 그대로 둔다.
 /// </summary>
 public static class MockSlottingGenerator
 {
-    struct Sku
+    // TODO(팀 확정) 진열할 SKU 수·등급 비율·수량 범위 (팀 데이터에 없음)
+    const int SkuCount = 80;
+    const int Seed = 20261209;
+    static readonly (string grade, float share, int min, int max)[] Grades =
     {
-        public string Id, Name, Grade;
-        public float L, M, S, Kg, Conf;
-        public int Qty, Category;
-        public bool Fragile, Cold, Irregular, Liquid;
+        ("A", 0.2f, 18, 30), ("B", 0.3f, 8, 14), ("C", 0.5f, 3, 8),
+    };
+
+    /// <summary>저장소 루트 data/team/2026-12-08 (Unity 프로젝트 밖)</summary>
+    public static string TeamDir => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "..", "data", "team", "2026-12-08"));
+
+    static readonly Regex LiquidName = new(@"\d+(\.\d+)?\s*(ml|l|리터)(?![a-z])", RegexOptions.IgnoreCase);
+
+    /// <summary>상품명으로 액체 추정 (쓰레기봉투 100L 같은 건 뺀다)</summary>
+    public static bool LooksLiquid(string name) =>
+        !string.IsNullOrEmpty(name) && LiquidName.IsMatch(name) && !name.Contains("봉투");
+
+    /// <summary>선반 한 칸에라도 들어가나 (깊이·폭·어느 단 높이). 액체 여부에 따라 놓는 모양이 달라 먼저 정한다</summary>
+    static bool FitsRack(ItemDto it)
+    {
+        var spec = RackSpec.Gtp;
+        it.liquid = LooksLiquid(it.name);
+        if (SlottingRules.Rows(it, spec) < 1 || SlottingRules.PitchX(it) > spec.InnerWidthCm) return false;
+        for (int l = 1; l <= spec.Levels; l++) if (SlottingRules.MaxLayers(it, spec, l) > 0) return true;
+        return false;
     }
 
-    static Sku K(string id, string name, string grade, float l, float m, float s, float kg, int qty,
-        int category, float conf, bool fragile = false, bool cold = false, bool irregular = false, bool liquid = false)
-        => new() { Id = id, Name = name, Grade = grade, L = l, M = m, S = s, Kg = kg, Qty = qty,
-                   Category = category, Conf = conf, Fragile = fragile, Cold = cold, Irregular = irregular, Liquid = liquid };
-
-    // dims는 [긴, 중간, 짧은] cm
-    static readonly Sku[] Skus =
+    static List<ItemDto> LoadTeamItems()
     {
-        // 예전 mock 3종 (P8 확신도 경고 확인용 0.55 포함)
-        K("8801000000011", "유리 머그컵", "B", 12f, 9.5f, 9f, 0.4f, 24, 3, 0.82f, fragile: true, irregular: true),
-        K("8801000000028", "운동복 상의", "A", 30f, 20f, 8f, 1.1f, 30, 1, 0.94f),
-        K("8801000000035", "냉장 소시지", "C", 25f, 6f, 6f, 0.3f, 20, 7, 0.55f, cold: true, irregular: true),
-        // A: 잘 나가는 것 (스테이션 가까이)
-        K("8801000001001", "생수 2L 6입", "A", 33f, 32f, 21f, 12.5f, 12, 5, 0.91f, liquid: true),
-        K("8801000001002", "즉석밥 12입", "A", 33f, 22f, 10f, 2.6f, 30, 5, 0.93f),
-        K("8801000001003", "컵라면 6입", "A", 30f, 20f, 11f, 0.8f, 36, 5, 0.88f),
-        K("8801000001004", "화장지 30롤", "A", 46f, 36f, 22f, 4.2f, 16, 6, 0.86f),
-        K("8801000001005", "물티슈 10팩", "A", 40f, 22f, 18f, 3.5f, 20, 6, 0.9f),
-        K("8801000001006", "세탁세제 리필 2L", "A", 28f, 18f, 10f, 2.2f, 30, 6, 0.84f, irregular: true, liquid: true),
-        K("8801000001007", "커피믹스 100T", "A", 30f, 19f, 12f, 1.3f, 24, 5, 0.95f),
-        // B
-        K("8801000001008", "샴푸 1L 2입", "B", 24f, 16f, 9f, 2.3f, 20, 6, 0.8f, irregular: true, liquid: true),
-        K("8801000001009", "치약 세트", "B", 25f, 16f, 6f, 0.9f, 30, 6, 0.92f),
-        K("8801000001010", "시리얼", "B", 28f, 19f, 7f, 0.6f, 24, 5, 0.9f),
-        K("8801000001011", "키친타월 6롤", "B", 42f, 22f, 22f, 1.5f, 16, 6, 0.87f),
-        K("8801000001012", "고양이 모래 7L", "B", 40f, 30f, 12f, 6.5f, 10, 8, 0.83f),
-        K("8801000001013", "강아지 사료 2kg", "B", 35f, 24f, 8f, 2.1f, 18, 8, 0.78f, irregular: true),
-        K("8801000001014", "보조배터리", "B", 15f, 8f, 3f, 0.3f, 40, 2, 0.96f),
-        K("8801000001015", "무선 마우스", "B", 13f, 9f, 5f, 0.2f, 30, 2, 0.94f),
-        K("8801000001016", "와인잔 2입", "B", 26f, 12f, 12f, 0.6f, 12, 3, 0.81f, fragile: true),
-        K("8801000001017", "프라이팬 28cm", "B", 50f, 30f, 8f, 1.4f, 10, 3, 0.76f, irregular: true),
-        K("8801000001018", "수건 5장", "B", 32f, 25f, 10f, 1.6f, 16, 1, 0.85f),
-        // C
-        K("8801000001019", "블루투스 이어폰", "C", 12f, 10f, 5f, 0.2f, 16, 2, 0.93f),
-        K("8801000001020", "키보드", "C", 46f, 16f, 5f, 0.9f, 8, 2, 0.95f),
-        K("8801000001021", "전기포트", "C", 24f, 22f, 20f, 1.3f, 6, 3, 0.79f, irregular: true),
-        K("8801000001022", "냄비 세트", "C", 45f, 32f, 20f, 4.8f, 4, 3, 0.8f),
-        K("8801000001023", "운동화", "C", 33f, 22f, 12f, 1.0f, 12, 1, 0.9f),
-        K("8801000001024", "텀블러", "C", 22f, 9f, 9f, 0.4f, 16, 3, 0.86f, irregular: true),
-        K("8801000001025", "소설책 3권", "C", 23f, 16f, 7f, 1.2f, 14, 4, 0.97f),
-        K("8801000001026", "기저귀 대형", "C", 45f, 30f, 22f, 5.2f, 8, 6, 0.88f),
-        K("8801000001027", "분유 800g 3입", "C", 33f, 13f, 13f, 2.9f, 9, 5, 0.84f),
-        K("8801000001028", "비타민 3통", "C", 15f, 10f, 7f, 0.5f, 20, 5, 0.92f),
-        K("8801000001029", "화분 세트", "C", 30f, 30f, 25f, 3.0f, 6, 9, 0.58f, fragile: true, irregular: true),
-        K("8801000001030", "3단 우산", "C", 25f, 7f, 6f, 0.4f, 20, 9, 0.89f),
-        K("8801000001031", "문구 세트", "C", 30f, 22f, 4f, 0.7f, 15, 4, 0.93f),
-        K("8801000001032", "공구 세트", "C", 40f, 25f, 8f, 3.8f, 6, 9, 0.87f),
-        K("8801000001033", "캠핑 랜턴", "C", 18f, 12f, 12f, 0.6f, 8, 9, 0.82f, irregular: true),
-        K("8801000001034", "요가 매트", "C", 61f, 15f, 15f, 1.2f, 6, 1, 0.9f),
-        K("8801000001035", "전구 10입", "C", 20f, 15f, 10f, 0.6f, 10, 3, 0.91f, fragile: true),
-        K("8801000001036", "액자", "C", 40f, 30f, 4f, 1.1f, 8, 3, 0.85f, fragile: true),
-        K("8801000001037", "콩기름 18L", "C", 35f, 24f, 24f, 17.5f, 4, 5, 0.9f, liquid: true),
-        K("8801000001038", "간장 1.8L", "C", 30f, 10f, 10f, 2.1f, 12, 5, 0.91f, liquid: true),
-    };
+        string path = Path.Combine(TeamDir, "items_inbound.json");
+        var all = JsonUtil.FromJsonArray<ItemDto>(File.ReadAllText(path, Encoding.UTF8));
+        var rng = new System.Random(Seed);
+
+        // 선반에 올릴 수 있는 것만, 대분류별로
+        var byCat = new SortedDictionary<int, List<ItemDto>>();
+        var seen = new HashSet<string>();
+        int usable = 0;
+        foreach (var it in all)
+        {
+            if (!SlottingRules.HasDims(it) || SlottingRules.IsPallet(it) || !FitsRack(it) || !seen.Add(it.item_id)) continue;
+            if (!byCat.TryGetValue(it.category, out var list)) byCat[it.category] = list = new List<ItemDto>();
+            list.Add(it);
+            usable++;
+        }
+
+        // 대분류마다 물품 수 비율로 (최소 2개), 합이 SkuCount를 넘으면 큰 대분류부터 줄인다
+        var want = new Dictionary<int, int>();
+        int total = 0;
+        foreach (var kv in byCat) { want[kv.Key] = Mathf.Min(kv.Value.Count, Mathf.Max(2, Mathf.RoundToInt(SkuCount * kv.Value.Count / (float)usable))); total += want[kv.Key]; }
+        while (total > SkuCount)
+        {
+            int big = -1;
+            foreach (var kv in want) if (kv.Value > 2 && (big < 0 || kv.Value > want[big])) big = kv.Key;
+            if (big < 0) break;
+            want[big]--; total--;
+        }
+
+        var picked = new List<ItemDto>();
+        foreach (var kv in byCat)
+        {
+            var pool = new List<ItemDto>(kv.Value);
+            for (int k = 0; k < want[kv.Key]; k++)
+            {
+                int j = rng.Next(pool.Count);
+                picked.Add(pool[j]);
+                pool.RemoveAt(j);
+            }
+        }
+
+        // 등급·수량·액체 (데이터에 없는 값)
+        for (int i = picked.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (picked[i], picked[j]) = (picked[j], picked[i]); }
+        int at = 0;
+        for (int g = 0; g < Grades.Length; g++)
+        {
+            int n = g == Grades.Length - 1 ? picked.Count - at : Mathf.RoundToInt(picked.Count * Grades[g].share);
+            for (int k = 0; k < n && at < picked.Count; k++, at++)
+            {
+                var it = picked[at];
+                it.station = "inbound";
+                it.grade = Grades[g].grade;
+                it.qty = rng.Next(Grades[g].min, Grades[g].max + 1);
+                it.liquid = LooksLiquid(it.name);
+            }
+        }
+        picked.Sort((a, b) => string.CompareOrdinal(a.item_id, b.item_id));
+        return picked;
+    }
 
     class FaceLevel { public float UsedW; public int Cells; }
 
@@ -91,11 +123,7 @@ public static class MockSlottingGenerator
     public static void Generate()
     {
         var spec = RackSpec.Gtp;
-        var items = new List<ItemDto>();
-        foreach (var k in Skus)
-            items.Add(new ItemDto { item_id = k.Id, station = "inbound", category = k.Category, irregular = k.Irregular,
-                dims_cm = new[] { k.L, k.M, k.S }, weight_kg = k.Kg, fragile = k.Fragile, cold = k.Cold,
-                confidence = k.Conf, name = k.Name, grade = k.Grade, qty = k.Qty, liquid = k.Liquid });
+        var items = LoadTeamItems();
 
         // 선반: 가까운 스테이션까지 AGV 이동 거리 순
         var order = new List<int>();
@@ -194,18 +222,24 @@ public static class MockSlottingGenerator
 
     static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
     static string B(bool v) => v ? "true" : "false";
+    static string S(string v) => "\"" + (v ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    static string A(float[] v) => v == null ? "null" : "[" + string.Join(", ", System.Array.ConvertAll(v, F)) + "]";
 
-    static string ItemsJson(List<ItemDto> items)
+    /// <summary>물품 JSON 한 줄 (주문 생성기도 출고 물품을 쓸 때 쓴다)</summary>
+    public static string ItemJson(ItemDto i) =>
+        $"{{ \"item_id\": {S(i.item_id)}, \"station\": {S(i.station)}, \"category\": {i.category}, \"irregular\": {B(i.irregular)}, " +
+        $"\"dims_cm\": {A(i.dims_cm)}, \"weight_kg\": {F(i.weight_kg)}, \"fragile\": {B(i.fragile)}, \"cold\": {B(i.cold)}, " +
+        $"\"confidence\": {F(i.confidence)}, \"name\": {S(i.name)}, \"grade\": {S(i.grade)}, \"qty\": {i.qty}, \"liquid\": {B(i.liquid)}, " +
+        $"\"category_minor\": {i.category_minor}, \"category_name\": {S(i.category_name)}, \"dims_spread_cm\": {A(i.dims_spread_cm)}, " +
+        $"\"n_images\": {i.n_images}, \"item_folder\": {S(i.item_folder)}, \"dims_true_cm\": {A(i.dims_true_cm)}, " +
+        $"\"category_true\": {i.category_true}, \"category_minor_true\": {i.category_minor_true} }}";
+
+    public static string ItemsJson(List<ItemDto> items)
     {
         var sb = new StringBuilder("[\n");
-        foreach (var i in items)
-            sb.Append($"  {{ \"item_id\": \"{i.item_id}\", \"station\": \"inbound\", \"category\": {i.category}, \"irregular\": {B(i.irregular)}, " +
-                      $"\"dims_cm\": [{F(i.dims_cm[0])}, {F(i.dims_cm[1])}, {F(i.dims_cm[2])}], \"weight_kg\": {F(i.weight_kg)}, " +
-                      $"\"fragile\": {B(i.fragile)}, \"cold\": {B(i.cold)}, \"confidence\": {F(i.confidence)}, " +
-                      $"\"name\": \"{i.name}\", \"grade\": \"{i.grade}\", \"qty\": {i.qty}, \"liquid\": {B(i.liquid)} }},\n");
-        // 출고 확인 예시 (P8부터 쓰던 것, 진열 대상 아님)
-        sb.Append("  { \"item_id\": \"P-001\", \"station\": \"outbound\", \"category\": 0, \"irregular\": false, \"dims_cm\": [50, 40, 30], " +
-                  "\"weight_kg\": 8, \"fragile\": false, \"cold\": false, \"confidence\": 0.91 }\n]\n");
+        for (int k = 0; k < items.Count; k++)
+            sb.Append("  ").Append(ItemJson(items[k])).Append(k < items.Count - 1 ? ",\n" : "\n");
+        sb.Append("]\n");
         return sb.ToString();
     }
 

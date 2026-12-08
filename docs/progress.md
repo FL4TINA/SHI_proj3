@@ -1,7 +1,7 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-08
+마지막 갱신: 2026-12-09
 
 ---
 
@@ -28,7 +28,7 @@
 - 팀 「시뮬레이션 환경 설정」 https://claude.ai/artifact/Nc5Am9A3XmJSf2xXgiXNkf — 텍스트로 받으면 「운영 규칙」「AI·평가」 본문이 빠진다. **브라우저로 화면을 직접 볼 것**
 - 모델 보고서 PDF 「물류공간 예측 프로젝트 — 전처리부터 산출물까지」: 입고 중분류 80%·대분류 89%, 치수 MAPE 긴 변 4% / 중간 5% / 두께 18.5% / 부피 22%. 출고는 분류 불가, 치수는 규격 상자 109종 반복
 - 질문 문서 「대시보드 ↔ 모델·배치 엔진 연결 질문」 https://claude.ai/artifact/VTbTW2bSSyVXLMkp4KnGL9 (Q1~Q13)
-- **팀 답변 zip** `C:\Users\samsung\Downloads\dashboard_handoff_2026-12-08.zip` (저장소에 안 넣음, 넣을지 미정). Q1~Q8 답 + 데이터:
+- **팀 답변 zip** `C:\Users\samsung\Downloads\dashboard_handoff_2026-12-08.zip` — JSON은 저장소 `data/team/2026-12-08/`에 넣음 (xlsx·사진 제외). Q1~Q8 답 + 데이터:
   - `items_inbound.json` 1,014개 / `items_outbound.json` 1,034개 예측 (물품 JSON, 필드 추가만: `category_minor`, `category_name`, `dims_spread_cm`, `n_images`, `name`, `item_folder`, 정답 `dims_true_cm`·`category_true`·`category_minor_true`)
   - `category` = 폴더 번호 1~11(04 없음). 출고는 `category`·`confidence`·`category_minor`·`category_name`이 `null`, `item_id` = 바코드
   - `box_sizes.json` 규격 상자 109종 B001~B109 (12×11×5.3 ~ 70×50×50 cm), 분류 이름 표, 샘플 사진 20개, 물품 단위 xlsx 2개
@@ -38,7 +38,8 @@
 
 ### 다음 할 일 (우선순위 순)
 
-1. **mock을 팀 실제 예측으로 교체** (사용자가 "나중에"로 미룸, 다음에 할 일 1순위)
+1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄
+   - (처음 계획, 참고용)
    - `ItemDto`에 추가 필드 넣기. 출고 JSON의 `null` → `JsonUtility`가 int/float에서 어떻게 읽는지 먼저 테스트
    - 없는 필드 채우기: `grade`(설정서 비율 A 80% / B 15% / C 5%), `qty`(기본값), `liquid`(상품명 ml·L 추정, 약 120개)
    - 961개(팔레트 대상 53개 제외) 중 선반 360칸에 몇 종 넣을지 정하고 `MockSlottingGenerator` 입력을 이 파일로

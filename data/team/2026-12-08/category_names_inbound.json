@@ -1,0 +1,869 @@
+{
+ "note": "category = major.code (폴더 번호, 04 없음). category_minor = minor.index (모델 출력 번호, 입고·출고가 서로 다른 체계). model_index는 모델 내부 대분류 번호로 대시보드에는 쓰지 않음.",
+ "major": [
+  {
+   "code": 1,
+   "model_index": 0,
+   "name": "가공식품",
+   "folder": "01_가공식품",
+   "items": 2873
+  },
+  {
+   "code": 2,
+   "model_index": 1,
+   "name": "신선식품",
+   "folder": "02_신선식품",
+   "items": 126
+  },
+  {
+   "code": 3,
+   "model_index": 2,
+   "name": "일상용품",
+   "folder": "03_일상용품",
+   "items": 3879
+  },
+  {
+   "code": 5,
+   "model_index": 3,
+   "name": "의약품,의료기기",
+   "folder": "05_의약품,의료기기",
+   "items": 103
+  },
+  {
+   "code": 6,
+   "model_index": 4,
+   "name": "교육,문화용품",
+   "folder": "06_교육,문화용품",
+   "items": 609
+  },
+  {
+   "code": 7,
+   "model_index": 5,
+   "name": "디지털,가전",
+   "folder": "07_디지털,가전",
+   "items": 455
+  },
+  {
+   "code": 8,
+   "model_index": 6,
+   "name": "가구,인테리어",
+   "folder": "08_가구,인테리어",
+   "items": 425
+  },
+  {
+   "code": 9,
+   "model_index": 7,
+   "name": "의류",
+   "folder": "09_의류",
+   "items": 206
+  },
+  {
+   "code": 10,
+   "model_index": 8,
+   "name": "전문스포츠,레저",
+   "folder": "10_전문스포츠,레저",
+   "items": 267
+  },
+  {
+   "code": 11,
+   "model_index": 9,
+   "name": "패션잡화",
+   "folder": "11_패션잡화",
+   "items": 185
+  }
+ ],
+ "minor": [
+  {
+   "index": 0,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "조미료",
+   "folder": "01_조미료",
+   "items": 741
+  },
+  {
+   "index": 1,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "유제품",
+   "folder": "02_유제품",
+   "items": 6
+  },
+  {
+   "index": 2,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "축산가공식품",
+   "folder": "03_축산가공식품",
+   "items": 7
+  },
+  {
+   "index": 3,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "수산가공식품",
+   "folder": "04_수산가공식품",
+   "items": 58
+  },
+  {
+   "index": 4,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "대용식재료",
+   "folder": "05_대용식재료",
+   "items": 35
+  },
+  {
+   "index": 5,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "통조림,병",
+   "folder": "06_통조림,병",
+   "items": 229
+  },
+  {
+   "index": 6,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "농산가공식품",
+   "folder": "07_농산가공식품",
+   "items": 23
+  },
+  {
+   "index": 7,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "절임,발효식품",
+   "folder": "09_절임,발효식품",
+   "items": 86
+  },
+  {
+   "index": 8,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "분말류",
+   "folder": "11_분말류",
+   "items": 197
+  },
+  {
+   "index": 9,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "즉석,편의식품",
+   "folder": "12_즉석,편의식품",
+   "items": 403
+  },
+  {
+   "index": 10,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "영유아식품",
+   "folder": "14_영유아식품",
+   "items": 14
+  },
+  {
+   "index": 11,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "건강식품",
+   "folder": "15_건강식품",
+   "items": 4
+  },
+  {
+   "index": 12,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "과자류",
+   "folder": "16_과자류",
+   "items": 262
+  },
+  {
+   "index": 13,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "음료류",
+   "folder": "17_음료류",
+   "items": 346
+  },
+  {
+   "index": 14,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "빵류,떡류",
+   "folder": "20_빵류,떡류",
+   "items": 17
+  },
+  {
+   "index": 15,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "커피,코코아",
+   "folder": "21_커피,코코아",
+   "items": 58
+  },
+  {
+   "index": 16,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "차류",
+   "folder": "22_차류",
+   "items": 54
+  },
+  {
+   "index": 17,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "주류",
+   "folder": "23_주류",
+   "items": 329
+  },
+  {
+   "index": 18,
+   "major_code": 1,
+   "major_name": "가공식품",
+   "name": "기타가공식품",
+   "folder": "99_기타가공식품",
+   "items": 4
+  },
+  {
+   "index": 19,
+   "major_code": 2,
+   "major_name": "신선식품",
+   "name": "농산물",
+   "folder": "01_농산물",
+   "items": 125
+  },
+  {
+   "index": 20,
+   "major_code": 2,
+   "major_name": "신선식품",
+   "name": "수산물",
+   "folder": "03_수산물",
+   "items": 1
+  },
+  {
+   "index": 21,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "위생용품",
+   "folder": "01_위생용품",
+   "items": 226
+  },
+  {
+   "index": 22,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "일용잡화",
+   "folder": "02_일용잡화",
+   "items": 62
+  },
+  {
+   "index": 23,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "애완용품",
+   "folder": "03_애완용품",
+   "items": 209
+  },
+  {
+   "index": 24,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "자동차용품",
+   "folder": "04_자동차용품",
+   "items": 274
+  },
+  {
+   "index": 25,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "주방용품",
+   "folder": "11_주방용품",
+   "items": 1508
+  },
+  {
+   "index": 26,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "청소,욕실용품",
+   "folder": "12_청소,욕실용품",
+   "items": 429
+  },
+  {
+   "index": 27,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "세탁용품",
+   "folder": "13_세탁용품",
+   "items": 163
+  },
+  {
+   "index": 28,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "생활용품",
+   "folder": "14_생활용품",
+   "items": 625
+  },
+  {
+   "index": 29,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "수집품",
+   "folder": "15_수집품",
+   "items": 3
+  },
+  {
+   "index": 30,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "건강의료용품",
+   "folder": "17_건강의료용품",
+   "items": 5
+  },
+  {
+   "index": 31,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "공구",
+   "folder": "18_공구",
+   "items": 113
+  },
+  {
+   "index": 32,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "영유아용품",
+   "folder": "19_영유아용품",
+   "items": 87
+  },
+  {
+   "index": 33,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "화장품",
+   "folder": "20_화장품",
+   "items": 169
+  },
+  {
+   "index": 34,
+   "major_code": 3,
+   "major_name": "일상용품",
+   "name": "기타일상용품",
+   "folder": "99_기타일상용품",
+   "items": 6
+  },
+  {
+   "index": 35,
+   "major_code": 5,
+   "major_name": "의약품,의료기기",
+   "name": "의약외품",
+   "folder": "04_의약외품",
+   "items": 69
+  },
+  {
+   "index": 36,
+   "major_code": 5,
+   "major_name": "의약품,의료기기",
+   "name": "의료기기",
+   "folder": "05_의료기기",
+   "items": 3
+  },
+  {
+   "index": 37,
+   "major_code": 5,
+   "major_name": "의약품,의료기기",
+   "name": "의료용품",
+   "folder": "06_의료용품",
+   "items": 31
+  },
+  {
+   "index": 38,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "문구,사무용품",
+   "folder": "01_문구,사무용품",
+   "items": 387
+  },
+  {
+   "index": 39,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "완구",
+   "folder": "02_완구",
+   "items": 183
+  },
+  {
+   "index": 40,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "서적",
+   "folder": "03_서적",
+   "items": 32
+  },
+  {
+   "index": 41,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "악기",
+   "folder": "04_악기",
+   "items": 2
+  },
+  {
+   "index": 42,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "음반",
+   "folder": "06_음반",
+   "items": 3
+  },
+  {
+   "index": 43,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "음반,비디오소모품",
+   "folder": "11_음반,비디오소모품",
+   "items": 1
+  },
+  {
+   "index": 44,
+   "major_code": 6,
+   "major_name": "교육,문화용품",
+   "name": "기타교육,문화용품",
+   "folder": "99_기타교육,문화용품",
+   "items": 1
+  },
+  {
+   "index": 45,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "컴퓨터,주변기기",
+   "folder": "01_컴퓨터,주변기기",
+   "items": 121
+  },
+  {
+   "index": 46,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "PC액세서리",
+   "folder": "13_PC액세서리",
+   "items": 4
+  },
+  {
+   "index": 47,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "네트워크장비",
+   "folder": "14_네트워크장비",
+   "items": 5
+  },
+  {
+   "index": 48,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "노트북액세서리",
+   "folder": "17_노트북액세서리",
+   "items": 6
+  },
+  {
+   "index": 49,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "통신가전",
+   "folder": "19_통신가전",
+   "items": 29
+  },
+  {
+   "index": 50,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "휴대폰액세서리",
+   "folder": "20_휴대폰액세서리",
+   "items": 91
+  },
+  {
+   "index": 51,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "영상가전",
+   "folder": "21_영상가전",
+   "items": 1
+  },
+  {
+   "index": 52,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "음향가전",
+   "folder": "22_음향가전",
+   "items": 67
+  },
+  {
+   "index": 53,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "멀티미디어장비",
+   "folder": "23_멀티미디어장비",
+   "items": 11
+  },
+  {
+   "index": 54,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "주방가전",
+   "folder": "25_주방가전",
+   "items": 53
+  },
+  {
+   "index": 55,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "건강,냉난방가전",
+   "folder": "26_건강,냉난방가전",
+   "items": 26
+  },
+  {
+   "index": 56,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "생활가전",
+   "folder": "27_생활가전",
+   "items": 34
+  },
+  {
+   "index": 57,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "카메라,캠코더용품",
+   "folder": "28_카메라,캠코더용품",
+   "items": 2
+  },
+  {
+   "index": 58,
+   "major_code": 7,
+   "major_name": "디지털,가전",
+   "name": "가전주변기기",
+   "folder": "29_가전주변기기",
+   "items": 5
+  },
+  {
+   "index": 59,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "거실가구",
+   "folder": "01_거실가구",
+   "items": 3
+  },
+  {
+   "index": 60,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "장식가구",
+   "folder": "02_장식가구",
+   "items": 37
+  },
+  {
+   "index": 61,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "인테리어소품",
+   "folder": "04_인테리어소품",
+   "items": 49
+  },
+  {
+   "index": 62,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "주방가구",
+   "folder": "05_주방가구",
+   "items": 4
+  },
+  {
+   "index": 63,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "침구단품",
+   "folder": "06_침구단품",
+   "items": 2
+  },
+  {
+   "index": 64,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "커튼,블라인드",
+   "folder": "09_커튼,블라인드",
+   "items": 4
+  },
+  {
+   "index": 65,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "DIY용품",
+   "folder": "10_DIY용품",
+   "items": 261
+  },
+  {
+   "index": 66,
+   "major_code": 8,
+   "major_name": "가구,인테리어",
+   "name": "원예용품",
+   "folder": "11_원예용품",
+   "items": 65
+  },
+  {
+   "index": 67,
+   "major_code": 9,
+   "major_name": "의류",
+   "name": "패션의류",
+   "folder": "01_패션의류",
+   "items": 188
+  },
+  {
+   "index": 68,
+   "major_code": 9,
+   "major_name": "의류",
+   "name": "유아동의류",
+   "folder": "02_유아동의류",
+   "items": 4
+  },
+  {
+   "index": 69,
+   "major_code": 9,
+   "major_name": "의류",
+   "name": "언더웨어",
+   "folder": "07_언더웨어",
+   "items": 10
+  },
+  {
+   "index": 70,
+   "major_code": 9,
+   "major_name": "의류",
+   "name": "기타의류",
+   "folder": "99_기타의류",
+   "items": 4
+  },
+  {
+   "index": 71,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "골프",
+   "folder": "01_골프",
+   "items": 6
+  },
+  {
+   "index": 72,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "야구",
+   "folder": "02_야구",
+   "items": 3
+  },
+  {
+   "index": 73,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "배드민턴",
+   "folder": "03_배드민턴",
+   "items": 9
+  },
+  {
+   "index": 74,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "축구",
+   "folder": "05_축구",
+   "items": 4
+  },
+  {
+   "index": 75,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "탁구",
+   "folder": "08_탁구",
+   "items": 4
+  },
+  {
+   "index": 76,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "테니스,스쿼시",
+   "folder": "09_테니스,스쿼시",
+   "items": 1
+  },
+  {
+   "index": 77,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "등산",
+   "folder": "21_등산",
+   "items": 9
+  },
+  {
+   "index": 78,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "자전거",
+   "folder": "23_자전거",
+   "items": 25
+  },
+  {
+   "index": 79,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "오토바이,스쿠터",
+   "folder": "25_오토바이,스쿠터",
+   "items": 2
+  },
+  {
+   "index": 80,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "캠핑",
+   "folder": "26_캠핑",
+   "items": 122
+  },
+  {
+   "index": 81,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "헬스",
+   "folder": "27_헬스",
+   "items": 26
+  },
+  {
+   "index": 82,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "스포츠액세서리",
+   "folder": "29_스포츠액세서리",
+   "items": 30
+  },
+  {
+   "index": 83,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "요가,필라테스",
+   "folder": "30_요가,필라테스",
+   "items": 15
+  },
+  {
+   "index": 84,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "수상스포츠",
+   "folder": "31_수상스포츠",
+   "items": 2
+  },
+  {
+   "index": 85,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "롤러,보드",
+   "folder": "32_롤러,보드",
+   "items": 2
+  },
+  {
+   "index": 86,
+   "major_code": 10,
+   "major_name": "전문스포츠,레저",
+   "name": "기타레저용품",
+   "folder": "99_기타레저용품",
+   "items": 7
+  },
+  {
+   "index": 87,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "남성가방",
+   "folder": "01_남성가방",
+   "items": 9
+  },
+  {
+   "index": 88,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "남성신발",
+   "folder": "02_남성신발",
+   "items": 2
+  },
+  {
+   "index": 89,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "여성가방",
+   "folder": "05_여성가방",
+   "items": 34
+  },
+  {
+   "index": 90,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "여성신발",
+   "folder": "06_여성신발",
+   "items": 11
+  },
+  {
+   "index": 91,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "여행용가방,소품",
+   "folder": "07_여행용가방,소품",
+   "items": 5
+  },
+  {
+   "index": 92,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "장갑",
+   "folder": "08_장갑",
+   "items": 2
+  },
+  {
+   "index": 93,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "지갑",
+   "folder": "09_지갑",
+   "items": 9
+  },
+  {
+   "index": 94,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "패션소품",
+   "folder": "10_패션소품",
+   "items": 55
+  },
+  {
+   "index": 95,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "신발용품",
+   "folder": "12_신발용품",
+   "items": 16
+  },
+  {
+   "index": 96,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "유아동패션잡화",
+   "folder": "14_유아동패션잡화",
+   "items": 3
+  },
+  {
+   "index": 97,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "양말",
+   "folder": "15_양말",
+   "items": 6
+  },
+  {
+   "index": 98,
+   "major_code": 11,
+   "major_name": "패션잡화",
+   "name": "유니섹스신발",
+   "folder": "16_유니섹스신발",
+   "items": 33
+  }
+ ]
+}
