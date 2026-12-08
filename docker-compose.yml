@@ -34,7 +34,21 @@ services:
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # 기본은 이 컴퓨터 전용. 배포 서버의 .env에서만 WEB_BIND=0.0.0.0으로 연다.
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+
+  inference:
+    build: ./inference
+    restart: unless-stopped
+    ports:
+      # 개발 중 /docs 확인용. 다른 컨테이너는 http://inference:8000 으로 접속한다.
+      - "127.0.0.1:${INFERENCE_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   mysql_data:
