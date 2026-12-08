@@ -39,6 +39,8 @@ public class StationWorker : MonoBehaviour
 
     Transform tote;
     float yaw;
+    List<Transform> supply;   // 다음 입고 작업에 쓸, 토트에 실제로 들어 있는 물건 (InboundFeeder가 줌)
+    string supplyItem;
     Quaternion armRestLocal;
     Vector3 armDownLocal;   // 쉬는 자세에서 팔이 뻗은 방향 (팔 로컬)
 
@@ -68,26 +70,42 @@ public class StationWorker : MonoBehaviour
 
     // ───────────── 작업 ─────────────
 
+    /// <summary>
+    /// 다음 입고 작업에서 토트에 든 이 물건들을 그 SKU 칸에 넣게 한다 (InboundFeeder가 AGV를 부르기 전에).
+    /// 없으면 예전처럼 선반 상자를 복제해 옮기는 시늉만 한다
+    /// </summary>
+    public void Supply(List<Transform> items, string itemId)
+    {
+        supply = items;
+        supplyItem = itemId;
+    }
+
     /// <summary>정차 칸의 선반에서 face(0 = A, 1 = B) 면을 상대로 작업한다. StorageController가 끝날 때까지 기다린다</summary>
     public IEnumerator Work(Transform shelf, int face)
     {
         Busy = true;
         bool inbound = station == StorageController.Station.Inbound;
-        List<Renderer> boxes = FaceBoxes(shelf, face);
+        List<Transform> items = inbound ? supply : null;
+        string itemId = inbound ? supplyItem : null;
+        supply = null;
+        supplyItem = null;
+        List<Renderer> boxes = FaceBoxes(shelf, face, itemId);
         if (boxes.Count == 0)
         {
             Status = "빈 면 확인";
             yield return Turn(shelf.position);
             yield return new WaitForSeconds(emptyFaceTime);
+            DestroyAll(items);
             Finish();
             yield break;
         }
 
-        List<Renderer> chosen = Choose(boxes, itemsPerVisit);
+        List<Renderer> chosen = Choose(boxes, items != null ? items.Count : itemsPerVisit);
         if (inbound) foreach (var b in chosen) b.enabled = false;   // 아직 토트 안에 있는 물건
 
-        foreach (var b in chosen)
+        for (int i = 0; i < chosen.Count; i++)
         {
+            Renderer b = chosen[i];
             // 작업 중에 선반 상자가 다시 그려지면(SKU 표시·진열 갱신) 고른 상자가 사라진다 → 건너뜀
             if (b == null) continue;
             GameObject light = PutLight(shelf, b);
@@ -96,10 +114,12 @@ public class StationWorker : MonoBehaviour
             if (inbound)
             {
                 Status = "토트에서 꺼내는 중";
+                Transform real = items != null && i < items.Count ? items[i] : null;
+                if (real != null) totePoint = real.position;
                 yield return Turn(totePoint);
                 yield return Reach(totePoint);
                 if (b == null) { Destroy(light); continue; }
-                GameObject item = Clone(b, Hand());
+                GameObject item = real != null ? real.gameObject : Clone(b, Hand());
                 Status = "선반 칸에 넣는 중";
                 yield return Carry(item, cell);
                 Destroy(item);
@@ -121,6 +141,7 @@ public class StationWorker : MonoBehaviour
             Moved++;
             yield return Lower();
         }
+        DestroyAll(items);   // 칸이 모자라 못 넣은 것 (진열 결과가 바뀐 경우)
         yield return Turn(shelf.position);   // 다음 선반을 기다리며 정면
         Finish();
     }
@@ -131,15 +152,21 @@ public class StationWorker : MonoBehaviour
         Busy = false;
     }
 
-    /// <summary>선반 Contents 밑에서 그 면 상자만 (StorageController가 이름을 Box_A / Box_B로 붙인다)</summary>
-    static List<Renderer> FaceBoxes(Transform shelf, int face)
+    static void DestroyAll(List<Transform> items)
+    {
+        if (items == null) return;
+        foreach (var t in items) if (t != null) Destroy(t.gameObject);
+    }
+
+    /// <summary>선반 Contents 밑에서 그 면 상자만 (StorageController가 이름을 "Box_A:SKU" / "Box_B:SKU"로 붙인다). itemId가 있으면 그 SKU만</summary>
+    static List<Renderer> FaceBoxes(Transform shelf, int face, string itemId = null)
     {
         var list = new List<Renderer>();
         Transform root = shelf.Find("Contents");
         if (root == null) return list;
-        string want = face == 1 ? "Box_B" : "Box_A";
+        string want = (face == 1 ? "Box_B" : "Box_A") + ":" + (itemId ?? "");
         foreach (Transform c in root)
-            if (c.name == want && c.TryGetComponent(out Renderer r) && r.enabled) list.Add(r);
+            if (c.name.StartsWith(want, System.StringComparison.Ordinal) && c.TryGetComponent(out Renderer r) && r.enabled) list.Add(r);
         return list;
     }
 

@@ -37,6 +37,10 @@ public class StorageController : MonoBehaviour
     [SerializeField] Material markMaterial;               // 찾는 SKU 상자 (없으면 highlightMaterial)
 
     public bool Ambient { get => ambient; set => ambient = value; }
+    /// <summary>켜져 있으면 입고 스테이션 일은 InboundFeeder(도크에서 실제로 들어온 물건)만 준다. 움직임 모드는 피킹만</summary>
+    public bool InboundFed { get; set; }
+    /// <summary>지금 그리는 진열 결과 (없으면 null)</summary>
+    public ShelfContents Contents => contents;
     public IReadOnlyList<AgvShelfCarrier> Agvs => agvs;
     public int Selected { get; private set; } = -1;
     public event Action<int> StateChanged;               // 칸 index
@@ -261,7 +265,7 @@ public class StorageController : MonoBehaviour
         root.localScale = new Vector3(1f / rack.lossyScale.x, 1f / rack.lossyScale.y, 1f / rack.lossyScale.z);
         foreach (var b in contents.BoxesOf(slot))
         {
-            var go = new GameObject(b.Face == 1 ? "Box_B" : "Box_A");   // StationWorker가 면별로 찾는다
+            var go = new GameObject($"{(b.Face == 1 ? "Box_B" : "Box_A")}:{b.ItemId}");   // StationWorker가 면·SKU별로 찾는다
             go.transform.SetParent(root, false);
             go.transform.localPosition = b.Center;
             go.transform.localScale = b.Size;
@@ -376,7 +380,7 @@ public class StorageController : MonoBehaviour
     {
         if (IdleCount() == 0) return;
         var free = new List<Station>(2);
-        if (stationClaims[(int)Station.Inbound] == 0) free.Add(Station.Inbound);
+        if (stationClaims[(int)Station.Inbound] == 0 && !InboundFed) free.Add(Station.Inbound);
         if (stationClaims[(int)Station.Picking] == 0) free.Add(Station.Picking);
         if (free.Count == 0) return;
         Station station = free[rng.Next(free.Count)];

@@ -6327,6 +6327,10 @@ MonoBehaviour:
   dwellTime: 3
   defaultUndersideY: 0.3
   stopDistance: 0.8
+  trafficMargin: 0.08
+  lookahead: 2.4
+  accel: 1.2
+  deadlockWait: 20
   autoRun: 0
 --- !u!4 &521035453
 Transform:
@@ -17157,6 +17161,10 @@ MonoBehaviour:
   dwellTime: 3
   defaultUndersideY: 0.3
   stopDistance: 0.8
+  trafficMargin: 0.08
+  lookahead: 2.4
+  accel: 1.2
+  deadlockWait: 20
   autoRun: 0
 --- !u!4 &1347440833
 Transform:
@@ -22436,6 +22444,60 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1691173711}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1693422202
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1693422204}
+  - component: {fileID: 1693422203}
+  m_Layer: 0
+  m_Name: InboundFeeder
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1693422203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1693422202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e944f28ae9a61340a9f2802eb6ea3d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InboundFeeder
+  storage: {fileID: 947026813}
+  worker: {fileID: 809039922}
+  itemMaterial: {fileID: 2100000, guid: 37bb0d04350f78d4d95b4daae129e1fe, type: 2}
+  flaggedMaterial: {fileID: 2100000, guid: 9250bb573849e834996dcf2d989f600c, type: 2}
+  beltSpeed: 0.8
+  gap: 0.25
+  spawnInterval: 1.2
+  perDelivery: 2
+  onBelt: 2
+  seed: 11
+--- !u!4 &1693422204
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1693422202}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1693887383
 GameObject:
   m_ObjectHideFlags: 0
@@ -24031,6 +24093,10 @@ MonoBehaviour:
   dwellTime: 3
   defaultUndersideY: 0.3
   stopDistance: 0.8
+  trafficMargin: 0.08
+  lookahead: 2.4
+  accel: 1.2
+  deadlockWait: 20
   autoRun: 0
 --- !u!4 &1780496030
 Transform:
@@ -25924,6 +25990,10 @@ MonoBehaviour:
   dwellTime: 3
   defaultUndersideY: 0.3
   stopDistance: 0.8
+  trafficMargin: 0.08
+  lookahead: 2.4
+  accel: 1.2
+  deadlockWait: 20
   autoRun: 0
 --- !u!4 &1956925827
 Transform:
@@ -28746,3 +28816,4 @@ SceneRoots:
   - {fileID: 153464949}
   - {fileID: 809039923}
   - {fileID: 945317290}
+  - {fileID: 1693422204}
