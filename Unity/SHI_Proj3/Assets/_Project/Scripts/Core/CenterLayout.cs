@@ -41,9 +41,12 @@ public static class CenterLayout
     public static readonly Zone[] Zones =
     {
         new("입고 도크",     ZoneKind.Dock,     -24f,   -10f,    0f,    2f),
-        new("입고 컨베이어", ZoneKind.Conveyor, -17.4f, -16.6f,  1f,   10f),
+        new("입고 컨베이어", ZoneKind.Conveyor, -17.4f, -16.6f,  1f,   16.8f),
+        new("입고 컨베이어", ZoneKind.Conveyor, -17.4f,  -8.6f, 16.0f, 16.8f),   // 스테이션까지 꺾인 부분
         new("AGV 선반 보관 구역 (QR 그리드)", ZoneKind.Storage, StorageGrid.XMin, StorageGrid.XMax, StorageGrid.ZFront, StorageGrid.ZBack),
-        new("출고 컨베이어", ZoneKind.Conveyor,   8f,    24.7f, 10.6f,  11.4f),
+        new("피킹 컨베이어", ZoneKind.Conveyor,   8.6f,  12.9f, 16.0f,  16.8f),
+        new("피킹 컨베이어", ZoneKind.Conveyor,  12.1f,  12.9f, 12.45f, 16.8f),
+        new("출고 컨베이어", ZoneKind.Conveyor,  11.4f,  24.7f, 10.6f,  11.4f),
         new("로봇팔 셀",     ZoneKind.Cell,      23.5f,  30.3f,  8.2f,  14.8f),
         new("소팅",          ZoneKind.Sort,      12f,    22f,    2f,     7f),
         new("출고 도크",     ZoneKind.Dock,      10f,    24f,    0f,     2f),
@@ -120,14 +123,35 @@ public static class CenterLayout
     public static readonly Vector3 RollContainerPos = new(28.7f, 0f, 11f);
     public const float BeltTopY = 0.8f;              // 컨베이어 벨트 윗면 (CenterGraybox.Conveyor: 0.76 + 두께 0.08 / 2)
 
-    /// <summary>흐름선 (바닥 위 꺾은선). 입고 초록 / 출고 파랑</summary>
+    /// <summary>
+    /// 컨베이어 경로 (첫 점 = 시작 끝, 마지막 점 = 끝 끝, 가운데 점 = 직각 코너 칸 중심). 위 Zones의 컨베이어 칸과 같은 숫자.
+    /// 스테이션 작업자는 정차 칸 앞 WorkerOffset에 서고, 토트는 작업자 옆 컨베이어 끝에 온다 (입고 = 왼쪽, 피킹 = 오른쪽).
+    /// </summary>
+    public static readonly Vector3[] InboundConveyor =      // 도크 → 검수 → 입고 스테이션 (벨트)
+    {
+        new(-17f, 0f, 1f), new(-17f, 0f, 16.4f), new(-8.6f, 0f, 16.4f),
+    };
+    public static readonly Vector3[] PickingConveyor =      // 피킹 스테이션 → 포장대 (롤러, 주문 토트)
+    {
+        new(8.6f, 0f, 16.4f), new(12.5f, 0f, 16.4f), new(12.5f, 0f, 12.45f),
+    };
+    public static readonly Vector3[] OutboundConveyor =     // 포장 → 출고 확인 → 로봇팔 픽업 (벨트, 상자)
+    {
+        new(11.4f, 0f, 11f), RobotPickup,
+    };
+    public const float ConveyorWidth = 0.8f;                // 코너 칸도 0.8 × 0.8
+
+    /// <summary>스테이션 작업자 자리 = 정차 칸 중심 + 이 값 (선반 A면 앞 0.7 m)</summary>
+    public static readonly Vector3 WorkerOffset = new(0f, 0f, -1.2f);
+
+    /// <summary>흐름선 (바닥 위 꺾은선). 입고 초록 / 출고 파랑. 컨베이어 경로를 따라간다</summary>
     public static readonly Vector3[] InboundFlow =
     {
-        new(-17f, 0f, -6f), new(-17f, 0f, 10f), new(-17f, 0f, 13.5f), new(-8f, 0f, 13.5f), new(-8f, 0f, 16f),
+        new(-17f, 0f, -6f), new(-17f, 0f, 16.4f), new(-8f, 0f, 16.4f),
     };
     public static readonly Vector3[] OutboundFlow =
     {
-        new(8f, 0f, 16f), new(8f, 0f, 11f), new(28.7f, 0f, 11f), new(28.7f, 0f, 5f), new(17f, 0f, 5f), new(17f, 0f, -6f),
+        new(8f, 0f, 16.4f), new(12.5f, 0f, 16.4f), new(12.5f, 0f, 11f), new(28.7f, 0f, 11f), new(28.7f, 0f, 5f), new(17f, 0f, 5f), new(17f, 0f, -6f),
     };
 
     /// <summary>전체 보기 시점</summary>

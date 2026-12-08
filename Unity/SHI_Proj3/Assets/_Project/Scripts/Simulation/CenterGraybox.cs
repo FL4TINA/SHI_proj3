@@ -31,6 +31,9 @@ public class CenterGraybox : MonoBehaviour
     [SerializeField] GameObject conveyorSegment; // SM_Conveyor_1m (z −0.5 ~ 0.5, 벨트 윗면 0.8)
     [SerializeField] GameObject fencePanel;      // SM_FencePanel (x −0.5 ~ 0.5, 왼쪽 끝에 기둥, 높이 1.8)
     [SerializeField] GameObject inspectionArch;  // SM_InspectionArch (컨베이어가 z 방향, 기둥 x ±0.9, 카메라 3대)
+    [SerializeField] GameObject conveyorCorner;  // SM_ConveyorCorner (0.8 × 0.8, 로컬 +z로 들어와 +x로 나감)
+    [SerializeField] GameObject rollerSegment;   // SM_RollerConveyor_1m (피킹 → 포장, 롤러 윗면 0.8)
+    [SerializeField] GameObject tote;            // SM_Tote (40 × 32 × 60 cm, 긴 변 = 로컬 z)
 
     const float WallHeight = 2.5f, BackWallHeight = 6f, WallThick = 0.2f;
     const float FlowY = 0.03f, FlowWidth = 0.35f, ChevronGap = 3f;
@@ -119,8 +122,9 @@ public class CenterGraybox : MonoBehaviour
     void BuildInbound()
     {
         var g = Group("Inbound");
-        // 입고 컨베이어 x −17, z 1 ~ 10 (벨트 윗면 0.8 m)
-        Conveyor(g, "Conveyor_In", new Vector3(-17f, 0f, 1f), new Vector3(-17f, 0f, 10f));
+        // 입고 컨베이어: 도크 x −17에서 안쪽으로, z 16.4에서 꺾어 입고 스테이션 작업자 왼쪽까지 (벨트 윗면 0.8 m)
+        ConveyorPath(g, "Conveyor_In", CenterLayout.InboundConveyor, conveyorSegment);
+        ToteAt(g, "Tote_Inbound", CenterLayout.InboundConveyor, atEnd: true);
 
         // 1 입고 검수 부스: 컨베이어를 가로지르는 아치 + 카메라 3대 (위·왼·오른)
         Vector3 p = CenterLayout.Stages[0].Position;
@@ -133,7 +137,7 @@ public class CenterGraybox : MonoBehaviour
         }
 
         // 2 입고 스테이션: 정차 칸 + 옆 작업대
-        StationDesk(g, "Station_Inbound", CenterLayout.InboundStop);
+        StationDesk(g, "Station_Inbound", CenterLayout.InboundStop, toteSide: -1);
     }
 
     void BuildStorage()
@@ -170,15 +174,18 @@ public class CenterGraybox : MonoBehaviour
     {
         var g = Group("Outbound");
         // 3 피킹 스테이션
-        StationDesk(g, "Station_Picking", CenterLayout.PickingStop);
+        StationDesk(g, "Station_Picking", CenterLayout.PickingStop, toteSide: +1);
+        // 피킹 컨베이어 (롤러): 작업자 오른쪽에서 주문 토트를 받아 포장대까지
+        ConveyorPath(g, "Conveyor_Picking", CenterLayout.PickingConveyor, rollerSegment != null ? rollerSegment : conveyorSegment);
+        ToteAt(g, "Tote_Picking", CenterLayout.PickingConveyor, atEnd: false);
 
         // 4 포장: 작업대 + 상자 카트
         Vector3 pack = CenterLayout.Stages[3].Position;
         Box(g, "PackDesk", pack + new Vector3(0f, 0.45f, 0f), new Vector3(1.8f, 0.9f, 0.8f), station, true);
         Box(g, "PackCart", pack + new Vector3(-1.6f, 0.5f, 0f), new Vector3(0.8f, 1.0f, 0.6f), wall, true);
 
-        // 출고 컨베이어 x 8 ~ 24.7, z 11 (로봇셀 픽업 지점까지)
-        Conveyor(g, "Conveyor_Out", new Vector3(8f, 0f, 11f), new Vector3(24.7f, 0f, 11f));
+        // 출고 컨베이어: 포장대 앞 x 11.4 ~ 로봇셀 픽업 24.7, z 11
+        ConveyorPath(g, "Conveyor_Out", CenterLayout.OutboundConveyor, conveyorSegment);
 
         // 5 출고 확인 부스: 컨베이어를 가로지르는 아치
         Vector3 chk = CenterLayout.Stages[4].Position;
@@ -280,12 +287,62 @@ public class CenterGraybox : MonoBehaviour
 
     // ───────────── 도우미 ─────────────
 
-    void Conveyor(Transform g, string name, Vector3 from, Vector3 to)
+    /// <summary>
+    /// 꺾은 컨베이어. 가운데 점마다 직각 코너 칸(0.8 × 0.8)을 놓고, 곧은 구간은 코너 칸 가장자리까지만 토막으로 채운다.
+    /// 코너 모델은 "+z로 들어와 +x로 나감"이라, 나가는 방향이 반대(왼쪽으로 꺾임)면 x를 뒤집어 쓴다.
+    /// </summary>
+    void ConveyorPath(Transform g, string name, Vector3[] pts, GameObject segment)
     {
+        var path = Group(name, g);
+        float half = CenterLayout.ConveyorWidth / 2f;
+        for (int i = 0; i + 1 < pts.Length; i++)
+        {
+            Vector3 a = pts[i], b = pts[i + 1], dir = (b - a).normalized;
+            if (i > 0) a += dir * half;                    // 앞 코너 칸 끝에서 시작
+            if (i + 2 < pts.Length) b -= dir * half;       // 다음 코너 칸 앞에서 멈춤
+            Conveyor(path, $"Run_{i}", a, b, segment);
+        }
+        for (int i = 1; i + 1 < pts.Length; i++)
+        {
+            Vector3 inDir = (pts[i] - pts[i - 1]).normalized, outDir = (pts[i + 1] - pts[i]).normalized;
+            if (conveyorCorner != null)
+            {
+                var c = Instantiate(conveyorCorner, pts[i], Quaternion.LookRotation(inDir), path);
+                c.name = $"Corner_{i}";
+                if (Vector3.Dot(c.transform.right, outDir) < 0f) c.transform.localScale = new Vector3(-1f, 1f, 1f);
+                c.isStatic = true;
+                // 충돌은 따로 (BoxCollider는 음수 스케일을 싫어함)
+                var col = new GameObject($"Corner_{i}_Collider");
+                col.transform.SetParent(path, false);
+                col.transform.position = pts[i] + Vector3.up * 0.42f;
+                col.AddComponent<BoxCollider>().size = new Vector3(0.8f, 0.84f, 0.8f);
+            }
+            else
+            {
+                Box(path, $"Corner_{i}_Belt", pts[i] + Vector3.up * 0.76f, new Vector3(0.8f, 0.08f, 0.8f), conveyor, false);
+                Box(path, $"Corner_{i}_Frame", pts[i] + Vector3.up * 0.36f, new Vector3(0.7f, 0.72f, 0.7f), station, true);
+            }
+        }
+    }
+
+    /// <summary>컨베이어 끝(또는 시작)에 놓인 토트 하나. 긴 변이 진행 방향</summary>
+    void ToteAt(Transform g, string name, Vector3[] pts, bool atEnd)
+    {
+        if (tote == null) return;
+        Vector3 edge = atEnd ? pts[pts.Length - 1] : pts[0];
+        Vector3 inner = atEnd ? pts[pts.Length - 2] : pts[1];
+        Vector3 dir = (edge - inner).normalized;               // 컨베이어 끝 바깥쪽
+        var t = Instantiate(tote, edge - dir * 0.35f + Vector3.up * CenterLayout.BeltTopY, Quaternion.LookRotation(dir), g);
+        t.name = name;
+    }
+
+    void Conveyor(Transform g, string name, Vector3 from, Vector3 to, GameObject segment = null)
+    {
+        if (segment == null) segment = conveyorSegment;
         Vector3 mid = (from + to) / 2f;
         float len = Vector3.Distance(from, to);
         bool alongX = Mathf.Abs(to.x - from.x) > Mathf.Abs(to.z - from.z);
-        if (conveyorSegment != null)
+        if (segment != null)
         {
             // 1 m 토막을 이어 붙인다. 길이가 정수 m가 아니면 토막을 z로 조금 늘린다 (예: 16.7 m → 17토막 × 0.982 m)
             var c = Group(name, g);
@@ -294,7 +351,7 @@ public class CenterGraybox : MonoBehaviour
             Vector3 dir = (to - from) / len;
             for (int i = 0; i < n; i++)
             {
-                var s = Instantiate(conveyorSegment, from + dir * (seg * (i + 0.5f)), Quaternion.LookRotation(dir), c);
+                var s = Instantiate(segment, from + dir * (seg * (i + 0.5f)), Quaternion.LookRotation(dir), c);
                 s.name = $"Segment_{i:00}";
                 s.transform.localScale = new Vector3(1f, 1f, seg);
                 s.isStatic = true;
@@ -373,8 +430,11 @@ public class CenterGraybox : MonoBehaviour
         col.AddComponent<BoxCollider>().size = new Vector3(len, h, t);
     }
 
-    /// <summary>AGV 정차 칸(노란 테두리) + 작업자 쪽 작업대·모니터</summary>
-    void StationDesk(Transform g, string name, Vector3 stop)
+    /// <summary>
+    /// AGV 정차 칸(노란 테두리) + 작업자 자리 + 작은 작업대·모니터.
+    /// 작업자는 선반 A면 바로 앞(WorkerOffset)에 서고, 한쪽(toteSide, −1 = 왼쪽 / +1 = 오른쪽)은 컨베이어 끝 토트, 반대쪽은 작업대
+    /// </summary>
+    void StationDesk(Transform g, string name, Vector3 stop, int toteSide)
     {
         var s = Group(name, g);
         const float cell = 1.1f, line = 0.06f;
@@ -382,9 +442,11 @@ public class CenterGraybox : MonoBehaviour
         Box(s, "Stop_B", stop + new Vector3(0f, 0.012f, -cell / 2f), new Vector3(cell, 0.004f, line), laneLine, false);
         Box(s, "Stop_L", stop + new Vector3(-cell / 2f, 0.012f, 0f), new Vector3(line, 0.004f, cell), laneLine, false);
         Box(s, "Stop_R", stop + new Vector3(cell / 2f, 0.012f, 0f), new Vector3(line, 0.004f, cell), laneLine, false);
-        // 작업대는 정차 칸 앞(−z, 도크 쪽), 작업자는 그 앞에 선다
-        Box(s, "Desk", stop + new Vector3(0f, 0.45f, -1.3f), new Vector3(1.4f, 0.9f, 0.6f), station, true);
-        Box(s, "Monitor", stop + new Vector3(0.9f, 1.25f, -1.3f), new Vector3(0.5f, 0.35f, 0.04f), screen, false);
+        Vector3 worker = stop + CenterLayout.WorkerOffset;
+        Vector3 desk = worker + new Vector3(-toteSide * 1.15f, 0f, 0f);
+        Box(s, "WorkerMat", worker + new Vector3(0f, 0.01f, 0f), new Vector3(0.9f, 0.02f, 0.7f), wall, false);   // 작업자 발판
+        Box(s, "Desk", desk + new Vector3(0f, 0.45f, 0f), new Vector3(0.9f, 0.9f, 0.6f), station, true);
+        Box(s, "Monitor", desk + new Vector3(0f, 1.15f, 0.15f), new Vector3(0.5f, 0.35f, 0.04f), screen, false);
         // 선반 쪽 투광 프레임 (pick-to-light 느낌)
         Box(s, "LightFrame", stop + new Vector3(0f, 2.2f, -0.8f), new Vector3(1.4f, 0.08f, 0.08f), laneLine, false);
     }
