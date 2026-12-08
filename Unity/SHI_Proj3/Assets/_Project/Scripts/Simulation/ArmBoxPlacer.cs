@@ -17,6 +17,15 @@ public interface IBoxPlacer
 }
 
 /// <summary>
+/// 컨베이어를 타고 실제로 온 상자를 넘겨주는 쪽 (P10 출고 흐름 OutboundFlow).
+/// 상자가 픽업 지점에 와 있으면 벨트에서 빼서 넘기고 true
+/// </summary>
+public interface IParcelFeed
+{
+    bool TryTake(string parcelId, out Transform arrived);
+}
+
+/// <summary>
 /// P10 4단계: 출고 컨베이어 끝에서 로봇팔이 상자를 집어 롤테이너 적재 계획 자리에 놓는다.
 ///
 /// 상자 하나:
@@ -38,6 +47,8 @@ public class ArmBoxPlacer : MonoBehaviour, IBoxPlacer
     [SerializeField] float beltSpeed = 0.9f;       // m/s
     [SerializeField] float hoverAbove = 0.25f;     // 집기·놓기 전 상자 위 대기 높이 (m)
     [SerializeField] float gripDwell = 0.25f;      // 흡착·해제에 걸리는 시간 (s)
+    [Tooltip("IParcelFeed (OutboundFlow). 있으면 상자를 지어내지 않고, 출고 컨베이어로 실제로 온 그 주문 상자가 픽업 지점에 닿을 때까지 기다린다")]
+    [SerializeField] MonoBehaviour parcelFeed;
 
     Transform carried;
     float carriedHalfHeight;
@@ -72,11 +83,30 @@ public class ArmBoxPlacer : MonoBehaviour, IBoxPlacer
         Vector3 up = Vector3.up;
 
         // 1) 컨베이어 → 픽업. 팔은 동시에 픽업 지점 위로
-        box.position = startCenter;
         arm.MoveThrough(
             new Vector3(arm.TipWorld.x, Mathf.Max(arm.TipWorld.y, travelY + half), arm.TipWorld.z),
             pickCenter + up * (half + hoverAbove));
-        yield return MoveWorld(box, pickCenter, beltSpeed);
+        if (parcelFeed is IParcelFeed f)
+        {
+            // 출고 흐름: 계획의 그 주문 상자가 벨트 끝에 올 때까지 숨겨 두고, 오면 벨트 상자를 이 상자로 바꿔 끼운다 (크기 같음)
+            box.gameObject.SetActive(false);
+            Transform arrived = null;
+            yield return Wait(() => f.TryTake(box.name, out arrived));
+            if (arrived != null)
+            {
+                pickCenter = arrived.position;
+                Destroy(arrived.gameObject);
+            }
+            box.position = pickCenter;
+            box.gameObject.SetActive(true);
+        }
+        else
+        {
+            box.position = startCenter;
+            yield return MoveWorld(box, pickCenter, beltSpeed);
+        }
+        yield return Wait(() => arm.Settled);
+        arm.MoveThrough(pickCenter + up * (half + hoverAbove));   // 실제 상자 자리 위로 (벨트 상자 위치가 조금 다를 수 있음)
         yield return Wait(() => arm.Settled);
 
         // 2) 내려가 집고 올라간다

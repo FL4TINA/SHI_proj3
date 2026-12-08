@@ -39,6 +39,8 @@ public class StorageController : MonoBehaviour
     public bool Ambient { get => ambient; set => ambient = value; }
     /// <summary>켜져 있으면 입고 스테이션 일은 InboundFeeder(도크에서 실제로 들어온 물건)만 준다. 움직임 모드는 피킹만</summary>
     public bool InboundFed { get; set; }
+    /// <summary>켜져 있으면 피킹 스테이션 일은 OutboundFlow(실제 주문)만 준다</summary>
+    public bool PickingFed { get; set; }
     /// <summary>지금 그리는 진열 결과 (없으면 null)</summary>
     public ShelfContents Contents => contents;
     public IReadOnlyList<AgvShelfCarrier> Agvs => agvs;
@@ -381,7 +383,7 @@ public class StorageController : MonoBehaviour
         if (IdleCount() == 0) return;
         var free = new List<Station>(2);
         if (stationClaims[(int)Station.Inbound] == 0 && !InboundFed) free.Add(Station.Inbound);
-        if (stationClaims[(int)Station.Picking] == 0) free.Add(Station.Picking);
+        if (stationClaims[(int)Station.Picking] == 0 && !PickingFed) free.Add(Station.Picking);
         if (free.Count == 0) return;
         Station station = free[rng.Next(free.Count)];
 

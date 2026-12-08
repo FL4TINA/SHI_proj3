@@ -41,6 +41,10 @@ public class StationWorker : MonoBehaviour
     float yaw;
     List<Transform> supply;   // 다음 입고 작업에 쓸, 토트에 실제로 들어 있는 물건 (InboundFeeder가 줌)
     string supplyItem;
+
+    // 피킹 주문 (OutboundFlow가 줌): 선반 id → 꺼낼 SKU·개수, 꺼낸 낱개 넘기기, 끝 알림
+    class PickRequest { public string ItemId; public int Count; public System.Action<Transform> HandOff; public System.Action Done; }
+    readonly Dictionary<string, PickRequest> picks = new();
     Quaternion armRestLocal;
     Vector3 armDownLocal;   // 쉬는 자세에서 팔이 뻗은 방향 (팔 로컬)
 
@@ -71,6 +75,15 @@ public class StationWorker : MonoBehaviour
     // ───────────── 작업 ─────────────
 
     /// <summary>
+    /// 피킹: shelfId 선반이 오면 그 SKU를 count개 꺼내 주문 토트에 넣고, 넣은 낱개는 지우지 않고 handOff로 넘긴다.
+    /// 작업이 끝나면(못 꺼낸 것이 있어도) done
+    /// </summary>
+    public void Expect(string shelfId, string itemId, int count, System.Action<Transform> handOff, System.Action done)
+    {
+        picks[shelfId] = new PickRequest { ItemId = itemId, Count = count, HandOff = handOff, Done = done };
+    }
+
+    /// <summary>
     /// 다음 입고 작업에서 토트에 든 이 물건들을 그 SKU 칸에 넣게 한다 (InboundFeeder가 AGV를 부르기 전에).
     /// 없으면 예전처럼 선반 상자를 복제해 옮기는 시늉만 한다
     /// </summary>
@@ -87,6 +100,8 @@ public class StationWorker : MonoBehaviour
         bool inbound = station == StorageController.Station.Inbound;
         List<Transform> items = inbound ? supply : null;
         string itemId = inbound ? supplyItem : null;
+        PickRequest pick = null;
+        if (!inbound && picks.TryGetValue(shelf.name, out pick)) { picks.Remove(shelf.name); itemId = pick.ItemId; }
         supply = null;
         supplyItem = null;
         List<Renderer> boxes = FaceBoxes(shelf, face, itemId);
@@ -96,11 +111,12 @@ public class StationWorker : MonoBehaviour
             yield return Turn(shelf.position);
             yield return new WaitForSeconds(emptyFaceTime);
             DestroyAll(items);
+            pick?.Done?.Invoke();
             Finish();
             yield break;
         }
 
-        List<Renderer> chosen = Choose(boxes, items != null ? items.Count : itemsPerVisit);
+        List<Renderer> chosen = Choose(boxes, items != null ? items.Count : pick != null ? pick.Count : itemsPerVisit);
         if (inbound) foreach (var b in chosen) b.enabled = false;   // 아직 토트 안에 있는 물건
 
         for (int i = 0; i < chosen.Count; i++)
@@ -135,13 +151,15 @@ public class StationWorker : MonoBehaviour
                 b.enabled = false;
                 Status = "주문 토트에 넣는 중";
                 yield return Carry(item, totePoint);
-                Destroy(item);
+                if (pick?.HandOff != null) { item.name = $"Picked {pick.ItemId}"; pick.HandOff(item.transform); }
+                else Destroy(item);
             }
             Destroy(light);
             Moved++;
             yield return Lower();
         }
         DestroyAll(items);   // 칸이 모자라 못 넣은 것 (진열 결과가 바뀐 경우)
+        pick?.Done?.Invoke();
         yield return Turn(shelf.position);   // 다음 선반을 기다리며 정면
         Finish();
     }

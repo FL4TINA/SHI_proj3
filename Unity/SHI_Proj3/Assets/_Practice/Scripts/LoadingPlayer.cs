@@ -46,6 +46,8 @@ public class LoadingPlayer : MonoBehaviour
     [SerializeField] MonoBehaviour placer;
 
     [Header("Playback")]
+    [Tooltip("불러올 적재 계획 (RC-01 = loading.json, 다른 id = loading_{id}.json). P10 출고 흐름은 RC-10 (parcel = 주문 id)")]
+    [SerializeField] string containerId = "RC-01";
     [SerializeField] bool autoPlay = true;
     [SerializeField] bool loop = true;              // 다 쌓으면 잠깐 뒤 처음부터
     [SerializeField] float loopDelay = 3f;
@@ -78,7 +80,7 @@ public class LoadingPlayer : MonoBehaviour
         IDataSource dataSource = new MockDataSource();
         try
         {
-            plan = await dataSource.GetLoadingPlan("RC-01");
+            plan = await dataSource.GetLoadingPlan(containerId);
             if (this == null) return;   // 기다리는 동안 파괴됐으면 중단
 
             ordered = plan.placements.OrderBy(p => p.order).ToList();
