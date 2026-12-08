@@ -45,6 +45,14 @@ public class StationWorker : MonoBehaviour
     void Awake()
     {
         yaw = transform.eulerAngles.y;
+        // 1인칭이 작업자를 뚫고 지나가지 않게 (모델엔 충돌체가 없다). 몸통 크기 캡슐, 루트 = 발
+        if (!TryGetComponent(out CapsuleCollider body))
+        {
+            body = gameObject.AddComponent<CapsuleCollider>();
+            body.radius = 0.25f;
+            body.height = 1.8f;
+            body.center = new Vector3(0f, 0.9f, 0f);
+        }
         if (armR != null)
         {
             armRestLocal = armR.localRotation;
