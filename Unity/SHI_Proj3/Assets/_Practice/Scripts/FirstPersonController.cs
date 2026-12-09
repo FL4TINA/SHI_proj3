@@ -51,7 +51,8 @@ public class FirstPersonController : MonoBehaviour
             Cursor.visible = false;
         }
 
-        if (Keyboard.current.escapeKey.wasPressedThisFrame)
+        // Esc 또는 마우스 휠 버튼: 커서를 보이게 (UI를 누를 수 있게). 다시 잠그려면 화면을 클릭
+        if (Keyboard.current.escapeKey.wasPressedThisFrame || Mouse.current.middleButton.wasPressedThisFrame)
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

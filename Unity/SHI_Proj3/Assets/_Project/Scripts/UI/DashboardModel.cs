@@ -205,6 +205,22 @@ public class DashboardModel
         return rows;
     }
 
+    /// <summary>확신도 경고(0.6 미만) 입고 물품, 확신도 낮은 순 (입고 검수 카드를 누르면 펼치는 목록)</summary>
+    public List<Row> LowConfidenceRows()
+    {
+        var low = new List<ItemDto>();
+        foreach (var it in Inbound) if (it.IsLowConfidence) low.Add(it);
+        low.Sort((a, b) => a.confidence.CompareTo(b.confidence));
+        var rows = new List<Row>();
+        foreach (var it in low)
+        {
+            string name = string.IsNullOrEmpty(it.name) ? Short(it.item_id) : it.name;
+            rows.Add(new Row($"{Percent(it.confidence)} · {name} · {Dims(it.dims_cm)} · {it.weight_kg:0.0} kg{(it.irregular ? " · 비정형" : "")} → 재검수",
+                it.confidence < 0.4f ? Level.Bad : Level.Warn));
+        }
+        return rows;
+    }
+
     static Row ItemRow(ItemDto it)
     {
         var tags = new List<string>();

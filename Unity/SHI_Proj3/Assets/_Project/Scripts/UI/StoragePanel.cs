@@ -205,16 +205,27 @@ public class StoragePanel : MonoBehaviour
         resultsHead.AddToClassList("panel-title");
         var hint = new Label("mock 엔진 · SKU 누르면 위치 표시");
         hint.AddToClassList("muted");
+        // 접기: 제목 줄만 남긴다 (작업 단계 패널의 "접기"와 같음)
+        Button collapse = null;
+        collapse = MakeButton("접기", () =>
+        {
+            resultsPanel.ToggleInClassList("collapsed");
+            collapse.text = resultsPanel.ClassListContains("collapsed") ? "펼치기" : "접기";
+        }, "small-button");
         head.Add(resultsHead);
         head.Add(hint);
+        head.Add(collapse);
         resultsPanel.Add(head);
 
+        var detail = new VisualElement();          // 접으면 숨는 부분
+        detail.AddToClassList("results-detail");
+        resultsPanel.Add(detail);
         resultsBig = new Label("–");
         resultsBig.AddToClassList("results-big");
-        resultsPanel.Add(resultsBig);
+        detail.Add(resultsBig);
         resultsStats = new VisualElement();
         resultsStats.AddToClassList("results-stats");
-        resultsPanel.Add(resultsStats);
+        detail.Add(resultsStats);
 
         filterRow = new VisualElement();
         filterRow.AddToClassList("filter-row");
@@ -225,11 +236,11 @@ public class StoragePanel : MonoBehaviour
             b.userData = grade;
             filterRow.Add(b);
         }
-        resultsPanel.Add(filterRow);
+        detail.Add(filterRow);
 
         skuList = new ScrollView();
         skuList.AddToClassList("sku-list");
-        resultsPanel.Add(skuList);
+        detail.Add(skuList);
 
         // 몸통 맨 앞(작업 단계 패널 자리)에. 보일 때는 작업 단계 패널을 숨긴다
         var body = root.Q("body");
@@ -246,8 +257,9 @@ public class StoragePanel : MonoBehaviour
 
     void ApplyResultsVisibility()
     {
-        resultsPanel.style.display = showResults ? DisplayStyle.Flex : DisplayStyle.None;
-        if (stagePanel != null) stagePanel.style.display = showResults ? DisplayStyle.None : DisplayStyle.Flex;
+        // 인라인 style 대신 클래스: 그래야 루트의 hide-left(왼쪽 패널 끄기)가 USS로 둘 다 숨길 수 있다
+        resultsPanel.EnableInClassList("off", !showResults);
+        if (stagePanel != null) stagePanel.EnableInClassList("off", showResults);
         if (resultsButton != null) resultsButton.text = showResults ? "작업 단계" : "배치 결과";
     }
 

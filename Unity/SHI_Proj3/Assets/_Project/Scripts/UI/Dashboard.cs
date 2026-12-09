@@ -12,6 +12,10 @@ using UnityEngine.UIElements;
 ///    1인칭으로 작업장 4 m 안에 들어가면 그 단계가 자동으로 선택된다 (이동은 안 함)
 ///  - 미니맵: MinimapElement (2D 직접 그리기)
 ///  - 좁은 화면: 패널 폭 900 px 미만이면 .narrow → USS가 배치를 바꾼다
+///  - 보기 켜고 끄기 (조작 패널 "보기" 줄): 상단(제목·카드) / 왼쪽 패널 / 미니맵. 루트 클래스 hide-top · hide-left · hide-map
+///  - 경고등: 문제가 있는 카드(배치 실패·구역 이탈 등 Level.Bad)는 빨갛게 깜빡인다. 상단을 꺼 두면 "상단" 버튼이 대신 깜빡인다
+///  - 입고 검수 카드를 누르면 확신도 경고 목록이 카드 밑에 펼쳐진다
+///  - 미니맵 "크게" 버튼: 화면 가운데 큰 창으로 띄운다 (점 클릭 그대로)
 /// </summary>
 [RequireComponent(typeof(UIDocument))]
 public class Dashboard : MonoBehaviour
@@ -38,7 +42,10 @@ public class Dashboard : MonoBehaviour
     VisualElement root, cardsHost, stagePanel, stageTabsHost;
     Label dataStatus, stageTitle, stageDesc, stageInput, stageOutput, hint;
     ScrollView stageRows;
-    Button modeButton, pauseButton;
+    Button modeButton, pauseButton, topToggle, leftToggle, mapToggle, mapSizeButton;
+    VisualElement minimapPanel, minimapSlot, confPopup;
+    ScrollView confRows;
+    Label confHead;
     MinimapElement minimap;
     readonly List<CardView> cards = new();
     readonly List<Button> stageTabs = new();
@@ -84,6 +91,9 @@ public class Dashboard : MonoBehaviour
         minimap = new MinimapElement();
         minimap.StageClicked += i => SelectStage(i, fly: true);
         root.Q("minimap-host").Add(minimap);
+        BuildViewToggles();
+        BuildMinimapSize();
+        BuildConfidencePopup();
 
         root.Q<Button>("overview").clicked += FlyOverview;
         modeButton.clicked += () => { if (switcher != null) switcher.Toggle(); };
@@ -178,6 +188,142 @@ public class Dashboard : MonoBehaviour
         UpdateMinimap();
 
         if (Time.unscaledTime >= nextRefresh) Refresh();
+        Blink();
+    }
+
+    // ───────────── 보기 켜고 끄기 · 경고등 ─────────────
+
+    void BuildViewToggles()
+    {
+        var controls = root.Q(className: "controls");
+        var row = new VisualElement();
+        row.AddToClassList("view-toggles");
+        var label = new Label("보기");
+        label.AddToClassList("view-label");
+        row.Add(label);
+        topToggle = ViewToggle(row, "상단", "hide-top");
+        leftToggle = ViewToggle(row, "왼쪽 패널", "hide-left");
+        mapToggle = ViewToggle(row, "미니맵", "hide-map");
+        controls.Insert(0, row);
+    }
+
+    /// <summary>누르면 루트 클래스(hideClass)를 켜고 끈다. 켜져 보이면 버튼이 selected</summary>
+    Button ViewToggle(VisualElement row, string text, string hideClass)
+    {
+        Button b = null;
+        b = new Button(() =>
+        {
+            root.ToggleInClassList(hideClass);
+            b.EnableInClassList("selected", !root.ClassListContains(hideClass));
+            if (hideClass == "hide-top") SetConfidence(false);
+            if (hideClass == "hide-map" && mapBig) SetMapBig(false);
+        }) { text = text };
+        b.AddToClassList("view-toggle");
+        b.AddToClassList("selected");
+        row.Add(b);
+        return b;
+    }
+
+    /// <summary>문제 카드(.bad) 깜빡임. 0.5 s 켜짐 / 0.5 s 꺼짐 (USS transition으로 부드럽게)</summary>
+    void Blink()
+    {
+        bool on = Time.unscaledTime % 1f < 0.5f;
+        bool anyBad = false;
+        foreach (var c in cards)
+        {
+            bool bad = c.Box.ClassListContains("bad");
+            anyBad |= bad;
+            c.Box.EnableInClassList("blink", bad && on);
+        }
+        // 상단을 꺼 두었는데 문제가 생기면 "상단" 버튼이 대신 깜빡인다
+        topToggle.EnableInClassList("alarm", anyBad && root.ClassListContains("hide-top"));
+        topToggle.EnableInClassList("blink", anyBad && on && root.ClassListContains("hide-top"));
+    }
+
+    // ───────────── 미니맵 크게 ─────────────
+
+    bool mapBig;
+
+    void BuildMinimapSize()
+    {
+        minimapPanel = root.Q("minimap-panel");
+        minimapSlot = minimapPanel.parent;
+        var head = minimapPanel.Q(className: "panel-head");
+        mapSizeButton = new Button(() => SetMapBig(!mapBig)) { text = "크게" };
+        mapSizeButton.AddToClassList("small-button");
+        head.Add(mapSizeButton);
+    }
+
+    /// <summary>크게: 미니맵 패널을 루트로 옮겨 화면 가운데 큰 창 (원래 자리는 오른쪽 열 맨 앞에서 두 번째, 범례 뒤)</summary>
+    void SetMapBig(bool big)
+    {
+        mapBig = big;
+        minimapPanel.RemoveFromHierarchy();
+        if (big) root.Add(minimapPanel);
+        else
+        {
+            var legend = minimapSlot.Q("legend");
+            minimapSlot.Insert(legend != null ? minimapSlot.IndexOf(legend) + 1 : 0, minimapPanel);
+        }
+        minimapPanel.EnableInClassList("minimap-floating", big);
+        mapSizeButton.text = big ? "작게" : "크게";
+        minimap.MarkDirtyRepaint();
+    }
+
+    // ───────────── 확신도 경고 펼치기 ─────────────
+
+    void BuildConfidencePopup()
+    {
+        confPopup = new VisualElement { name = "confidence-popup" };
+        confPopup.AddToClassList("panel");
+        confPopup.AddToClassList("detail-popup");
+        var head = new VisualElement();
+        head.AddToClassList("panel-head");
+        confHead = new Label();
+        confHead.AddToClassList("panel-title");
+        var close = new Button(() => SetConfidence(false)) { text = "닫기" };
+        close.AddToClassList("small-button");
+        head.Add(confHead);
+        head.Add(close);
+        confPopup.Add(head);
+        var note = new Label($"모델 확신도 {ItemDto.LowConfidenceThreshold * 100f:0}% 미만 · 낮은 순. 재검수(수동 실측) 대상");
+        note.AddToClassList("muted");
+        confPopup.Add(note);
+        confRows = new ScrollView();
+        confRows.AddToClassList("detail-rows");
+        confPopup.Add(confRows);
+        confPopup.style.display = DisplayStyle.None;
+        root.Add(confPopup);
+
+        var card = cards[0].Box;
+        card.AddToClassList("clickable");
+        card.RegisterCallback<ClickEvent>(_ => SetConfidence(confPopup.style.display == DisplayStyle.None));
+    }
+
+    void SetConfidence(bool open)
+    {
+        if (confPopup == null) return;
+        if (open)
+        {
+            var rows = model.LowConfidenceRows();
+            if (rows.Count == 0) open = false;
+            confHead.text = $"확신도 경고 {rows.Count}건";
+            confRows.Clear();
+            foreach (var r in rows)
+            {
+                var l = new Label(r.Text);
+                l.AddToClassList("data-row");
+                l.EnableInClassList("warn", r.Level == DashboardModel.Level.Warn);
+                l.EnableInClassList("bad", r.Level == DashboardModel.Level.Bad);
+                confRows.Add(l);
+            }
+            // 카드 바로 밑에 (좁은 화면에서도 카드 위치를 따라감)
+            Rect c = cards[0].Box.worldBound, rr = root.worldBound;
+            confPopup.style.left = c.x - rr.x;
+            confPopup.style.top = c.yMax - rr.y + 4f;
+        }
+        confPopup.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+        cards[0].Box.EnableInClassList("open", open);
     }
 
     void OnPlaced(PlacementDto placement, int count) => Refresh();
@@ -221,7 +367,7 @@ public class Dashboard : MonoBehaviour
             var v = values[i];
             cards[i].Title.text = v.Title;
             cards[i].Value.text = model.Loaded || i >= 3 ? v.Value : "–";   // 3, 4번(적재)·5번(구역 이탈)은 JSON 기다리지 않음
-            cards[i].Sub.text = v.Sub;
+            cards[i].Sub.text = i == 0 && v.Level != DashboardModel.Level.Normal ? v.Sub + " · 눌러서 보기" : v.Sub;
             cards[i].Box.EnableInClassList("warn", v.Level == DashboardModel.Level.Warn);
             cards[i].Box.EnableInClassList("bad", v.Level == DashboardModel.Level.Bad);
         }

@@ -28,12 +28,17 @@
     font-size: 14px;
     color: rgb(201, 154, 95);
     padding: 0;
+    flex-shrink: 0;
 }
 .muted {
     color: rgb(170, 160, 150);
     font-size: 11px;
     padding: 0;
+    white-space: normal;   /* 넘치면 두 줄로 */
 }
+/* 제목 줄 오른쪽 안내 글: 남는 폭에서 줄바꿈 */
+.panel-head .muted { flex-shrink: 1; margin: 0 6px; -unity-text-align: middle-right; }
+.panel-head .small-button { flex-shrink: 0; }
 
 /* ───── 위: 제목 + 카드 ───── */
 .top {
@@ -66,13 +71,21 @@
     border-left-width: 4px;
     border-left-color: rgb(201, 154, 95);
 }
-.card-title { color: rgb(190, 180, 170); font-size: 12px; padding: 0; }
+.card-title { color: rgb(190, 180, 170); font-size: 12px; padding: 0; white-space: normal; }
 .card-value { -unity-font-style: bold; font-size: 24px; padding: 0; margin: 2px 0; }
 .card-sub   { color: rgb(170, 160, 150); font-size: 11px; padding: 0; white-space: normal; }
 .card.warn { border-left-color: rgb(255, 196, 0); }
 .card.warn .card-sub { color: rgb(255, 196, 0); }
 .card.bad  { border-left-color: rgb(217, 35, 26); }
 .card.bad .card-value, .card.bad .card-sub { color: rgb(255, 110, 100); }
+/* 경고등: 문제 카드는 빨갛게 깜빡임 (Dashboard.Blink가 .blink를 0.5 s마다 켜고 끔) */
+.card { transition-property: background-color, border-color; transition-duration: 0.35s; }
+.card.bad { background-color: rgba(120, 20, 15, 0.9); border-color: rgb(217, 35, 26); }
+.card.bad.blink { background-color: rgba(217, 35, 26, 0.95); }
+.card.bad.blink .card-value, .card.bad.blink .card-sub, .card.bad.blink .card-title { color: rgb(255, 255, 255); }
+/* 누르면 펼쳐지는 카드 (입고 검수 → 확신도 경고 목록) */
+.card.clickable:hover { background-color: rgba(70, 60, 52, 0.95); }
+.card.open { border-color: rgb(255, 196, 0); }
 
 /* ───── 아래: 단계 패널 / 빈 공간 / 미니맵·조작 ───── */
 .body {
@@ -87,6 +100,7 @@
     width: 360px;
     max-height: 100%;
 }
+.off { display: none; }
 .stage-tabs {
     flex-direction: row;
     flex-wrap: wrap;
@@ -135,6 +149,18 @@
 }
 .minimap-panel { margin-bottom: 6px; }
 .minimap-host { height: 120px; }
+/* 미니맵 크게: 루트로 옮겨 화면 가운데 큰 창 */
+.minimap-floating {
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    top: 12%;
+    bottom: 10%;
+    margin: 0;
+    background-color: rgb(36, 31, 28);   /* 뒤 패널 글자가 비치지 않게 불투명 */
+    border-color: rgb(201, 154, 95);
+}
+.minimap-floating .minimap-host { height: auto; flex-grow: 1; }
 .controls {
     flex-direction: row;
     flex-wrap: wrap;
@@ -150,6 +176,41 @@
 }
 .control-button:hover, .small-button:hover { background-color: rgba(255, 196, 0, 0.35); }
 .small-button { font-size: 11px; padding: 2px 6px; margin: 0; }
+
+/* 보기 켜고 끄기 줄 (조작 패널 맨 위) */
+.view-toggles { flex-direction: row; flex-wrap: wrap; align-items: center; width: 100%; margin-bottom: 2px; }
+.view-label { padding: 0; margin-right: 4px; font-size: 11px; color: rgb(201, 154, 95); -unity-font-style: bold; }
+.view-toggle {
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.25);
+    background-color: rgba(0, 0, 0, 0);
+    color: rgb(170, 160, 150);
+    padding: 2px 8px;
+    margin: 1px 3px 1px 0;
+    font-size: 11px;
+    transition-property: background-color; transition-duration: 0.35s;
+}
+.view-toggle.selected { background-color: rgba(201, 154, 95, 0.85); border-color: rgb(201, 154, 95); color: rgb(43, 37, 33); }
+.view-toggle.alarm { border-color: rgb(217, 35, 26); color: rgb(255, 110, 100); }
+.view-toggle.alarm.blink { background-color: rgb(217, 35, 26); color: rgb(255, 255, 255); }
+
+/* 숨기기 (Dashboard 보기 버튼이 루트에 붙임) */
+.hide-top .top { display: none; }
+.hide-top .body { margin-top: 0; }
+.hide-left .stage-panel, .hide-left .results-panel { display: none; }
+.hide-map .minimap-panel { display: none; }
+
+/* 확신도 경고 펼침 (입고 검수 카드 밑) */
+.detail-popup {
+    position: absolute;
+    width: 460px;
+    max-height: 55%;
+    border-left-width: 4px;
+    border-left-color: rgb(255, 196, 0);
+    background-color: rgb(36, 31, 28);
+}
+.detail-rows { flex-shrink: 1; margin-top: 4px; border-top-width: 1px; border-top-color: rgba(255, 255, 255, 0.12); padding-top: 4px; }
 
 .hint {
     position: absolute;
@@ -257,11 +318,14 @@
     border-left-width: 4px;
     border-left-color: rgb(229, 83, 61);
 }
+.results-panel.collapsed .results-detail { display: none; }
+.results-detail { flex-shrink: 1; }
 .results-big { -unity-font-style: bold; font-size: 22px; padding: 0; margin-bottom: 4px; color: rgb(255, 255, 255); }
 .results-stats { margin-bottom: 6px; }
 .stat-key {
     width: 92px;
     flex-shrink: 0;
+    white-space: normal;
     padding: 0;
     color: rgb(201, 154, 95);
     -unity-font-style: bold;
@@ -305,9 +369,11 @@
     font-size: 11px;
     color: rgb(30, 26, 23);
 }
-.sku-name { flex-grow: 1; flex-shrink: 1; padding: 0; font-size: 12px; }
-.sku-info { padding: 0; font-size: 11px; color: rgb(170, 160, 150); }
+.sku-name { flex-grow: 1; flex-shrink: 1; min-width: 0; padding: 0; font-size: 12px; white-space: normal; }   /* 긴 이름은 두 줄 */
+.sku-info { padding: 0 0 0 6px; flex-shrink: 0; font-size: 11px; color: rgb(170, 160, 150); }
 .chip.marked { background-color: rgb(255, 196, 0); color: rgb(43, 37, 33); }
 
 .narrow .results-panel { width: auto; max-height: 45%; }
+.narrow .detail-popup { width: 90%; }
+.narrow .minimap-floating { display: flex; left: 4%; right: 4%; }
 .narrow .sku-list { max-height: 90px; }
