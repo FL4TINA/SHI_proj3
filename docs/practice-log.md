@@ -606,3 +606,14 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
   - 결과: 주문 12 · 채움 평균 50 % · 적재율 15.2 % · 높이 55 cm · 겹침·삐져나옴·받침 부족·무거운 것 위·파손주의 위 짐 모두 0
 - Play(4배속, 약 11분): 입고 검수 16 · 경고 4 · 선반에 넣음 14, 피킹 23 · 포장·출고 확인 9, 강제 통과 0, 콘솔 오류 0
 - 남은 것: 검수 패널 "예측 vs 실제"·`dims_spread_cm` 경고·샘플 사진, 마진을 변별 90 % 분위로(SlottingRules)
+
+## 그래픽 1단계: 렌더 설정·후처리·하늘·조명 (2026-12-09)
+
+- 웹(WebGL)은 품질 단계 0 "Mobile" → `Mobile_RPAsset`을 올림: 렌더 해상도 0.8 → 1, MSAA 4x, 그림자 2048·2단·부드러운 그림자(Low)·거리 70 m, HDR 색 보정. 에디터 품질도 Mobile로 맞춰 에디터 화면 = 웹 화면
+- `Mobile_Renderer`에 SSAO(반 해상도, Depth만). 처음엔 샘플 Low·블러 Low·Blue Noise로 했더니 **큰 면에 자글자글한 노이즈** (사용자 지적) → Interleaved Gradient·샘플 Medium·블러 High·강도 0.5·반경 0.3으로 바꾸니 깨끗함
+- 전역 볼륨 `PostFX` + `Art/Rendering/VP_Center`: Neutral 톤매핑(안전 노랑 같은 색이 덜 변함), Bloom 0.25, 노출 +0.15·대비 12·채도 8, 비네트 0.18. Main Camera 후처리 켬 (카메라가 프리팹이라 SerializedObject로 바꿔야 저장됨)
+- 하늘 `M_Sky`(Procedural), 주변광 Trilight, 해 42°·300°·1.35
+- **그림자가 안 보이던 이유**: 그림자는 그려지고 있었음(픽셀 비교로 35 % 어두움 확인). ① 해 방향 때문에 선반 그림자가 카메라 반대쪽(뒤)으로 떨어짐 ② 바닥 `M_FloorDark`가 너무 어두워 대비가 없음 → 해를 옆에서 낮게, 바닥을 밝은 에폭시 회색(0.40/0.42/0.44, 매끄러움 0.42)으로
+- 스크린샷 주의: Edit 모드 `manage_camera` 위치 지정 캡처는 그림자·후처리가 빠짐. **Play에서 `ScreenCapture.CaptureScreenshot`**으로 봐야 실제 화면
+- 빌드 주의: `manage_build`에 `profile`(Web1)을 주면 프로필의 장면 목록이 우선 → P6가 빌드됨. 장면을 지정하려면 profile 없이
+- WebGL 프레임: 로컬 빌드(Builds/P10, 11.7 MB)는 정상 실행 확인. 앱 브라우저 창은 백그라운드라 1 fps로 묶여 측정 불가 → 사용자 Chrome에서 확인 필요
