@@ -12,14 +12,19 @@ using UnityEngine;
 /// 번호: index = 줄 r × 60 + 열 c × 12 + j × 6 + i,  선반 ID = S-(index+1) → S-001은 앞 왼쪽 첫 칸
 ///
 /// 경로: AGV는 레인 위에서만 움직인다. 가로 레인(z 고정)끼리는 가장 가까운 세로 레인을 거쳐 ㄷ자로 간다.
+///
+/// 구역 (2026-12-09 냉동 구역 가이드): 계산은 GridZone이 하고, 여기는 구역 두 개(Ambient, Freezer)의 숫자를 모아 둔다.
+/// 아래 정적 함수들은 상온 구역(Ambient)으로 넘기는 지름길이다 (기존 코드가 그대로 쓰게).
+/// 냉동 구역: 건물 오른쪽 벽 쪽 x 23.8 ~ 32 (벽으로 분리), 블록 1열 × 3줄 × 4칸 = 24칸, 선반 ID F-001 …
+///   앞(−z)에 전실(냉장)이 붙고, 선반은 창구(정차 칸 z 20.0)까지만 온다. 두 구역 사이 레인 없음.
 /// </summary>
 public static class StorageGrid
 {
-    // TODO(팀 확정) 설정서: 칸 1.2 m, 360칸, 블록 2 × 6 + 통로 칸 하나. 블록 5열 × 6줄 배치는 우리 가정 (설정서도 "가정")
+    // ── 상온 구역 ── TODO(팀 확정) 설정서: 칸 1.2 m, 360칸, 블록 2 × 6 + 통로 칸 하나. 블록 5열 × 6줄 배치는 우리 가정 (설정서도 "가정")
     public const float XMin = -20.4f, XMax = 20.4f;      // 보관 구역 좌우 (5 × 7.2 + 4 × 1.2 = 40.8)
     public const float ZFront = 18.8f, ZBack = 41.6f;  // 보관 구역 앞(정면 작업 구역 쪽)·뒤 (6 × 2.4 + 7 × 1.2 = 22.8)
-    public const float LaneWidth = 1.2f;
-    public const float SlotX = 1.2f, SlotZ = 1.2f;
+    public const float LaneWidth = GridZone.LaneWidth;
+    public const float SlotX = GridZone.SlotX, SlotZ = GridZone.SlotZ;
     public const int SlotsX = 6, SlotsZ = 2;             // 블록 하나
     public const int BlockCols = 5, BlockRows = 6;
     public const float BlockW = SlotsX * SlotX;          // 7.2
@@ -28,160 +33,69 @@ public static class StorageGrid
     public const int SlotsPerRow = BlockCols * SlotsPerBlock;   // 60
     public const int SlotCount = BlockRows * SlotsPerRow;       // 360
 
-    /// <summary>보관 중인 랙 방향: 돌리지 않음 → A면이 앞(−z) 레인, B면이 뒤(+z) 레인을 본다</summary>
-    public static readonly Quaternion RackRotation = Quaternion.identity;
+    // ── 냉동 구역 ── TODO(팀 확정) 위치·크기는 우리 가정 (가이드: 출고 도크 쪽, 전실과 한 면을 맞댐, 실제 치수 없음)
+    public const float FreezerRoomXMin = 23.8f, FreezerRoomXMax = 32f;     // 냉동실 벽 안쪽 (오른쪽은 건물 벽)
+    public const float FreezerRoomZFront = 19.3f, FreezerRoomZBack = 34.6f; // 앞 = 전실과 맞댄 벽 (창구), 뒤 벽
+    public const float AnteroomZFront = 15.0f;                              // 전실 앞벽 (로봇셀 펜스 z 14.8 바로 뒤)
+    public const float FreezerXMin = 25.2f, FreezerZFront = 21.2f;          // 선반 블록 왼쪽·앞 레인 앞
+    public const int FreezerBlockRows = 3, FreezerSlotsX = 4;               // 1열 × 3줄 × (4 × 2칸) = 24칸
+    public const float FreezerStopZ = 20.0f;                                // 창구 정차 칸 (앞 레인 21.8에서 1.8 m 앞, 상온과 같은 간격)
 
-    /// <summary>클릭 판정용 랙 외곽 (월드 x, y, z). SM_GtpRack 바깥 102 × 202 × 102 cm</summary>
-    public static readonly Vector3 RackSize = Units.CmToM(RackSpec.Gtp.OuterCm);
-
-    /// <summary>이 칸의 레인 쪽 면 (앞줄 = A, 뒷줄 = B). 보관 중에 사람이 볼 수 있는 면</summary>
-    public static int LaneFace(int index) { Decompose(index, out _, out _, out int j, out _); return j; }
-
-    public static float FrontLaneZ => ZFront + LaneWidth / 2f;                                   // 19.4
-
-    /// <summary>
-    /// 쉬는 AGV 주차 자리: 둘레 레인(x ±21.6) 바깥으로 1.2 m 더 나간 가로 레인 끝 (LaneNetwork의 양방향 가지).
-    /// 레인 안에 서 있으면 다른 AGV 길을 막으므로 일이 끝나면 여기로 빠진다. 순서대로 AGV 1, 2, 3 … (왼쪽 4, 오른쪽 4)
-    /// </summary>
-    public static readonly Vector3[] ParkingSpots =
-    {
-        new(XMin - 2f * LaneWidth, 0f, 26.6f), new(XMin - 2f * LaneWidth, 0f, 33.8f),
-        new(XMax + 2f * LaneWidth, 0f, 26.6f), new(XMax + 2f * LaneWidth, 0f, 33.8f),
-        new(XMin - 2f * LaneWidth, 0f, 23.0f), new(XMin - 2f * LaneWidth, 0f, 30.2f),
-        new(XMax + 2f * LaneWidth, 0f, 23.0f), new(XMax + 2f * LaneWidth, 0f, 30.2f),
-    };
-    public static float BlockFrontZ(int row) => ZFront + LaneWidth + row * (BlockD + LaneWidth);  // 블록 앞면 (z 작은 쪽)
-    public static float BlockLeftX(int col) => XMin + col * (BlockW + LaneWidth);
-
-    /// <summary>블록 사이 세로 레인 중심 x (4개)</summary>
-    public static float[] VerticalLaneXs()
-    {
-        var xs = new float[BlockCols - 1];
-        for (int c = 0; c < xs.Length; c++) xs[c] = BlockLeftX(c) + BlockW + LaneWidth / 2f;
-        return xs;
-    }
-
-    /// <summary>가로 레인 중심 z (앞 레인 + 줄 뒤 레인 6개, 마지막이 뒤 레인)</summary>
-    public static float[] HorizontalLaneZs()
-    {
-        var zs = new float[BlockRows + 1];
-        zs[0] = FrontLaneZ;
-        for (int r = 0; r < BlockRows; r++) zs[r + 1] = BlockFrontZ(r) + BlockD + LaneWidth / 2f;
-        return zs;
-    }
-
-    /// <summary>블록 사각형 (x, z). 미니맵·그레이박스용</summary>
-    public static Rect BlockRect(int row, int col)
-    {
-        float x0 = BlockLeftX(col), zf = BlockFrontZ(row);
-        return Rect.MinMaxRect(x0, zf, x0 + BlockW, zf + BlockD);
-    }
-
-    // ───────────── 칸 ─────────────
-
-    public static void Decompose(int index, out int row, out int col, out int j, out int i)
-    {
-        row = index / SlotsPerRow;
-        int rem = index % SlotsPerRow;
-        col = rem / SlotsPerBlock;
-        rem %= SlotsPerBlock;
-        j = rem / SlotsX;
-        i = rem % SlotsX;
-    }
-
-    public static string SlotId(int index) => $"S-{index + 1:000}";
-
-    /// <summary>"S-017" → 16, 형식이 다르거나 범위 밖이면 -1</summary>
-    public static int IndexOf(string id)
-    {
-        if (string.IsNullOrEmpty(id) || !id.StartsWith("S-")) return -1;
-        return int.TryParse(id.Substring(2), out int n) && n >= 1 && n <= SlotCount ? n - 1 : -1;
-    }
-
-    /// <summary>칸 중심 (바닥, y = 0) = 랙 pivot 위치</summary>
-    public static Vector3 SlotCenter(int index)
-    {
-        Decompose(index, out int r, out int c, out int j, out int i);
-        return new Vector3(BlockLeftX(c) + (i + 0.5f) * SlotX, 0f, BlockFrontZ(r) + (j + 0.5f) * SlotZ);
-    }
-
-    /// <summary>이 칸에 드나드는 가로 레인 z (앞줄 = 블록 앞 레인, 뒷줄 = 블록 뒤 레인)</summary>
-    public static float AccessLaneZ(int index)
-    {
-        Decompose(index, out int r, out _, out int j, out _);
-        return j == 0 ? BlockFrontZ(r) - LaneWidth / 2f : BlockFrontZ(r) + BlockD + LaneWidth / 2f;
-    }
-
-    /// <summary>칸 바로 앞 레인 위의 점 (AGV가 여기서 z 방향으로 칸에 들어간다)</summary>
-    public static Vector3 AccessPoint(int index)
-    {
-        Vector3 c = SlotCenter(index);
-        return new Vector3(c.x, 0f, AccessLaneZ(index));
-    }
-
-    public static Bounds SlotBounds(int index) => RackBounds(SlotCenter(index));
-
-    public static Bounds RackBounds(Vector3 pivot) => new(pivot + Vector3.up * RackSize.y / 2f, RackSize);
-
-    /// <summary>광선이 맞는 가장 가까운 칸. skip[i]가 true인 칸은 건너뜀 (AGV가 들고 나간 빈 칸)</summary>
-    public static bool Raycast(Ray ray, IReadOnlyList<bool> skip, out int index, out float distance)
-    {
-        index = -1;
-        distance = float.MaxValue;
-        for (int s = 0; s < SlotCount; s++)
+    public static readonly GridZone Ambient = new(
+        "ambient", "상온", "S", XMin, ZFront, BlockCols, BlockRows, SlotsX, SlotsZ, perimeterOffset: LaneWidth,
+        inboundStop: CenterLayout.InboundStop, pickingStop: CenterLayout.PickingStop,
+        queueOffset: CenterLayout.StationQueueOffset, queueCells: CenterLayout.StationQueueCells,
+        // 쉬는 AGV 주차 자리: 둘레 레인(x ±21.6) 바깥으로 1.2 m 더 나간 가로 레인 끝. AGV 1, 2, 3 … (왼쪽 4, 오른쪽 4)
+        parkingSpots: new[]
         {
-            if (skip != null && skip[s]) continue;
-            if (SlotBounds(s).IntersectRay(ray, out float d) && d < distance) { distance = d; index = s; }
-        }
-        return index >= 0;
-    }
+            new Vector3(XMin - 2f * LaneWidth, 0f, 26.6f), new Vector3(XMin - 2f * LaneWidth, 0f, 33.8f),
+            new Vector3(XMax + 2f * LaneWidth, 0f, 26.6f), new Vector3(XMax + 2f * LaneWidth, 0f, 33.8f),
+            new Vector3(XMin - 2f * LaneWidth, 0f, 23.0f), new Vector3(XMin - 2f * LaneWidth, 0f, 30.2f),
+            new Vector3(XMax + 2f * LaneWidth, 0f, 23.0f), new Vector3(XMax + 2f * LaneWidth, 0f, 30.2f),
+        });
 
-    // ───────────── 경로 ─────────────
+    public static readonly GridZone Freezer = new(
+        "cold", "냉동", "F", FreezerXMin, FreezerZFront, 1, FreezerBlockRows, FreezerSlotsX, 2, perimeterOffset: LaneWidth / 2f,
+        // 창구 두 개 (입고 적치 · 피킹). 대기 칸은 −x로 1칸 (냉동 AGV 2대뿐)
+        inboundStop: new Vector3(26.4f, 0f, FreezerStopZ), pickingStop: new Vector3(29.4f, 0f, FreezerStopZ),
+        queueOffset: new Vector3(-1.2f, 0f, 0f), queueCells: 1,
+        // 주차: 양 둘레 레인을 뒤 레인 너머로 1.2 m 연장한 끝
+        parkingSpots: new[] { new Vector3(24.6f, 0f, 33.8f), new Vector3(30.6f, 0f, 33.8f) });
 
-    /// <summary>
-    /// AGV가 실제로 달리는 경로: 일방통행 레인망(LaneNetwork) 최단 경로. 못 찾으면 양방향 직각 경로.
-    /// 반환값에 출발점은 넣지 않는다 (AgvShelfCarrier.DriveRoute에 그대로 넘김).
-    /// </summary>
-    public static List<Vector3> Route(Vector3 from, Vector3 to) => LaneNetwork.Route(from, to) ?? ManhattanRoute(from, to);
+    public static readonly GridZone[] Zones = { Ambient, Freezer };
 
-    /// <summary>
-    /// 방향 무시 직각 경로: 같은 레인이면 직선, 다르면 가장 가까운 세로 레인을 거친다.
-    /// 진열 평가 지표(DistanceToStop, "AGV 이동 평균")는 레인 방향과 무관한 이 거리로 잰다
-    /// </summary>
-    public static List<Vector3> ManhattanRoute(Vector3 from, Vector3 to)
+    /// <summary>진열 JSON zone 값("ambient" | "cold") → 구역. 모르는 값은 상온</summary>
+    public static GridZone ZoneByName(string zone) => zone == Freezer.Name ? Freezer : Ambient;
+
+    /// <summary>선반 ID("S-017", "F-003")의 구역. 형식이 다르면 null</summary>
+    public static GridZone ZoneOfShelf(string id)
     {
-        var path = new List<Vector3>();
-        if (Mathf.Abs(from.z - to.z) < 0.01f) { path.Add(to); return path; }
-
-        float best = float.MaxValue, laneX = 0f;
-        foreach (float x in VerticalLaneXs())
-        {
-            float cost = Mathf.Abs(from.x - x) + Mathf.Abs(to.x - x);
-            if (cost < best) { best = cost; laneX = x; }
-        }
-        path.Add(new Vector3(laneX, 0f, from.z));
-        path.Add(new Vector3(laneX, 0f, to.z));
-        path.Add(to);
-        return path;
+        foreach (var z in Zones) if (z.IndexOf(id) >= 0) return z;
+        return null;
     }
 
-    /// <summary>칸 → 스테이션 정차 칸까지 경로 (칸 앞 레인 → 앞 레인 → 정차 칸). 시작점은 칸 앞 레인</summary>
-    public static List<Vector3> RouteToStop(int index, Vector3 stop)
-    {
-        var path = Route(AccessPoint(index), new Vector3(stop.x, 0f, FrontLaneZ));
-        path.Add(stop);
-        return path;
-    }
-
-    /// <summary>칸에서 정차 칸까지 AGV 주행 거리 (칸 중심 → 레인 → … → 정차 칸)</summary>
-    public static float DistanceToStop(int index, Vector3 stop)
-    {
-        Vector3 p = SlotCenter(index);
-        float d = Vector3.Distance(p, AccessPoint(index));
-        p = AccessPoint(index);
-        var path = ManhattanRoute(AccessPoint(index), new Vector3(stop.x, 0f, FrontLaneZ));
-        path.Add(stop);
-        foreach (var q in path) { d += Vector3.Distance(p, q); p = q; }
-        return d;
-    }
+    // ── 상온 구역 지름길 (기존 호출부용) ──
+    public static readonly Quaternion RackRotation = GridZone.RackRotation;
+    public static readonly Vector3 RackSize = GridZone.RackSize;
+    public static Vector3[] ParkingSpots => Ambient.ParkingSpots;
+    public static float FrontLaneZ => Ambient.FrontLaneZ;
+    public static int LaneFace(int index) => Ambient.LaneFace(index);
+    public static float BlockFrontZ(int row) => Ambient.BlockFrontZ(row);
+    public static float BlockLeftX(int col) => Ambient.BlockLeftX(col);
+    public static float[] VerticalLaneXs() => Ambient.VerticalLaneXs();
+    public static float[] HorizontalLaneZs() => Ambient.HorizontalLaneZs();
+    public static Rect BlockRect(int row, int col) => Ambient.BlockRect(row, col);
+    public static void Decompose(int index, out int row, out int col, out int j, out int i) => Ambient.Decompose(index, out row, out col, out j, out i);
+    public static string SlotId(int index) => Ambient.SlotId(index);
+    public static int IndexOf(string id) => Ambient.IndexOf(id);
+    public static Vector3 SlotCenter(int index) => Ambient.SlotCenter(index);
+    public static float AccessLaneZ(int index) => Ambient.AccessLaneZ(index);
+    public static Vector3 AccessPoint(int index) => Ambient.AccessPoint(index);
+    public static Bounds SlotBounds(int index) => Ambient.SlotBounds(index);
+    public static Bounds RackBounds(Vector3 pivot) => GridZone.RackBounds(pivot);
+    public static bool Raycast(Ray ray, IReadOnlyList<bool> skip, out int index, out float distance) => Ambient.Raycast(ray, skip, out index, out distance);
+    public static List<Vector3> Route(Vector3 from, Vector3 to) => Ambient.Route(from, to);
+    public static List<Vector3> ManhattanRoute(Vector3 from, Vector3 to) => Ambient.ManhattanRoute(from, to);
+    public static List<Vector3> RouteToStop(int index, Vector3 stop) => Ambient.RouteToStop(index, stop);
+    public static float DistanceToStop(int index, Vector3 stop) => Ambient.DistanceToStop(index, stop);
 }

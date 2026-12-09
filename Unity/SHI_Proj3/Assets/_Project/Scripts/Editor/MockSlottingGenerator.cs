@@ -31,6 +31,7 @@ public static class MockSlottingGenerator
 {
     // TODO(팀 확정) 진열할 SKU 수·등급 비율·수량 범위 (팀 데이터에 없음)
     const int SkuCount = 80;
+    const int ColdSkuCount = 8;          // 냉동 구역 시연용으로 냉동(cold) SKU를 이만큼 먼저 뽑는다 (팀 데이터 1014개 중 20개)
     const int Seed = 20261209;
     static readonly (string grade, float share, int min, int max)[] Grades =
     {
@@ -66,19 +67,31 @@ public static class MockSlottingGenerator
         var byCat = new SortedDictionary<int, List<ItemDto>>();
         var seen = new HashSet<string>();
         int usable = 0;
+        var cold = new List<ItemDto>();
         foreach (var it in all)
         {
             if (!SlottingRules.HasDims(it) || SlottingRules.IsPallet(it) || !FitsRack(it) || !seen.Add(it.item_id)) continue;
+            if (it.cold) { cold.Add(it); continue; }
             if (!byCat.TryGetValue(it.category, out var list)) byCat[it.category] = list = new List<ItemDto>();
             list.Add(it);
             usable++;
         }
 
-        // 대분류마다 물품 수 비율로 (최소 2개), 합이 SkuCount를 넘으면 큰 대분류부터 줄인다
+        // 냉동 SKU 먼저 (무작위 ColdSkuCount개), 나머지는 상온에서
+        var picked = new List<ItemDto>();
+        for (int k = 0; k < ColdSkuCount && cold.Count > 0; k++)
+        {
+            int j = rng.Next(cold.Count);
+            picked.Add(cold[j]);
+            cold.RemoveAt(j);
+        }
+        int ambientCount = SkuCount - picked.Count;
+
+        // 대분류마다 물품 수 비율로 (최소 2개), 합이 ambientCount를 넘으면 큰 대분류부터 줄인다
         var want = new Dictionary<int, int>();
         int total = 0;
-        foreach (var kv in byCat) { want[kv.Key] = Mathf.Min(kv.Value.Count, Mathf.Max(2, Mathf.RoundToInt(SkuCount * kv.Value.Count / (float)usable))); total += want[kv.Key]; }
-        while (total > SkuCount)
+        foreach (var kv in byCat) { want[kv.Key] = Mathf.Min(kv.Value.Count, Mathf.Max(2, Mathf.RoundToInt(ambientCount * kv.Value.Count / (float)usable))); total += want[kv.Key]; }
+        while (total > ambientCount)
         {
             int big = -1;
             foreach (var kv in want) if (kv.Value > 2 && (big < 0 || kv.Value > want[big])) big = kv.Key;
@@ -86,7 +99,6 @@ public static class MockSlottingGenerator
             want[big]--; total--;
         }
 
-        var picked = new List<ItemDto>();
         foreach (var kv in byCat)
         {
             var pool = new List<ItemDto>(kv.Value);
@@ -125,75 +137,78 @@ public static class MockSlottingGenerator
         var spec = RackSpec.Gtp;
         var items = LoadTeamItems();
 
-        // 선반: 가까운 스테이션까지 AGV 이동 거리 순
-        var order = new List<int>();
-        for (int i = 0; i < StorageGrid.SlotCount; i++) order.Add(i);
-        var dist = new float[StorageGrid.SlotCount];
-        foreach (int i in order)
-            dist[i] = Mathf.Min(StorageGrid.DistanceToStop(i, CenterLayout.InboundStop), StorageGrid.DistanceToStop(i, CenterLayout.PickingStop));
-        order.Sort((a, b) => dist[a] != dist[b] ? dist[a].CompareTo(dist[b]) : a.CompareTo(b));
-
-        var faceLevels = new Dictionary<(int, int, int), FaceLevel>();   // (선반, 면, 단)
-        FaceLevel At(int slot, int face, int level)
-        {
-            if (!faceLevels.TryGetValue((slot, face, level), out var f)) faceLevels[(slot, face, level)] = f = new FaceLevel();
-            return f;
-        }
-        var levelKg = new Dictionary<(int, int), float>();   // (선반, 단) 양면 합
-        var shelfKg = new Dictionary<int, float>();
-
         var rows = new List<SlottingDto>();
         var unplaced = new List<string>();
         var pallet = new List<string>();
-        int start = 0, lastUsed = -1;
-        foreach (string grade in new[] { "A", "B", "C" })
+        // 구역마다 따로: 냉동(cold) SKU는 냉동 구역 선반(F-…)에만, 나머지는 상온 구역(S-…)에
+        foreach (var zone in StorageGrid.Zones)
         {
-            var group = items.FindAll(it => it.grade == grade);
-            group.Sort((a, b) => b.weight_kg.CompareTo(a.weight_kg));
-            foreach (var it in group)
+            // 선반: 가까운 스테이션까지 AGV 이동 거리 순
+            var order = new List<int>();
+            for (int i = 0; i < zone.SlotCount; i++) order.Add(i);
+            var dist = new float[zone.SlotCount];
+            foreach (int i in order) dist[i] = zone.DistanceToNearestStop(i);
+            order.Sort((a, b) => dist[a] != dist[b] ? dist[a].CompareTo(dist[b]) : a.CompareTo(b));
+
+            var faceLevels = new Dictionary<(int, int, int), FaceLevel>();   // (선반, 면, 단)
+            FaceLevel At(int slot, int face, int level)
             {
-                if (SlottingRules.IsPallet(it)) { pallet.Add(it.name); continue; }
-                int left = it.qty;
-                int deep = SlottingRules.Rows(it, spec);
-                float px = SlottingRules.PitchX(it);
-                var levels = LevelOrder(it, spec);
-                if (deep < 1 || levels.Count == 0 || px > spec.InnerWidthCm) { unplaced.Add(it.name); continue; }
-
-                for (int o = start; o < order.Count && left > 0; o++)
-                {
-                    int slot = order[o];
-                    int laneFace = StorageGrid.LaneFace(slot);
-                    foreach (int face in new[] { laneFace, 1 - laneFace })
-                        foreach (int level in levels)
-                        {
-                            if (left <= 0) break;
-                            var fl = At(slot, face, level);
-                            levelKg.TryGetValue((slot, level), out float lkg);
-                            shelfKg.TryGetValue(slot, out float skg);
-                            int maxLayers = SlottingRules.MaxLayers(it, spec, level);
-                            int colsFree = SlottingRules.Cols(it, spec.InnerWidthCm - fl.UsedW);
-                            float kgRoom = Mathf.Min(spec.LevelLoadKg(level) - lkg, RackSpec.MaxGoodsKg - skg);
-                            int byLoad = Mathf.FloorToInt(kgRoom / it.weight_kg + 1e-4f);
-                            int n = Mathf.Min(left, Mathf.Min(colsFree * deep * maxLayers, byLoad));
-                            if (n <= 0) continue;
-
-                            int cols = Mathf.CeilToInt(n / (float)(deep * maxLayers));
-                            int layers = Mathf.CeilToInt(n / (float)(cols * deep));
-                            float w = cols * px;
-                            fl.UsedW += w;
-                            fl.Cells++;
-                            levelKg[(slot, level)] = lkg + n * it.weight_kg;
-                            shelfKg[slot] = skg + n * it.weight_kg;
-                            left -= n;
-                            lastUsed = Mathf.Max(lastUsed, o);
-                            rows.Add(new SlottingDto { item_id = it.item_id, shelf = StorageGrid.SlotId(slot), cell = $"L{level}-C{fl.Cells}",
-                                cell_size_cm = new[] { Mathf.Round(w * 10f) / 10f, spec.LevelHeightCm(level), spec.InnerDepthCm },
-                                zone = it.cold ? "cold" : "ambient", qty = n, layers = layers, face = face == 1 ? "B" : "A" });
-                        }
-                }
-                if (left > 0) unplaced.Add($"{it.name} {left}개");
+                if (!faceLevels.TryGetValue((slot, face, level), out var f)) faceLevels[(slot, face, level)] = f = new FaceLevel();
+                return f;
             }
-            start = lastUsed + 1;   // 다음 등급은 이 등급이 쓴 선반 뒤부터
+            var levelKg = new Dictionary<(int, int), float>();   // (선반, 단) 양면 합
+            var shelfKg = new Dictionary<int, float>();
+
+            int start = 0, lastUsed = -1;
+            foreach (string grade in new[] { "A", "B", "C" })
+            {
+                var group = items.FindAll(it => it.grade == grade && StorageGrid.ZoneByName(it.cold ? "cold" : "ambient") == zone);
+                group.Sort((a, b) => b.weight_kg.CompareTo(a.weight_kg));
+                foreach (var it in group)
+                {
+                    if (SlottingRules.IsPallet(it)) { pallet.Add(it.name); continue; }
+                    int left = it.qty;
+                    int deep = SlottingRules.Rows(it, spec);
+                    float px = SlottingRules.PitchX(it);
+                    var levels = LevelOrder(it, spec);
+                    if (deep < 1 || levels.Count == 0 || px > spec.InnerWidthCm) { unplaced.Add(it.name); continue; }
+
+                    for (int o = start; o < order.Count && left > 0; o++)
+                    {
+                        int slot = order[o];
+                        int laneFace = zone.LaneFace(slot);
+                        foreach (int face in new[] { laneFace, 1 - laneFace })
+                            foreach (int level in levels)
+                            {
+                                if (left <= 0) break;
+                                var fl = At(slot, face, level);
+                                levelKg.TryGetValue((slot, level), out float lkg);
+                                shelfKg.TryGetValue(slot, out float skg);
+                                int maxLayers = SlottingRules.MaxLayers(it, spec, level);
+                                int colsFree = SlottingRules.Cols(it, spec.InnerWidthCm - fl.UsedW);
+                                float kgRoom = Mathf.Min(spec.LevelLoadKg(level) - lkg, RackSpec.MaxGoodsKg - skg);
+                                int byLoad = Mathf.FloorToInt(kgRoom / it.weight_kg + 1e-4f);
+                                int n = Mathf.Min(left, Mathf.Min(colsFree * deep * maxLayers, byLoad));
+                                if (n <= 0) continue;
+
+                                int cols = Mathf.CeilToInt(n / (float)(deep * maxLayers));
+                                int layers = Mathf.CeilToInt(n / (float)(cols * deep));
+                                float w = cols * px;
+                                fl.UsedW += w;
+                                fl.Cells++;
+                                levelKg[(slot, level)] = lkg + n * it.weight_kg;
+                                shelfKg[slot] = skg + n * it.weight_kg;
+                                left -= n;
+                                lastUsed = Mathf.Max(lastUsed, o);
+                                rows.Add(new SlottingDto { item_id = it.item_id, shelf = zone.SlotId(slot), cell = $"L{level}-C{fl.Cells}",
+                                    cell_size_cm = new[] { Mathf.Round(w * 10f) / 10f, spec.LevelHeightCm(level), spec.InnerDepthCm },
+                                    zone = zone.Name, qty = n, layers = layers, face = face == 1 ? "B" : "A" });
+                            }
+                    }
+                    if (left > 0) unplaced.Add($"{it.name} {left}개");
+                }
+                start = lastUsed + 1;   // 다음 등급은 이 등급이 쓴 선반 뒤부터
+            }
         }
 
         string dir = Path.Combine(Application.dataPath, "StreamingAssets", "mock");

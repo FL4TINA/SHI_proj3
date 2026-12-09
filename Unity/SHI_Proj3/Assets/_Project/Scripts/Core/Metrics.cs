@@ -425,9 +425,9 @@ public static class Metrics
             sum.Units += s.Qty;
             if (byId.TryGetValue(s.item_id, out ItemDto it) && SlottingRules.HasDims(it)) goodsCm3 += ItemVolume(it) * s.Qty;
 
-            int slot = StorageGrid.IndexOf(s.shelf);
-            if (slot < 0) continue;
-            float d = Mathf.Min(StorageGrid.DistanceToStop(slot, CenterLayout.InboundStop), StorageGrid.DistanceToStop(slot, CenterLayout.PickingStop));
+            GridZone zone = StorageGrid.ZoneOfShelf(s.shelf);   // 구역마다 자기 스테이션까지
+            if (zone == null) continue;
+            float d = zone.DistanceToNearestStop(zone.IndexOf(s.shelf));
             tripAll += d; nAll++;
             if (it != null && it.grade == "A") { tripA += d; nA++; }
         }

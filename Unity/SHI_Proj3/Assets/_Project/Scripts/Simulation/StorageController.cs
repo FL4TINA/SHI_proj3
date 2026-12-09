@@ -23,6 +23,8 @@ public class StorageController : MonoBehaviour
     public enum ShelfState { Parked, Fetching, Carrying, AtStation, Returning }
     public enum Station { Inbound, Picking }
 
+    [Tooltip("이 컨트롤러가 맡는 구역: ambient(상온) | cold(냉동). 구역마다 컨트롤러·AGV가 따로다 (구역 밖으로 안 나감)")]
+    [SerializeField] string zone = "ambient";
     [SerializeField] GameObject rackPrefab;               // SM_GtpRack (FBX)
     [SerializeField] List<AgvShelfCarrier> agvs = new();
     [SerializeField] float stationDwell = 5f;             // 스테이션 작업 시간 s (작업자가 없을 때)
@@ -44,6 +46,9 @@ public class StorageController : MonoBehaviour
     /// <summary>지금 그리는 진열 결과 (없으면 null)</summary>
     public ShelfContents Contents => contents;
     public IReadOnlyList<AgvShelfCarrier> Agvs => agvs;
+    /// <summary>이 컨트롤러의 구역 (칸 번호·경로·정차 칸이 모두 이 구역 기준)</summary>
+    public GridZone Grid => grid ??= StorageGrid.ZoneByName(zone);
+    GridZone grid;
     public int Selected { get; private set; } = -1;
     public event Action<int> StateChanged;               // 칸 index
 
@@ -54,13 +59,13 @@ public class StorageController : MonoBehaviour
     int parkedCount;
     bool dirty = true;
 
-    readonly ShelfState[] states = new ShelfState[StorageGrid.SlotCount];
-    readonly bool[] away = new bool[StorageGrid.SlotCount];          // 인스턴싱에서 빼고 GameObject로 그리는 칸
+    ShelfState[] states;
+    bool[] away;                                                    // 인스턴싱에서 빼고 GameObject로 그리는 칸
     readonly Dictionary<int, Transform> spawned = new();
     readonly bool[] stationBusy = new bool[2];      // 정차 칸에 선반이 있거나 들어가는 중
     readonly int[] tickets = new int[2];            // 대기 줄 자리를 맡은 AGV 수 (선반 가지러 가는 중 포함, 최대 StationQueueCells)
     // 대기 칸 주인 [스테이션, 칸] (0번 = 정차 칸 바로 옆). 칸은 옆 칸이 비었을 때만 옮겨 가므로 줄 안에서 서로 지나치지 않는다
-    readonly AgvShelfCarrier[,] cells = new AgvShelfCarrier[2, CenterLayout.StationQueueCells];
+    AgvShelfCarrier[,] cells;
     readonly int[] stationClaims = new int[2];    // 이 스테이션으로 가는 중이거나 작업 중인 일 수 (대기 줄 포함)
     readonly Dictionary<AgvShelfCarrier, int> jobs = new();
     // 쉬는 AGV가 없을 때 들어온 호출. 선반을 반납한 AGV가 주차 자리로 돌아가지 않고 그 자리에서 바로 이어받는다
@@ -79,18 +84,18 @@ public class StorageController : MonoBehaviour
 
     // ───────────── 상태 조회 (대시보드용) ─────────────
 
-    public ShelfState StateOf(int slot) => slot >= 0 ? states[slot] : ShelfState.Parked;
+    public ShelfState StateOf(int slot) => slot >= 0 && states != null ? states[slot] : ShelfState.Parked;
 
     /// <summary>지금 선반 위치 (들려 다니는 중이면 그 위치)</summary>
     public Vector3 ShelfPosition(int slot) =>
-        spawned.TryGetValue(slot, out Transform t) && t != null ? t.position : StorageGrid.SlotCenter(slot);
+        spawned.TryGetValue(slot, out Transform t) && t != null ? t.position : Grid.SlotCenter(slot);
 
-    public static Vector3 StopOf(Station s) => s == Station.Inbound ? CenterLayout.InboundStop : CenterLayout.PickingStop;
+    public Vector3 StopOf(Station s) => Grid.StopOf(s == Station.Inbound);
 
     /// <summary>스테이션 앞 대기 칸 i (0 = 정차 칸 바로 옆)</summary>
-    public static Vector3 QueueOf(Station s, int i = 0) => StopOf(s) + CenterLayout.StationQueueOffset * (i + 1);
+    public Vector3 QueueOf(Station s, int i = 0) => Grid.QueueOf(s == Station.Inbound, i);
 
-    bool QueueFull(Station s) => tickets[(int)s] >= CenterLayout.StationQueueCells;
+    bool QueueFull(Station s) => tickets[(int)s] >= Grid.QueueCells;
 
     public static string StationName(Station s) => s == Station.Inbound ? "입고 스테이션" : "피킹 스테이션";
 
@@ -106,6 +111,10 @@ public class StorageController : MonoBehaviour
 
     void OnEnable()
     {
+        grid = StorageGrid.ZoneByName(zone);
+        states = new ShelfState[grid.SlotCount];
+        away = new bool[grid.SlotCount];
+        cells = new AgvShelfCarrier[2, grid.QueueCells];
         BuildParts();
         dirty = true;
         rng = new System.Random(ambientSeed);
@@ -121,7 +130,7 @@ public class StorageController : MonoBehaviour
     Vector3 ParkingOf(AgvShelfCarrier agv)
     {
         int i = agvs.IndexOf(agv);
-        return StorageGrid.ParkingSpots[Mathf.Clamp(i, 0, StorageGrid.ParkingSpots.Length - 1)];
+        return Grid.ParkingSpots[Mathf.Clamp(i, 0, Grid.ParkingSpots.Length - 1)];
     }
 
     IEnumerator ParkJob(AgvShelfCarrier agv)
@@ -135,7 +144,7 @@ public class StorageController : MonoBehaviour
     IEnumerator Park(AgvShelfCarrier agv)
     {
         agv.Status = "주차 자리로";
-        yield return agv.DriveRoute(StorageGrid.Route(OnLane(agv.transform.position), ParkingOf(agv)));
+        yield return agv.DriveRoute(Grid.Route(OnLane(agv.transform.position), ParkingOf(agv)));
         agv.Status = "대기";
     }
 
@@ -156,9 +165,9 @@ public class StorageController : MonoBehaviour
     {
         dirty = false;
         parkedCount = 0;
-        var slotMatrices = new List<Matrix4x4>(StorageGrid.SlotCount);
-        for (int s = 0; s < StorageGrid.SlotCount; s++)
-            if (!away[s]) slotMatrices.Add(Matrix4x4.TRS(StorageGrid.SlotCenter(s), StorageGrid.RackRotation, Vector3.one));
+        var slotMatrices = new List<Matrix4x4>(Grid.SlotCount);
+        for (int s = 0; s < Grid.SlotCount; s++)
+            if (!away[s]) slotMatrices.Add(Matrix4x4.TRS(Grid.SlotCenter(s), GridZone.RackRotation, Vector3.one));
         parkedCount = slotMatrices.Count;
 
         RebuildBoxMatrices();
@@ -234,7 +243,7 @@ public class StorageController : MonoBehaviour
         foreach (int slot in contents.Slots)
         {
             if (away[slot]) continue;
-            Matrix4x4 rack = Matrix4x4.TRS(StorageGrid.SlotCenter(slot), StorageGrid.RackRotation, Vector3.one);
+            Matrix4x4 rack = Matrix4x4.TRS(Grid.SlotCenter(slot), GridZone.RackRotation, Vector3.one);
             foreach (var b in contents.BoxesOf(slot))
                 boxMatrices[MaterialIndex(b)].Add(rack * Matrix4x4.TRS(b.Center, Quaternion.identity, b.Size));
         }
@@ -294,11 +303,11 @@ public class StorageController : MonoBehaviour
     /// <summary>화면 클릭 광선 → 선반 칸. 들려 다니는 선반도 맞힌다</summary>
     public int Pick(Ray ray)
     {
-        StorageGrid.Raycast(ray, away, out int best, out float bestDist);
+        Grid.Raycast(ray, away, out int best, out float bestDist);
         foreach (var kv in spawned)
         {
             if (kv.Value == null) continue;
-            if (StorageGrid.RackBounds(kv.Value.position).IntersectRay(ray, out float d) && d < bestDist) { bestDist = d; best = kv.Key; }
+            if (GridZone.RackBounds(kv.Value.position).IntersectRay(ray, out float d) && d < bestDist) { bestDist = d; best = kv.Key; }
         }
         return best;
     }
@@ -319,7 +328,7 @@ public class StorageController : MonoBehaviour
     {
         var root = new GameObject("ShelfHighlight").transform;
         root.SetParent(transform, false);
-        Vector3 size = StorageGrid.RackSize + new Vector3(0.08f, 0.08f, 0.08f);
+        Vector3 size = GridZone.RackSize + new Vector3(0.08f, 0.08f, 0.08f);
         const float t = 0.04f;
         // x 방향 4개, y 방향 4개, z 방향 4개
         for (int a = 0; a < 3; a++)
@@ -352,7 +361,7 @@ public class StorageController : MonoBehaviour
         if (!Application.isPlaying || slot < 0 || states[slot] != ShelfState.Parked) return false;
         if (face < 0) face = AutoFace(slot);
         stationClaims[(int)station]++;
-        AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(slot));
+        AgvShelfCarrier agv = NearestIdle(Grid.AccessPoint(slot));
         if (agv != null) StartCoroutine(Job(agv, slot, station, face));
         else
         {
@@ -370,7 +379,7 @@ public class StorageController : MonoBehaviour
         for (int i = 0; i < waiting.Count; i++)
         {
             if (needFreeQueue && QueueFull(waiting[i].station)) continue;
-            float sq = (StorageGrid.AccessPoint(waiting[i].slot) - near).sqrMagnitude;
+            float sq = (Grid.AccessPoint(waiting[i].slot) - near).sqrMagnitude;
             if (sq < bestSq) { bestSq = sq; best = i; }
         }
         return best;
@@ -381,9 +390,9 @@ public class StorageController : MonoBehaviour
     {
         while (waiting.Count > 0)
         {
-            int k = NearestWaiting(StorageGrid.AccessPoint(waiting[0].slot), false);
+            int k = NearestWaiting(Grid.AccessPoint(waiting[0].slot), false);
             var w = waiting[k];
-            AgvShelfCarrier agv = NearestIdle(StorageGrid.AccessPoint(w.slot));
+            AgvShelfCarrier agv = NearestIdle(Grid.AccessPoint(w.slot));
             if (agv == null) return;
             waiting.RemoveAt(k);
             StartCoroutine(Job(agv, w.slot, w.station, w.face));
@@ -437,7 +446,7 @@ public class StorageController : MonoBehaviour
         // 선택한 선반은 사용자가 부를 수 있게 남겨 둔다
         for (int tries = 0; tries < 20; tries++)
         {
-            int slot = useStocked ? stocked[rng.Next(stocked.Count)] : rng.Next(StorageGrid.SlotCount);
+            int slot = useStocked ? stocked[rng.Next(stocked.Count)] : rng.Next(Grid.SlotCount);
             if (slot == Selected || states[slot] != ShelfState.Parked) continue;
             Call(slot, station, contents != null && contents.BoxesOf(slot).Count > 0 ? -1 : rng.Next(2));
             return;
@@ -456,9 +465,9 @@ public class StorageController : MonoBehaviour
     {
         agv.Busy = true;
         jobs[agv] = slot;
-        string id = StorageGrid.SlotId(slot);
-        Vector3 access = StorageGrid.AccessPoint(slot);
-        Vector3 center = StorageGrid.SlotCenter(slot);
+        string id = Grid.SlotId(slot);
+        Vector3 access = Grid.AccessPoint(slot);
+        Vector3 center = Grid.SlotCenter(slot);
         Vector3 stop = StopOf(station);
         SetState(slot, ShelfState.Fetching);
 
@@ -470,7 +479,7 @@ public class StorageController : MonoBehaviour
 
         // 1) 선반 앞 레인까지 → 선반 밑으로 (AGV는 레인 위 어딘가에 있다)
         agv.Status = $"{id} 가지러 가는 중";
-        yield return agv.DriveRoute(StorageGrid.Route(OnLane(agv.transform.position), access));
+        yield return agv.DriveRoute(Grid.Route(OnLane(agv.transform.position), access));
         yield return agv.Drive(center);
 
         // 2) 인스턴싱에서 빼고 진짜 선반으로 바꿔 들어 올림
@@ -487,11 +496,11 @@ public class StorageController : MonoBehaviour
         // 맨 뒤가 줄 밖이면(앞 차들이 아직 안 당겨 옴) 빈 칸 중 가장 먼 칸. 표를 받았으니 빈 칸은 반드시 있다.
         // 그 뒤로는 바로 앞 칸이 비면 한 칸씩 옆으로 당기고, 0번 칸에서 정차 칸이 비면 들어간다
         int cell = 0;
-        for (int i = 0; i < CenterLayout.StationQueueCells; i++) if (cells[st, i] != null) cell = i + 1;
-        if (cell >= CenterLayout.StationQueueCells)
-            for (int i = CenterLayout.StationQueueCells - 1; i >= 0; i--) if (cells[st, i] == null) { cell = i; break; }
+        for (int i = 0; i < Grid.QueueCells; i++) if (cells[st, i] != null) cell = i + 1;
+        if (cell >= Grid.QueueCells)
+            for (int i = Grid.QueueCells - 1; i >= 0; i--) if (cells[st, i] == null) { cell = i; break; }
         cells[st, cell] = agv;
-        yield return agv.DriveRoute(StorageGrid.RouteToStop(slot, QueueOf(station, cell)));
+        yield return agv.DriveRoute(Grid.RouteToStop(slot, QueueOf(station, cell)));
         while (true)
         {
             if (cell == 0 && !stationBusy[st]) break;
@@ -525,12 +534,12 @@ public class StorageController : MonoBehaviour
         // 4) 반납: 정차 칸에서 앞 레인으로 후진 → 칸 앞 레인 → 칸 밑 → 내리기 → 후진
         SetState(slot, ShelfState.Returning);
         agv.Status = $"{id} 제자리로 반납 중";
-        Vector3 frontLane = new(stop.x, 0f, StorageGrid.FrontLaneZ);
+        Vector3 frontLane = new(stop.x, 0f, Grid.FrontLaneZ);
         // 빠지기 시작할 때 정차 칸을 놓아 준다 → 대기 칸 AGV가 바로 옆으로 들어옴 (서로 닿는 건 예약이 막는다)
         stationBusy[st] = false;
         yield return agv.Back(frontLane);
         stationClaims[(int)station]--;
-        yield return agv.DriveRoute(StorageGrid.Route(frontLane, access));
+        yield return agv.DriveRoute(Grid.Route(frontLane, access));
         yield return agv.Drive(center);
         agv.Status = "선반 내리는 중";
         yield return agv.Drop();
@@ -554,25 +563,22 @@ public class StorageController : MonoBehaviour
     }
 
     /// <summary>AGV 위치를 가장 가까운 가로 레인 위로 (시작 위치가 레인에서 조금 벗어나 있어도 경로가 맞게)</summary>
-    static Vector3 OnLane(Vector3 p)
+    Vector3 OnLane(Vector3 p)
     {
-        float best = float.MaxValue, z = p.z;
-        foreach (float lz in StorageGrid.HorizontalLaneZs())
-            if (Mathf.Abs(lz - p.z) < best) { best = Mathf.Abs(lz - p.z); z = lz; }
-        return new Vector3(p.x, 0f, z);
+        return Grid.OnLane(p);
     }
 
     Transform Spawn(int slot)
     {
         if (spawned.TryGetValue(slot, out Transform t) && t != null) return t;
-        var go = Instantiate(rackPrefab, StorageGrid.SlotCenter(slot), StorageGrid.RackRotation, transform);
-        go.name = StorageGrid.SlotId(slot);
+        var go = Instantiate(rackPrefab, Grid.SlotCenter(slot), GridZone.RackRotation, transform);
+        go.name = Grid.SlotId(slot);
         var spec = RackSpec.Gtp;
         go.AddComponent<CarriableShelf>().Init(Units.CmToM(spec.UndersideCm), new Vector2(Units.CmToM(spec.OuterWidthCm), Units.CmToM(spec.OuterDepthCm)));
         // 들려 다니는 선반도 1인칭이 뚫고 지나가지 않게 (제자리 선반은 CenterGraybox의 블록 벽이 막음)
         var col = go.AddComponent<BoxCollider>();
-        col.size = StorageGrid.RackSize;
-        col.center = Vector3.up * StorageGrid.RackSize.y / 2f;
+        col.size = GridZone.RackSize;
+        col.center = Vector3.up * GridZone.RackSize.y / 2f;
         BuildBoxChildren(slot, go.transform);
         spawned[slot] = go.transform;
         away[slot] = true;

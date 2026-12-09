@@ -11,42 +11,48 @@ using UnityEngine;
 ///   가로: 앞 레인(19.4) +x(왼→오), 그다음부터 −x, +x … 번갈아, 맨 뒤 레인(41.0)은 −x
 ///   세로: 왼쪽 둘레(−21.6) −z(뒤→앞), 오른쪽 둘레(+21.6) +z, 안쪽 −12.6 +z, −4.2 −z, 4.2 +z, 12.6 −z
 ///   → 둘레가 반시계 고리(앞 +x → 오른쪽 +z → 뒤 −x → 왼쪽 −z)이고 모든 가로 레인이 둘레에서 둘레로 이어져 어디서든 어디로든 갈 수 있다.
-/// 둘레 바깥(|x| > 21.6, 주차 자리로 가는 짧은 가지)은 양방향 (주인 AGV만 씀).
+/// 둘레 바깥(둘레 레인보다 바깥 x, 또는 뒤 레인보다 뒤 z — 주차 자리로 가는 짧은 가지)은 양방향 (주인 AGV만 씀).
+/// 구역(GridZone)마다 하나씩. 상온 구역 숫자는 위 설명 그대로, 냉동 구역은 블록 1열이라 세로 레인이 둘레 2개뿐이다.
 /// 칸 접근점·정차 칸 앞·주차 자리 같은 임의의 점은 그 점이 놓인 레인에 마디로 끼워 넣는다.
 /// </summary>
-public static class LaneNetwork
+public sealed class LaneNetwork
 {
-    public const float PerimeterX = StorageGrid.XMax + StorageGrid.LaneWidth;   // 21.6
     const float Eps = 0.05f;
 
-    static float[] zs, xs;
+    readonly GridZone zone;
+    float[] zs, xs;
+
+    public LaneNetwork(GridZone zone) { this.zone = zone; }
 
     /// <summary>가로 레인 z (오름차순)</summary>
-    public static float[] Zs => zs ??= Sorted(StorageGrid.HorizontalLaneZs());
+    public float[] Zs => zs ??= Sorted(zone.HorizontalLaneZs());
 
     /// <summary>세로 레인 x (오름차순, 양 끝이 둘레)</summary>
-    public static float[] Xs
+    public float[] Xs
     {
         get
         {
             if (xs != null) return xs;
-            var list = new List<float>(StorageGrid.VerticalLaneXs()) { -PerimeterX, PerimeterX };
+            var list = new List<float>(zone.VerticalLaneXs()) { zone.PerimeterLeft, zone.PerimeterRight };
             return xs = Sorted(list.ToArray());
         }
     }
 
     /// <summary>가로 레인 k의 진행 방향 (+1 = +x, −1 = −x)</summary>
-    public static int HorizontalDir(int k) => k == Zs.Length - 1 ? -1 : k % 2 == 0 ? 1 : -1;
+    public int HorizontalDir(int k) => k == Zs.Length - 1 ? -1 : k % 2 == 0 ? 1 : -1;
 
     /// <summary>세로 레인 m의 진행 방향 (+1 = +z, −1 = −z)</summary>
-    public static int VerticalDir(int m) => m == 0 ? -1 : m == Xs.Length - 1 ? 1 : m % 2 == 1 ? 1 : -1;
+    public int VerticalDir(int m) => m == 0 ? -1 : m == Xs.Length - 1 ? 1 : m % 2 == 1 ? 1 : -1;
 
     static float[] Sorted(float[] a) { System.Array.Sort(a); return a; }
+
+    /// <summary>레인망 바깥 가지 (주차 자리 쪽) 위의 점인가</summary>
+    bool OnSpur(Vector2 n) => n.x < zone.PerimeterLeft - Eps || n.x > zone.PerimeterRight + Eps || n.y > Zs[Zs.Length - 1] + Eps;
 
     /// <summary>
     /// from → to 경로 (출발점 빼고, 꺾이는 점 + 도착점). 두 점 모두 레인 위에 있어야 한다. 못 찾으면 null
     /// </summary>
-    public static List<Vector3> Route(Vector3 from, Vector3 to)
+    public List<Vector3> Route(Vector3 from, Vector3 to)
     {
         // 마디: 레인 교차점 + 출발 + 도착 (겹치면 하나로)
         var nodes = new List<Vector2>();
@@ -112,7 +118,7 @@ public static class LaneNetwork
     }
 
     /// <summary>한 레인 위 마디를 좌표순으로 이어 방향대로 간선을 넣는다. 둘레 바깥 가지는 양방향</summary>
-    static void Link(List<Vector2> nodes, List<int>[] edges, System.Func<Vector2, bool> onLane, System.Func<Vector2, float> along, int dir)
+    void Link(List<Vector2> nodes, List<int>[] edges, System.Func<Vector2, bool> onLane, System.Func<Vector2, float> along, int dir)
     {
         var on = new List<int>();
         for (int i = 0; i < nodes.Count; i++) if (onLane(nodes[i])) on.Add(i);
@@ -120,7 +126,7 @@ public static class LaneNetwork
         for (int i = 0; i + 1 < on.Count; i++)
         {
             int a = on[i], b = on[i + 1];
-            bool spur = Mathf.Abs(nodes[a].x) > PerimeterX + Eps || Mathf.Abs(nodes[b].x) > PerimeterX + Eps;
+            bool spur = OnSpur(nodes[a]) || OnSpur(nodes[b]);
             if (spur || dir > 0) edges[a].Add(b);
             if (spur || dir < 0) edges[b].Add(a);
         }

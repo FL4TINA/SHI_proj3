@@ -29,8 +29,12 @@ public class ShelfContents
     public IEnumerable<int> Slots => bySlot.Keys;
     public int ShelfCount => bySlot.Count;
 
-    public ShelfContents(IReadOnlyList<SlottingDto> slotting, IReadOnlyList<ItemDto> itemList, RackSpec spec)
+    /// <summary>이 내용물이 속한 구역 (선반 번호는 이 구역 기준, 다른 구역 선반 줄은 건너뜀)</summary>
+    public GridZone Zone { get; }
+
+    public ShelfContents(IReadOnlyList<SlottingDto> slotting, IReadOnlyList<ItemDto> itemList, RackSpec spec, GridZone zone = null)
     {
+        Zone = zone ?? StorageGrid.Ambient;
         if (itemList != null) foreach (var it in itemList) if (it?.item_id != null) items[it.item_id] = it;
         if (slotting == null) return;
 
@@ -38,7 +42,7 @@ public class ShelfContents
         var groups = new Dictionary<(int slot, int face, int level), List<SlottingDto>>();
         foreach (var s in slotting)
         {
-            int slot = StorageGrid.IndexOf(s?.shelf);
+            int slot = Zone.IndexOf(s?.shelf);
             int level = Metrics.LevelOfCell(s?.cell);
             if (slot < 0 || level < 1 || level > spec.Levels) continue;
             var key = (slot, s.Face, level);
@@ -102,7 +106,7 @@ public class ShelfContents
     public int FaceOf(int slot, string itemId)
     {
         if (itemId == null || !facesOfItem.TryGetValue((slot, itemId), out int bits)) return -1;
-        return bits == 3 ? StorageGrid.LaneFace(slot) : bits == 2 ? 1 : 0;
+        return bits == 3 ? Zone.LaneFace(slot) : bits == 2 ? 1 : 0;
     }
 
     /// <summary>이 선반의 B면에만 물품이 있는가 (스테이션에서 돌려 보여 줄지 정할 때)</summary>
