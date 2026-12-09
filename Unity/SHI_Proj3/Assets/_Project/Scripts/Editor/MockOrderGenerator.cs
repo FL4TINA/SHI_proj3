@@ -6,7 +6,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// P10 출고 흐름 mock: 주문(packing.json) → 롤테이너 적재 계획(loading_RC-10.json)을 만든다.
+/// P10 출고 흐름 mock: 주문(packing.json) → 롤테이너 적재 계획(1층 상온 loading_RC-10.json, 2층 냉동 loading_RC-10-F.json)을 만든다.
 /// Generate Mock Slotting 다음에 돌린다 (진열된 SKU에서만 주문을 고르므로). 메뉴: Tools ▸ P10 ▸ Generate Mock Orders
 /// 팀 포장·적재 엔진이 나오기 전 임시 "엔진"이다.
 ///
@@ -20,8 +20,9 @@ using UnityEngine;
 /// 4. items.json에 상자마다 출고 물품(station "outbound", item_id = 택배 ID)을 붙인다 (출고 확인 표시용)
 ///
 /// 냉동품 (2026-12-09 결정): 주문에 냉동(cold) SKU가 있으면 택배를 나눈다 — 상온품은 규격 상자(O-…),
-///   냉동품은 보냉 상자(ColdPackSpec, O-…-F). 냉동 전용 차량이 없으므로 둘 다 같은 롤테이너에 싣는다.
-///   한 주문의 택배는 함께 싣는다 (하나라도 안 들어가면 그 주문은 뺀다). packing.json은 택배마다 한 줄.
+///   냉동품은 보냉 상자(ColdPackSpec, O-…-F). 냉동은 2층 전용 층에서 따로 출고하므로 (2층 출고 도크, 2026-12-09 변경)
+///   보냉 택배는 2층 롤테이너(ColdContainer)에, 상온 택배는 1층 롤테이너(Container)에 싣는다.
+///   한 주문의 택배는 함께 싣는다 (어느 롤테이너든 하나라도 안 들어가면 그 주문은 뺀다). packing.json은 택배마다 한 줄.
 /// </summary>
 public static class MockOrderGenerator
 {
@@ -37,6 +38,7 @@ public static class MockOrderGenerator
     const float MaxHeightCm = 120f;     // 로봇팔이 위에서 내려놓을 수 있는 높이 (롤테이너 내부 160)
     static readonly float[] Margin = { 1.1f, 1.15f, 1.3f };
     static readonly Vector3 Inner = new(100f, 160f, 80f);   // 롤테이너 내부 [x, y, z] cm (CLAUDE.md)
+    public const string Container = "RC-10", ColdContainer = "RC-10-F";   // 1층 상온 / 2층 냉동 (보냉 롤테이너)
 
     [System.Serializable] class BoxRow { public string box; public float[] box_size_cm; }
     [System.Serializable] class BoxList { public BoxRow[] boxes; }
@@ -128,7 +130,8 @@ public static class MockOrderGenerator
         //    한 주문의 택배가 다 들어가야 그 주문을 싣는다: 하나라도 못 놓은 주문은 빼고 처음부터 다시 (빠지는 주문이 없을 때까지)
         orders.Sort((a, b) => a.Fragile != b.Fragile ? a.Fragile.CompareTo(b.Fragile) : b.MaxKg.CompareTo(a.MaxKg));
         var excluded = new HashSet<Order>();
-        var placed = new List<Parcel>();
+        var placed = new List<Parcel>();        // 1층 상온 롤테이너
+        var placedCold = new List<Parcel>();    // 2층 보냉 롤테이너
         var placedOrders = new List<Order>();
         for (int round = 0; round < orders.Count; round++)
         {
@@ -139,8 +142,13 @@ public static class MockOrderGenerator
             queue.Sort((a, b) => a.Fragile != b.Fragile ? a.Fragile.CompareTo(b.Fragile) : b.Kg.CompareTo(a.Kg));
 
             placed.Clear();
+            placedCold.Clear();
             var failed = new HashSet<Parcel>();
-            foreach (var p in queue) { if (Place(p, placed)) placed.Add(p); else failed.Add(p); }
+            foreach (var p in queue)
+            {
+                var into = p.Cold ? placedCold : placed;
+                if (Place(p, into)) into.Add(p); else failed.Add(p);
+            }
             if (failed.Count == 0) break;
             foreach (var o in placedOrders) if (o.Parcels.Exists(failed.Contains)) excluded.Add(o);
         }
@@ -150,7 +158,7 @@ public static class MockOrderGenerator
         var orderOf = new Dictionary<Parcel, Order>();
         foreach (var o in placedOrders) foreach (var p in o.Parcels) orderOf[p] = o;
         var numbered = new HashSet<Order>();
-        foreach (var p in placed)   // 놓인 순서대로 주문 번호
+        foreach (var p in Concat(placed, placedCold))   // 놓인 순서대로 주문 번호 (상온 롤테이너 먼저)
         {
             var o = orderOf[p];
             if (!numbered.Add(o)) continue;
@@ -161,24 +169,56 @@ public static class MockOrderGenerator
 
         // 쓰기
         var packing = new StringBuilder("[\n");
-        var plan = new List<PlacementDto>();
-        for (int k = 0; k < placed.Count; k++)
+        var all = Concat(placed, placedCold);
+        for (int k = 0; k < all.Count; k++)
         {
-            var p = placed[k];
+            var p = all[k];
             var ids = p.Items.ConvertAll(i => "\"" + i.item_id + "\"");
             packing.Append($"  {{\"order_id\": \"{OrderOf(p)}\", \"parcel\": \"{p.Id}\", \"zone\": \"{(p.Cold ? "cold" : "ambient")}\", " +
                            $"\"items\": [{string.Join(", ", ids)}], \"box\": \"{p.Box.box}\", " +
-                           $"\"box_size_cm\": {A(p.Dims)}, \"fill_ratio\": {F(p.Fill)}}}{(k < placed.Count - 1 ? "," : "")}\n");
-            plan.Add(new PlacementDto { order = k + 1, parcel = p.Id, dims_cm = p.Dims, pos_cm = new[] { p.Pos.x, p.Pos.y, p.Pos.z },
-                rot_deg = p.Rot, weight_kg = Mathf.Round(p.Kg * 10f) / 10f, fragile = p.Fragile });
-            items.Add(new ItemDto { item_id = p.Id, station = "outbound", dims_cm = p.Dims, weight_kg = plan[k].weight_kg,
+                           $"\"box_size_cm\": {A(p.Dims)}, \"fill_ratio\": {F(p.Fill)}}}{(k < all.Count - 1 ? "," : "")}\n");
+            items.Add(new ItemDto { item_id = p.Id, station = "outbound", dims_cm = p.Dims, weight_kg = Mathf.Round(p.Kg * 10f) / 10f,
                 fragile = p.Fragile, cold = p.Cold, name = $"{(p.Cold ? "보냉 " : "")}{p.Box.box} 상자 ({p.Items.Count}품목)", n_images = 6 });
         }
         packing.Append("]\n");
 
-        var loading = new StringBuilder("{\n  \"container\": \"RC-10\",\n  \"camp\": \"camp-A\",\n  \"robot\": \"arm-1\",\n");
+        var plan = Plan(placed);
+        var coldPlan = Plan(placedCold);
+        var utf8 = new UTF8Encoding(false);
+        File.WriteAllText(Path.Combine(mock, "packing.json"), packing.ToString(), utf8);
+        File.WriteAllText(Path.Combine(mock, $"loading_{Container}.json"), LoadingJson(Container, "arm-1", plan, "1층 상온 롤테이너. parcel = packing.json의 parcel(O-…)"), utf8);
+        File.WriteAllText(Path.Combine(mock, $"loading_{ColdContainer}.json"), LoadingJson(ColdContainer, "arm-2", coldPlan, "2층 냉동 층 보냉 롤테이너. parcel = packing.json의 parcel(O-…-F)"), utf8);
+        File.WriteAllText(Path.Combine(mock, "items.json"), MockSlottingGenerator.ItemsJson(items), utf8);
+        AssetDatabase.Refresh();
+
+        // 검사 (지표는 Metrics에서만)
+        float fills = 0f; int coldN = placedCold.Count; foreach (var p in all) fills += p.Fill;
+        float maxH = 0f; foreach (var q in plan) maxH = Mathf.Max(maxH, Metrics.ToBox(q).Max.y);
+        Debug.Log($"[MockOrders] 주문 {placedOrders.Count}/{orders.Count} · 택배 {all.Count} (보냉 {coldN}, {ColdContainer} 적재율 {Metrics.FillRatio(coldPlan, Inner):P1}, 겹침 {Metrics.FindOverlaps(coldPlan).Count}) · 상자 채움 평균 {(all.Count > 0 ? fills / all.Count : 0f):P0} · " +
+                  $"적재율 {Metrics.FillRatio(plan, Inner):P1} · 높이 {maxH:0.#} cm · 겹침 {Metrics.FindOverlaps(plan).Count} · " +
+                  $"삐져나옴 {Metrics.FindOutOfBounds(plan, Inner).Count} · 받침 부족 {Metrics.FindUnsupported(plan).Count} · " +
+                  $"무거운 것 위 {Metrics.FindHeavyOnLight(plan).Count} · 파손주의 위 짐 {Metrics.FindLoadedFragile(plan).Count}");
+    }
+
+    static List<Parcel> Concat(List<Parcel> a, List<Parcel> b) { var r = new List<Parcel>(a); r.AddRange(b); return r; }
+
+    static List<PlacementDto> Plan(List<Parcel> placed)
+    {
+        var plan = new List<PlacementDto>();
+        for (int k = 0; k < placed.Count; k++)
+        {
+            var p = placed[k];
+            plan.Add(new PlacementDto { order = k + 1, parcel = p.Id, dims_cm = p.Dims, pos_cm = new[] { p.Pos.x, p.Pos.y, p.Pos.z },
+                rot_deg = p.Rot, weight_kg = Mathf.Round(p.Kg * 10f) / 10f, fragile = p.Fragile });
+        }
+        return plan;
+    }
+
+    static string LoadingJson(string container, string robot, List<PlacementDto> plan, string note)
+    {
+        var loading = new StringBuilder($"{{\n  \"container\": \"{container}\",\n  \"camp\": \"camp-A\",\n  \"robot\": \"{robot}\",\n");
         loading.Append($"  \"container_inner_cm\": [{F(Inner.x)}, {F(Inner.y)}, {F(Inner.z)}],\n");
-        loading.Append("  \"_note\": \"P10 출고 흐름용 (Editor/MockOrderGenerator). parcel = packing.json의 parcel(상온 O-…, 보냉 O-…-F), dims_cm = 상자 바깥 크기\",\n  \"placements\": [\n");
+        loading.Append($"  \"_note\": \"P10 출고 흐름용 (Editor/MockOrderGenerator). {note}, dims_cm = 상자 바깥 크기\",\n  \"placements\": [\n");
         for (int k = 0; k < plan.Count; k++)
         {
             var q = plan[k];
@@ -186,20 +226,7 @@ public static class MockOrderGenerator
                            $"\"rot_deg\": {q.rot_deg}, \"weight_kg\": {F(q.weight_kg)}, \"fragile\": {(q.fragile ? "true" : "false")}}}{(k < plan.Count - 1 ? "," : "")}\n");
         }
         loading.Append("  ]\n}\n");
-
-        var utf8 = new UTF8Encoding(false);
-        File.WriteAllText(Path.Combine(mock, "packing.json"), packing.ToString(), utf8);
-        File.WriteAllText(Path.Combine(mock, "loading_RC-10.json"), loading.ToString(), utf8);
-        File.WriteAllText(Path.Combine(mock, "items.json"), MockSlottingGenerator.ItemsJson(items), utf8);
-        AssetDatabase.Refresh();
-
-        // 검사 (지표는 Metrics에서만)
-        float fills = 0f; int coldN = 0; foreach (var p in placed) { fills += p.Fill; if (p.Cold) coldN++; }
-        float maxH = 0f; foreach (var q in plan) maxH = Mathf.Max(maxH, Metrics.ToBox(q).Max.y);
-        Debug.Log($"[MockOrders] 주문 {placedOrders.Count}/{orders.Count} · 택배 {placed.Count} (보냉 {coldN}) · 상자 채움 평균 {(placed.Count > 0 ? fills / placed.Count : 0f):P0} · " +
-                  $"적재율 {Metrics.FillRatio(plan, Inner):P1} · 높이 {maxH:0.#} cm · 겹침 {Metrics.FindOverlaps(plan).Count} · " +
-                  $"삐져나옴 {Metrics.FindOutOfBounds(plan, Inner).Count} · 받침 부족 {Metrics.FindUnsupported(plan).Count} · " +
-                  $"무거운 것 위 {Metrics.FindHeavyOnLight(plan).Count} · 파손주의 위 짐 {Metrics.FindLoadedFragile(plan).Count}");
+        return loading.ToString();
     }
 
     /// <summary>물품들이 들어가는 가장 작은 규격 상자. 없으면 null</summary>

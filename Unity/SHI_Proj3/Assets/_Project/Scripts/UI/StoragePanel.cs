@@ -439,6 +439,8 @@ public class StoragePanel : MonoBehaviour
             pressValid = false;
             Vector2 pos = mouse.position.ReadValue();
             if ((pos - pressPos).magnitude > clickSlopPx) return;
+            if (floorView == null) floorView = FindAnyObjectByType<FloorView>();
+            if (floorView != null && floorView.Upper) return;   // 2층을 보는 중: 1층 선반은 슬래브에 가려 있다
             int slot = storage.Pick(viewCamera.ScreenPointToRay(pos));
             if (slot >= 0) Select(slot);
         }
@@ -545,6 +547,8 @@ public class StoragePanel : MonoBehaviour
             shelfStatus.text = storage.StateOf(slot) != StorageController.ShelfState.Parked
                 ? "이미 움직이는 선반" : "호출할 수 없음";
     }
+
+    FloorView floorView;
 
     void ViewSelected(bool top)
     {

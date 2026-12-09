@@ -117,7 +117,9 @@ public class AgvShelfCarrier : MonoBehaviour
     AgvShelfCarrier BlockerOf(Rect r)
     {
         foreach (var o in fleet)
-            if (o != this && o != null && o.isActiveAndEnabled && Overlaps(r, o.Occupied)) return o;
+            if (o != this && o != null && o.isActiveAndEnabled
+                && Mathf.Abs(o.transform.position.y - transform.position.y) < 2.5f   // 다른 층(냉동 2층) AGV는 안 막는다
+                && Overlaps(r, o.Occupied)) return o;
         return null;
     }
 

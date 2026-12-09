@@ -16,10 +16,8 @@ using UnityEngine;
 /// 포장: 정해진 시간 뒤 토트·낱개가 사라지고 포장 JSON box_size_cm 크기 크라프트 상자가 출고 컨베이어 시작에 놓인다 (눕혀서, 긴 변이 진행 방향).
 /// 켜져 있는 동안 StorageController.PickingFed = true → 움직임 모드는 피킹 스테이션에 무작위 일을 주지 않는다.
 ///
-/// 냉동 택배 (2026-12-09): 계획의 parcel은 택배 ID (상온 = 주문 ID, 보냉 = 주문 ID + "-F", 포장 JSON zone = "cold").
-///   보냉 택배는 냉동 컨트롤러가 F- 선반을 전실 창구로 부르고 → 창구 토트 → 보냉 포장대(흰 보냉 상자) → 냉동 컨베이어
-///   → 출고 컨베이어 x 15.5에 옆으로 합류 (출고 확인 아치 x 18보다 위쪽). 상온·보냉 두 줄은 따로 움직이고,
-///   출고 컨베이어에 올라가는 순서만 계획 순서(mergeTurn)를 지킨다 → 로봇팔이 계획대로 받는다.
+/// 층마다 하나 (2026-12-09 냉동 전용 2층): 1층 = 상온 컨트롤러 + RC-10, 2층 = 냉동 컨트롤러 + RC-10-F (보냉 택배 O-…-F).
+///   경로(롤러·출고 컨베이어)는 1층 것과 같은 x, z에 높이만 floorY. 두 층은 따로 움직이고 각자 자기 로봇팔·롤테이너로 간다.
 /// </summary>
 public class OutboundFlow : MonoBehaviour, IParcelFeed
 {
@@ -28,10 +26,10 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     [SerializeField] LoadingPlayer loading;         // RC-10 계획 (parcel = 주문 id)
     [SerializeField] Material parcelMaterial;       // M_Kraft
     [SerializeField] Material fragileMaterial;      // M_ItemRed (파손주의 주문 상자)
-    [Header("냉동 (없으면 보냉 택배를 건너뜀)")]
-    [SerializeField] StorageController coldStorage; // zone = cold
-    [SerializeField] StationWorker coldWorker;      // 냉동 피킹 창구 작업자
-    [SerializeField] Material coldParcelMaterial;   // 보냉 상자 (흰 EPS)
+    [Header("층")]
+    [Tooltip("이 출고 줄의 바닥 높이 m (1층 0, 냉동 층 CenterLayout.FloorY). 롤러·출고 컨베이어 경로는 1층 것을 이만큼 올려 쓴다")]
+    [SerializeField] float floorY;
+    [SerializeField] string pickingToteName = "Tote_Picking";   // 피킹 스테이션 토트 (그레이박스 이름)
 
     [Header("흐름")]
     // TODO(팀 확정) 컨베이어 속도·포장 시간 → 출고 처리량 지표
@@ -49,20 +47,19 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     public string CurrentOrder { get; private set; }
     public event Action<PackingDto> PackedOrder;
 
-    /// <summary>피킹 한 줄 (상온 / 냉동): 컨트롤러·작업자·스테이션 토트와 그 줄 안의 순번</summary>
+    /// <summary>피킹 한 줄: 컨트롤러·작업자·스테이션 토트와 그 줄 안의 순번</summary>
     class Side
     {
         public StorageController Storage;
         public StationWorker Worker;
         public Transform Tote;
-        public bool Cold;
         public int InFlight;     // 불러서 아직 작업이 안 끝난 선반 수 (이 줄 주문 합)
         public int Seq;          // 이 줄에 들어온 주문 순번
         public int DepartTurn;   // 다음에 토트가 떠날 차례 (이 줄 순서)
         public int AtStation;    // 스테이션 토트 자리에 놓인 낱개 수 (놓을 자리 계산)
     }
 
-    /// <summary>컨베이어 위 택배 표: 포장 줄 + 계획 전체 순번 (출고 컨베이어 합류 순서)</summary>
+    /// <summary>컨베이어 위 택배 표: 포장 줄 + 계획 순번</summary>
     class Parcel
     {
         public PackingDto Order;
@@ -70,14 +67,13 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     }
 
     readonly Dictionary<string, PackingDto> orders = new();   // 택배 ID → 포장 줄
-    ConveyorLine roller, belt, coldBelt;
-    CargoLift liftOut;
-    float checkS, mergeS;
+    ConveyorLine roller, belt;
+    float checkS;
     Mesh cube;
-    bool packing, coldPacking;
-    int picking;           // 피킹 중인 택배 수 (두 줄 합)
+    bool packing;
+    int picking;           // 피킹 중인 택배 수
     int mergeTurn;         // 다음에 출고 컨베이어에 올라갈 계획 순번
-    Side ambientSide, coldSide;
+    Side side;
 
     async void Start()
     {
@@ -85,26 +81,15 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         cube = tmp.GetComponent<MeshFilter>().sharedMesh;
         Destroy(tmp);
 
-        roller = new ConveyorLine(CenterLayout.PickingConveyor, rollerSpeed, 0.1f);
+        roller = new ConveyorLine(Raise(CenterLayout.PickingConveyor), rollerSpeed, 0.1f) { BeltY = floorY + CenterLayout.BeltTopY };
         roller.StopAt = roller.Length;
         // 피킹 토트는 롤러 시작에 놓여 있다 (CenterGraybox.ToteAt atEnd: false) → 그 자리에서 출발
-        belt = new ConveyorLine(CenterLayout.OutboundConveyor, beltSpeed, 0.2f);
+        belt = new ConveyorLine(Raise(CenterLayout.OutboundConveyor), beltSpeed, 0.2f) { BeltY = floorY + CenterLayout.BeltTopY };
         belt.StopAt = belt.Length;
         checkS = belt.Project(CenterLayout.Stages[4].Position);   // 5 출고 확인 부스
-        var t = GameObject.Find("Tote_Picking");
-        ambientSide = new Side { Storage = storage, Worker = worker, Tote = t != null ? t.transform : null };
+        var t = GameObject.Find(pickingToteName);
+        side = new Side { Storage = storage, Worker = worker, Tote = t != null ? t.transform : null };
         if (storage != null) storage.PickingFed = true;
-        if (coldStorage != null)
-        {
-            var ct = GameObject.Find("Tote_FreezerPicking");
-            coldSide = new Side { Storage = coldStorage, Worker = coldWorker, Tote = ct != null ? ct.transform : null, Cold = true };
-            coldStorage.PickingFed = true;
-            coldBelt = new ConveyorLine(CenterLayout.ColdConveyor, beltSpeed, 0.2f);
-            coldBelt.StopAt = coldBelt.Length;
-            coldBelt.BeltY = CenterLayout.FloorY + CenterLayout.BeltTopY;   // 2층
-            liftOut = new CargoLift("Lift_ColdOut", CenterLayout.ColdLiftOut, startAtTop: true);
-            mergeS = belt.Project(CenterLayout.ColdConveyor[CenterLayout.ColdConveyor.Length - 1]);
-        }
 
         try
         {
@@ -119,7 +104,13 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     void OnDisable()
     {
         if (storage != null) storage.PickingFed = false;
-        if (coldStorage != null) coldStorage.PickingFed = false;
+    }
+
+    Vector3[] Raise(Vector3[] pts)
+    {
+        var r = new Vector3[pts.Length];
+        for (int i = 0; i < pts.Length; i++) r[i] = pts[i] + Vector3.up * floorY;
+        return r;
     }
 
     void Update()
@@ -130,28 +121,13 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         belt.Step(Time.deltaTime, OnBeltMove);
         if (!packing && roller.FrontArrived && roller.FrontTag is Parcel order)
             StartCoroutine(Pack(roller.TakeFront(), order));
-        if (coldBelt != null)
-        {
-            coldBelt.Prune();
-            coldBelt.Step(Time.deltaTime);
-            // 2층 냉동 컨베이어 끝 → 출고 리프트로 1층 → 출고 컨베이어 시작으로 합류: 계획 순서 차례이고 그 자리 뒤가 비었을 때
-            if (coldBelt.FrontArrived && !liftOut.Busy && coldBelt.FrontTag is Parcel cp)
-            {
-                Vector3 size = ParcelSize(cp.Order);
-                float at = Mathf.Max(mergeS, size.z / 2f);
-                StartCoroutine(liftOut.Carry(coldBelt.TakeFront(), false,
-                    () => cp.Seq == mergeTurn && belt.CanInsert(at, size.z / 2f),
-                    it => { belt.Insert(it, size, at, cp); mergeTurn++; }));
-            }
-        }
     }
 
     // ───────────── 주문 → 피킹 ─────────────
 
     IEnumerator Run()
     {
-        while (loading == null || loading.Plan == null || storage == null || storage.Contents == null
-               || (coldStorage != null && coldStorage.Contents == null)) yield return null;
+        while (loading == null || loading.Plan == null || storage == null || storage.Contents == null) yield return null;
         var plan = new List<PlacementDto>(loading.Plan.placements);
         plan.Sort((a, b) => a.order.CompareTo(b.order));
         int seq = 0;
@@ -162,12 +138,6 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
                 if (!orders.TryGetValue(p.parcel, out PackingDto order))
                 {
                     Debug.LogWarning($"[Outbound] 포장 JSON에 택배 {p.parcel}이 없음 (적재 계획 parcel = 포장 JSON parcel)");
-                    continue;
-                }
-                Side side = order.IsCold ? coldSide : ambientSide;
-                if (side == null || side.Storage == null || side.Storage.Contents == null)
-                {
-                    Debug.LogWarning($"[Outbound] {p.parcel}: {(order.IsCold ? "냉동" : "상온")} 컨트롤러가 없어 건너뜀");
                     continue;
                 }
                 while (picking >= ordersAhead) yield return null;
@@ -232,22 +202,6 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         Transform moving = MakeMovingTote(side, pid);
         side.AtStation = Mathf.Max(0, side.AtStation - tote.Count);
         foreach (var item in tote) if (item != null) item.SetParent(moving, true);
-        if (side.Cold)
-        {
-            // 전실: 롤러 없이 창구 토트 → 보냉 포장대로 들어 옮긴다 (보냉 포장은 한 번에 하나)
-            side.DepartTurn++;
-            Status = $"{pid} 보냉 포장대로";
-            while (coldPacking) yield return null;
-            coldPacking = true;
-            Vector3 from = moving.position, to = CenterLayout.ColdPackDesk + Vector3.up * (CenterLayout.FloorY + 0.9f);
-            for (float t = 0f; t < 1f; t += Time.deltaTime)
-            {
-                if (moving != null) moving.position = Vector3.Lerp(from, to, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.2f;
-                yield return null;
-            }
-            StartCoroutine(PackCold(moving, parcel));
-            yield break;
-        }
         while (!roller.CanAdd(0.3f)) yield return null;
         roller.Add(moving, new Vector3(0.4f, 0f, 0.6f), parcel);   // 토트 pivot = 바닥 → 높이 0
         side.DepartTurn++;
@@ -298,7 +252,7 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         if (tote != null) Destroy(tote.gameObject);
 
         Vector3 size = ParcelSize(order);
-        // 출고 컨베이어 시작에 올리는 것도 계획 순서대로 (앞 순번 보냉 택배가 합류하기 전에 끼어들지 않게)
+        // 출고 컨베이어 시작에 올리는 것도 계획 순서대로
         while (mergeTurn != parcel.Seq || !belt.CanAdd(size.z / 2f)) yield return null;
         var mat = IsFragile(order) && fragileMaterial != null ? fragileMaterial : parcelMaterial;
         belt.Add(MakeParcel(order, size, mat), size, parcel);
@@ -308,25 +262,11 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         packing = false;
     }
 
-    /// <summary>보냉 포장: 포장대에서 토트 → 흰 보냉 상자, 냉동 컨베이어 시작에 올린다 (합류는 Update에서 계획 순서대로)</summary>
-    IEnumerator PackCold(Transform tote, Parcel parcel)
-    {
-        PackingDto order = parcel.Order;
-        Status = $"{order.ParcelId} 보냉 포장 중 ({order.box})";
-        yield return new WaitForSeconds(packSeconds);
-        if (tote != null) Destroy(tote.gameObject);
-        Vector3 size = ParcelSize(order);
-        while (!coldBelt.CanAdd(size.z / 2f)) yield return null;
-        coldBelt.Add(MakeParcel(order, size, coldParcelMaterial != null ? coldParcelMaterial : parcelMaterial), size, parcel);
-        Packed++;
-        PackedOrder?.Invoke(order);
-        coldPacking = false;
-    }
-
     Transform MakeParcel(PackingDto order, Vector3 size, Material mat)
     {
         var go = new GameObject(order.ParcelId);
         go.transform.SetParent(transform, false);
+        go.layer = gameObject.layer;   // 2층 줄이면 Floor2 레이어
         go.transform.localScale = size;
         go.AddComponent<MeshFilter>().sharedMesh = cube;
         go.AddComponent<MeshRenderer>().sharedMaterial = mat;

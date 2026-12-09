@@ -210,6 +210,7 @@ public class StationWorker : MonoBehaviour
         Bounds b = box.bounds;
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = "PutLight";
+        go.layer = shelf.gameObject.layer;
         Destroy(go.GetComponent<Collider>());
         if (lightMaterial != null) go.GetComponent<Renderer>().sharedMaterial = lightMaterial;
         float side = transform.position.z < shelf.position.z ? -1f : 1f;   // 작업자 쪽 (상온 −z, 냉동 창구 +z)

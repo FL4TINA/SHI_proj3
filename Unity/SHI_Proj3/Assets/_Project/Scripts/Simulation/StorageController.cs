@@ -201,7 +201,7 @@ public class StorageController : MonoBehaviour
         for (int p = 0; p < parts.Count; p++)
         {
             if (parkedCount == 0) break;
-            var rp = new RenderParams(parts[p].Material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+            var rp = new RenderParams(parts[p].Material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true, layer = gameObject.layer };
             Graphics.RenderMeshInstanced(rp, parts[p].Mesh, 0, matrices[p], parkedCount);
         }
 
@@ -269,7 +269,7 @@ public class StorageController : MonoBehaviour
             var list = boxMatrices[m];
             Material mat = BoxMaterial(m);
             if (list.Count == 0 || mat == null) continue;
-            var rp = new RenderParams(mat) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+            var rp = new RenderParams(mat) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true, layer = gameObject.layer };
             // 한 번에 최대 1023개
             for (int start = 0; start < list.Count; start += 1023)
                 Graphics.RenderMeshInstanced(rp, cubeMesh, 0, list, Mathf.Min(1023, list.Count - start), start);
@@ -335,10 +335,18 @@ public class StorageController : MonoBehaviour
         highlight.position = p;
     }
 
+    /// <summary>자식까지 레이어를 한꺼번에 (층 레이어 맞추기)</summary>
+    public static void SetLayer(Transform t, int layer)
+    {
+        t.gameObject.layer = layer;
+        for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i), layer);
+    }
+
     Transform BuildHighlight()
     {
         var root = new GameObject("ShelfHighlight").transform;
         root.SetParent(transform, false);
+        root.gameObject.layer = gameObject.layer;
         Vector3 size = GridZone.RackSize + new Vector3(0.08f, 0.08f, 0.08f);
         const float t = 0.04f;
         // x 방향 4개, y 방향 4개, z 방향 4개
@@ -349,6 +357,7 @@ public class StorageController : MonoBehaviour
                     var edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     Destroy(edge.GetComponent<Collider>());
                     edge.name = "Edge";
+                    edge.layer = root.gameObject.layer;
                     edge.transform.SetParent(root, false);
                     Vector3 half = size / 2f, pos = Vector3.zero, scale = Vector3.one * t;
                     if (a == 0) { pos = new Vector3(0f, sx * half.y, sy * half.z); scale.x = size.x; }
@@ -591,6 +600,7 @@ public class StorageController : MonoBehaviour
         col.size = GridZone.RackSize;
         col.center = Vector3.up * GridZone.RackSize.y / 2f;
         BuildBoxChildren(slot, go.transform);
+        SetLayer(go.transform, gameObject.layer);   // 2층 컨트롤러면 Floor2 (FloorView가 층째 숨김)
         spawned[slot] = go.transform;
         away[slot] = true;
         dirty = true;

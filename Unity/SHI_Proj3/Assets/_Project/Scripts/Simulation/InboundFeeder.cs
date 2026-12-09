@@ -13,9 +13,8 @@ using UnityEngine;
 /// 토트에는 한 번에 한 건만: 앞 건이 선반에 다 들어갈 때까지 다음 건은 벨트 끝에서 줄을 선다.
 /// 켜져 있는 동안 StorageController.InboundFed = true → 움직임 모드는 입고 스테이션에 무작위 일을 주지 않는다.
 ///
-/// 냉동 입고 (2층 냉동 구역): 냉동품도 같은 입고 도크·입고 컨베이어로 들어와 같은 검수 아치를 지난다. 분기점(z ColdBranchZ)에서
-///   옆으로 밀려 1층 분기 컨베이어 → 입고 화물 리프트로 2층 → 2층 컨베이어 → 전실 끝에서 입고 창구 토트(Tote_FreezerInbound)로 옮겨진다
-///   → 냉동 컨트롤러(coldStorage)가 F- 선반을 창구로 부른다.
+/// 층마다 하나 (2026-12-09 냉동 전용 2층): 1층 = 상온 컨트롤러 + 1층 입고 컨베이어, 2층 = 냉동 컨트롤러 + 2층 입고 컨베이어
+///   (경로는 1층과 같은 x, z에 높이만 floorY). 냉동품은 2층 도크로 들어오므로 1층을 지나지 않는다.
 /// </summary>
 public class InboundFeeder : MonoBehaviour
 {
@@ -23,11 +22,10 @@ public class InboundFeeder : MonoBehaviour
     [SerializeField] StationWorker worker;          // 입고 스테이션 작업자
     [SerializeField] Material itemMaterial;         // M_Kraft
     [SerializeField] Material flaggedMaterial;      // M_ItemRed (확신도 낮음)
-    [Header("냉동 입고 (없으면 끔)")]
-    [SerializeField] StorageController coldStorage; // zone = cold
-    [SerializeField] StationWorker coldWorker;      // 냉동 입고 창구 작업자
-    [SerializeField] float coldInterval = 20f;      // 냉동 입고 한 건 간격 s
-    [SerializeField] string coldToteName = "Tote_FreezerInbound";
+    [Header("층")]
+    [Tooltip("이 입고 줄의 바닥 높이 m (1층 0, 냉동 층 CenterLayout.FloorY). 컨베이어 경로는 1층 것을 이만큼 올려 쓴다")]
+    [SerializeField] float floorY;
+    [SerializeField] string toteName = "Tote_Inbound";   // 컨베이어 끝 토트 (그레이박스 이름)
 
     [Header("흐름")]
     // TODO(팀 확정) 벨트 속도·투입 간격·한 건 낱개 수 → 입고 처리량 지표
@@ -56,11 +54,8 @@ public class InboundFeeder : MonoBehaviour
     public string Status { get; private set; } = "대기";
     public event Action<ItemDto> InspectedItem;
 
-    ConveyorLine line, coldLine, coldUpper;
-    CargoLift liftIn;
-    float archS, divertS;
-    readonly List<Transform> diverting = new();       // 이번 프레임에 분기점을 지난 냉동 낱개
-    Transform coldTote;
+    ConveyorLine line;
+    float archS;
     Transform tote;
     readonly List<Delivery> active = new();          // 벨트 위 또는 토트 안
     Delivery inTote;
@@ -71,64 +66,29 @@ public class InboundFeeder : MonoBehaviour
     void Start()
     {
         rng = new System.Random(seed);
-        line = new ConveyorLine(CenterLayout.InboundConveyor, beltSpeed, gap);
+        var path = new Vector3[CenterLayout.InboundConveyor.Length];
+        for (int k = 0; k < path.Length; k++) path[k] = CenterLayout.InboundConveyor[k] + Vector3.up * floorY;
+        line = new ConveyorLine(path, beltSpeed, gap) { BeltY = floorY + CenterLayout.BeltTopY };
         line.StopAt = line.Length - 0.65f;                         // 컨베이어 끝 토트 뒤 벽 (CenterGraybox.ToteAt: 끝에서 0.35 m + 토트 반 길이 0.3)
         archS = line.Project(CenterLayout.Stages[0].Position);
-        var t = GameObject.Find("Tote_Inbound");
+        var t = GameObject.Find(toteName);
         if (t != null) tote = t.transform;
         var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
         cube = tmp.GetComponent<MeshFilter>().sharedMesh;
         Destroy(tmp);
         if (storage != null) storage.InboundFed = true;
         StartCoroutine(Spawner());
-        if (coldStorage != null)
-        {
-            coldLine = new ConveyorLine(CenterLayout.ColdInboundConveyor, beltSpeed, gap);
-            coldLine.StopAt = coldLine.Length;
-            coldUpper = new ConveyorLine(CenterLayout.ColdInboundUpper, beltSpeed, gap) { BeltY = CenterLayout.FloorY + CenterLayout.BeltTopY };
-            coldUpper.StopAt = coldUpper.Length;
-            liftIn = new CargoLift("Lift_ColdIn", CenterLayout.ColdLiftIn, startAtTop: false);
-            divertS = line.Project(CenterLayout.ColdInboundConveyor[0]);
-            var ct = GameObject.Find(coldToteName);
-            if (ct != null) coldTote = ct.transform;
-            coldStorage.InboundFed = true;
-            StartCoroutine(ColdLoop());
-        }
     }
 
     void OnDisable()
     {
         if (storage != null) storage.InboundFed = false;
-        if (coldStorage != null) coldStorage.InboundFed = false;
     }
 
     void Update()
     {
         line.Prune();
         line.Step(Time.deltaTime, OnMove);
-        if (coldLine != null)
-        {
-            // 분기: 본선에서 빼서 냉동 입고 컨베이어 시작(본선 가운데)에 올린다
-            foreach (var item in diverting)
-            {
-                if (item == null || !line.Remove(item)) continue;
-                Vector3 size = item.localScale;
-                coldLine.Add(item, size, owner.TryGetValue(item, out Delivery dd) ? dd : null);
-            }
-            diverting.Clear();
-            coldLine.Prune();
-            coldLine.Step(Time.deltaTime);
-            // 1층 분기 컨베이어 끝 → 입고 리프트로 2층 → 2층 컨베이어 시작 (리프트 중심)
-            if (coldLine.FrontArrived && !liftIn.Busy && coldLine.FrontTag is Delivery ld)
-                StartCoroutine(liftIn.Carry(coldLine.TakeFront(), true,
-                    () => coldUpper.CanAdd(0.3f),
-                    it => coldUpper.Add(it, it.localScale, ld)));
-            coldUpper.Prune();
-            coldUpper.Step(Time.deltaTime);
-            // 2층 컨베이어 끝(전실) → 입고 창구 토트로 들어 옮김
-            if (coldUpper.FrontArrived && coldUpper.FrontTag is Delivery cd)
-                StartCoroutine(CarryToColdTote(coldUpper.TakeFront(), cd, cd.InTote++));
-        }
 
         // 맨 앞 낱개가 벨트 끝에 닿았고 토트가 그 건 차지면 토트로
         if (line.FrontArrived && line.FrontTag is Delivery d && (inTote == null || inTote == d))
@@ -201,6 +161,7 @@ public class InboundFeeder : MonoBehaviour
     {
         var go = new GameObject($"InboundItem {d.ItemId}");
         go.transform.SetParent(transform, false);
+        go.layer = gameObject.layer;   // 2층 줄이면 Floor2 레이어 (FloorView가 층째 숨김)
         go.transform.localScale = size;
         go.AddComponent<MeshFilter>().sharedMesh = cube;
         go.AddComponent<MeshRenderer>().sharedMaterial = itemMaterial;
@@ -211,9 +172,7 @@ public class InboundFeeder : MonoBehaviour
 
     void OnMove(Transform item, float from, float to)
     {
-        if (!owner.TryGetValue(item, out Delivery d)) return;
-        if (from < archS && to >= archS) Inspect(item, d);
-        if (coldLine != null && d.Storage == coldStorage && from < divertS && to >= divertS) diverting.Add(item);
+        if (owner.TryGetValue(item, out Delivery d) && from < archS && to >= archS) Inspect(item, d);
     }
 
     void Inspect(Transform item, Delivery d)
@@ -262,56 +221,6 @@ public class InboundFeeder : MonoBehaviour
         }
     }
 
-    // ───────────── 냉동 입고 ─────────────
-
-    /// <summary>냉동 한 건씩: 같은 입고 컨베이어에 낱개를 올림(검수 아치) → 분기점에서 냉동 입고 컨베이어로 → 전실 끝에서 창구 토트로 → F- 선반 호출 → 작업자가 넣으면 다음 건</summary>
-    IEnumerator ColdLoop()
-    {
-        yield return new WaitForSeconds(coldInterval * 0.5f);
-        while (true)
-        {
-            if (coldStorage.Contents == null) { yield return null; continue; }
-            Delivery d = PickDelivery(coldStorage, coldStorage.Contents);
-            if (d == null) { yield return new WaitForSeconds(2f); continue; }
-            for (int k = 0; k < d.Count; k++)
-            {
-                Vector3 size = ItemSize(d.Item);
-                while (!line.CanAdd(size.z / 2f)) yield return null;
-                Transform item = MakeItem(d, size);
-                d.Items.Add(item);
-                owner[item] = d;
-                line.Add(item, size, d);
-                yield return new WaitForSeconds(spawnInterval);
-            }
-            while (d.InTote < d.Count) yield return null;   // 다 토트에 들어올 때까지
-            yield return new WaitForSeconds(0.6f);
-            while (!d.Called) { CallShelf(d, coldWorker); if (!d.Called) yield return new WaitForSeconds(0.5f); }
-            while (!d.Items.TrueForAll(i => i == null)) yield return null;
-            Stored += d.Count;
-            foreach (var t in d.Items) owner.Remove(t);
-            yield return new WaitForSeconds(coldInterval);
-        }
-    }
-
-    /// <summary>컨베이어 끝 → 창구 토트 (사람이 들어 옮기는 셈, 1.2 s)</summary>
-    IEnumerator CarryToColdTote(Transform item, Delivery d, int k)
-    {
-        if (item == null) yield break;
-        Vector3 size = item.localScale;
-        Vector3 dir = coldTote != null ? coldTote.forward : Vector3.right;
-        Vector3 basePos = coldTote != null ? coldTote.position : coldStorage.Grid.StopOf(true);
-        Vector3 to = basePos + dir * (k % 2 == 0 ? -0.13f : 0.13f) + Vector3.up * (0.03f + size.y / 2f + (k / 2) * size.y);
-        Vector3 from = item.position;
-        Quaternion r0 = item.rotation, r1 = Quaternion.LookRotation(dir);
-        for (float u = 0f; u < 1.2f; u += Time.deltaTime)
-        {
-            if (item == null) yield break;
-            item.SetPositionAndRotation(Vector3.Lerp(from, to, u / 1.2f) + Vector3.up * Mathf.Sin(u / 1.2f * Mathf.PI) * 0.25f,
-                                        Quaternion.Slerp(r0, r1, u / 1.2f));
-            yield return null;
-        }
-        if (item != null) item.SetPositionAndRotation(to, r1);
-    }
     void Done(Delivery d)
     {
         Stored += d.Count;
