@@ -92,6 +92,17 @@ public class StorageController : MonoBehaviour
 
     public Vector3 StopOf(Station s) => Grid.StopOf(s == Station.Inbound);
 
+    /// <summary>
+    /// 구역 이탈 수: 자기 구역(Grid.Contains) 밖에 있는 AGV + 들려 다니는 선반. 구역 사이 레인이 없으므로 정상이면 늘 0 (냉동 구역 가이드 검사 항목)
+    /// </summary>
+    public int OutOfZoneCount()
+    {
+        int n = 0;
+        foreach (var a in agvs) if (a != null && !Grid.Contains(a.transform.position)) n++;
+        foreach (var kv in spawned) if (kv.Value != null && !Grid.Contains(kv.Value.position)) n++;
+        return n;
+    }
+
     /// <summary>스테이션 앞 대기 칸 i (0 = 정차 칸 바로 옆)</summary>
     public Vector3 QueueOf(Station s, int i = 0) => Grid.QueueOf(s == Station.Inbound, i);
 

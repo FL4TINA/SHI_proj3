@@ -40,6 +40,18 @@ public class DashboardModel
         public int Failures => Overlaps + OutOfBounds;
     }
 
+    /// <summary>보관 구역 하나의 지금 상태 (Dashboard가 StorageController에서 채움)</summary>
+    public sealed class ZoneStatus
+    {
+        public string Name, Label;   // "cold", "냉동"
+        public int Agvs, Outside, Slots;
+        public readonly List<string> AgvLines = new();
+    }
+
+    /// <summary>구역들 지금 상태 (없으면 빈 목록)</summary>
+    public List<ZoneStatus> Zones { get; } = new();
+    public int ZoneExits { get { int n = 0; foreach (var z in Zones) n += z.Outside; return n; } }
+
     public ItemDto[] Inbound { get; private set; } = new ItemDto[0];
     public ItemDto[] Outbound { get; private set; } = new ItemDto[0];
     public SlottingDto[] Slotting { get; private set; } = new SlottingDto[0];
@@ -92,12 +104,22 @@ public class DashboardModel
             new Card("배치 실패", $"{load.Failures}건",
                 load.Failures > 0 ? $"겹침 {load.Overlaps} · 밖 {load.OutOfBounds}" : "겹침·삐져나옴 없음",
                 load.Failures > 0 ? Level.Bad : Level.Normal),
+            new Card("구역 이탈", $"{ZoneExits}건", ZoneSub(), ZoneExits > 0 ? Level.Bad : Level.Normal),
         };
+    }
+
+    /// <summary>"상온 AGV 8 · 냉동 AGV 2" (구역마다 AGV 수)</summary>
+    string ZoneSub()
+    {
+        if (Zones.Count == 0) return "보관 구역 없음";
+        var parts = new List<string>();
+        foreach (var z in Zones) parts.Add($"{z.Label} AGV {z.Agvs}");
+        return string.Join(" · ", parts);
     }
 
     // ───────────── 단계 패널의 데이터 줄 ─────────────
 
-    /// <summary>stageNumber = 1~7 (CenterLayout.Stages의 Number)</summary>
+    /// <summary>stageNumber = 1~8 (CenterLayout.Stages의 Number)</summary>
     public List<Row> StageRows(int stageNumber, in LoadingSnapshot load)
     {
         var rows = new List<Row>();
@@ -150,8 +172,34 @@ public class DashboardModel
                 foreach (var p in Packing)
                     if (p.fill_ratio < Metrics.OverPackFillThreshold) rows.Add(new Row($"과대포장: {p.order_id} ({Percent(p.fill_ratio)}) → 상자 재선택", Level.Warn));
                 if (load.Failures > 0) rows.Add(new Row($"적재 배치 실패 {load.Failures}건 → 계획 재계산", Level.Bad));
+                foreach (var z in Zones)
+                    if (z.Outside > 0) rows.Add(new Row($"구역 이탈: {z.Label} 구역 밖 AGV·선반 {z.Outside}개 → 경로 확인", Level.Bad));
                 if (rows.Count == 0) rows.Add(new Row("처리할 예외 없음"));
                 break;
+
+            case 8:
+            {
+                ZoneStatus cold = Zones.Find(z => z.Name == "cold");
+                if (cold != null)
+                {
+                    rows.Add(new Row($"냉동 선반 {cold.Slots}칸 · AGV {cold.Agvs}대 · 구역 밖 {cold.Outside}개",
+                        cold.Outside > 0 ? Level.Bad : Level.Normal));
+                    foreach (var line in cold.AgvLines) rows.Add(new Row(line));
+                }
+                int coldSkus = 0;
+                foreach (var it in Inbound) if (it.cold) coldSkus++;
+                int coldCells = 0;
+                foreach (var sl in Slotting) if (sl.zone == "cold") coldCells++;
+                rows.Add(new Row($"냉동 SKU {coldSkus}종 · 진열 칸 {coldCells}개"));
+                foreach (var p in Packing)
+                {
+                    if (!p.IsCold) continue;
+                    bool over = Metrics.IsOverPacked(p);
+                    rows.Add(new Row($"{p.ParcelId} · 물품 {p.items.Length}개 → 보냉 {p.box} ({Dims(p.box_size_cm)}) · 채움 {Percent(p.fill_ratio)}{(over ? " · 과대포장" : "")}",
+                        over ? Level.Warn : Level.Normal));
+                }
+                break;
+            }
         }
         if (rows.Count == 0) rows.Add(new Row("데이터 없음"));
         return rows;

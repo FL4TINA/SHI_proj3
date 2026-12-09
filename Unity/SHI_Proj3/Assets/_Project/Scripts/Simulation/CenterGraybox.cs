@@ -31,6 +31,8 @@ public class CenterGraybox : MonoBehaviour
     [SerializeField] Material freezerFloor;   // 냉동실 QR 바닥 (차가운 색)
     [SerializeField] Material glass;          // 창구 벽 유리
     [SerializeField] Material flowCold;       // 냉동 흐름선 (하늘색, unlit)
+    [SerializeField] Material truckCold;      // 냉동 탑차 캡 (없으면 truckOut)
+    [SerializeField] Material kraft;          // 하차 팔레트 위 상자 (없으면 wall)
 
     [Header("프리팹 (없으면 큐브)")]
     [SerializeField] GameObject rollContainer;   // SM_RollContainer
@@ -67,6 +69,7 @@ public class CenterGraybox : MonoBehaviour
         BuildFlow("Flow_Outbound", CenterLayout.OutboundFlow, flowOut);
         BuildFreezer();
         BuildFlow("Flow_Cold", CenterLayout.ColdFlow, flowCold != null ? flowCold : flowOut);
+        BuildFlow("Flow_ColdInbound", CenterLayout.ColdInboundFlow, flowIn);
     }
 
     // ───────────── 구역별 ─────────────
@@ -86,7 +89,11 @@ public class CenterGraybox : MonoBehaviour
         Material wall = wallPanel != null ? wallPanel : this.wall;
         // 옆벽·뒷벽 (뒷벽은 관제 화면을 걸려고 높게)
         Tiled(Box(g, "Wall_L", new Vector3(b.xMin - WallThick / 2f, WallHeight / 2f, b.center.y), new Vector3(WallThick, WallHeight, b.height), wall, true));
-        Tiled(Box(g, "Wall_R", new Vector3(b.xMax + WallThick / 2f, WallHeight / 2f, b.center.y), new Vector3(WallThick, WallHeight, b.height), wall, true));
+        // 오른쪽 벽: 냉동 입고 도크 문 자리를 뺀다
+        float dz0 = CenterLayout.ColdDockZ - CenterLayout.ColdDockWidth / 2f, dz1 = CenterLayout.ColdDockZ + CenterLayout.ColdDockWidth / 2f;
+        Tiled(Box(g, "Wall_R0", new Vector3(b.xMax + WallThick / 2f, WallHeight / 2f, (b.yMin + dz0) / 2f), new Vector3(WallThick, WallHeight, dz0 - b.yMin), wall, true));
+        Tiled(Box(g, "Wall_R1", new Vector3(b.xMax + WallThick / 2f, WallHeight / 2f, (dz1 + b.yMax) / 2f), new Vector3(WallThick, WallHeight, b.yMax - dz1), wall, true));
+        Tiled(Box(g, "Lintel_ColdDock", new Vector3(b.xMax + WallThick / 2f, WallHeight - 0.3f, CenterLayout.ColdDockZ), new Vector3(WallThick, 0.6f, CenterLayout.ColdDockWidth), wall, false));
         Tiled(Box(g, "Wall_Back", new Vector3(b.center.x, BackWallHeight / 2f, b.yMax + WallThick / 2f), new Vector3(b.width + 2f * WallThick, BackWallHeight, WallThick), wall, true));
 
         // 앞벽: 문 자리를 빼고 조각으로
@@ -262,18 +269,46 @@ public class CenterGraybox : MonoBehaviour
             if (!inCut) Box(g, "Mullion", new Vector3(mx, (kick + header) / 2f, zw), new Vector3(0.05f, header - kick, t + 0.02f), station, false);
         }
 
-        // 전실 창구 작업대 (입고는 토트가 오른쪽, 피킹은 왼쪽 → 두 작업대가 겹치지 않게 바깥쪽에 책상)
+        // 전실 창구 작업대 (입고 = 오른쪽 창구, 토트는 작업자 왼쪽 / 피킹 = 왼쪽 창구, 토트는 오른쪽 → 두 토트가 가운데, 책상은 바깥쪽)
         var stations = Group("FreezerStations", g);
-        StationDesk(stations, "Station_FreezerInbound", zone.InboundStop, +1, zone.QueueOffset, zone.QueueCells, false);
-        StationDesk(stations, "Station_FreezerPicking", zone.PickingStop, -1, zone.QueueOffset, zone.QueueCells, false);
-        ToteCart(stations, "Tote_FreezerInbound", zone.InboundStop + CenterLayout.WorkerOffset, +1);
-        ToteCart(stations, "Tote_FreezerPicking", zone.PickingStop + CenterLayout.WorkerOffset, -1);
+        StationDesk(stations, "Station_FreezerInbound", zone.InboundStop, -1, zone.QueueOffset, zone.QueueCells, false);
+        StationDesk(stations, "Station_FreezerPicking", zone.PickingStop, +1, zone.QueueOffset, zone.QueueCells, false);
+        ToteCart(stations, "Tote_FreezerInbound", zone.InboundStop + CenterLayout.WorkerOffset, -1);
+        ToteCart(stations, "Tote_FreezerPicking", zone.PickingStop + CenterLayout.WorkerOffset, +1);
 
         // 보냉 포장대 + 보냉 상자 카트 + 냉동 컨베이어 (출고 컨베이어 z 11 옆으로 합류)
         Vector3 pd = CenterLayout.ColdPackDesk;
         Box(g, "ColdPackDesk", pd + new Vector3(0f, 0.45f, 0f), new Vector3(1.4f, 0.9f, 0.8f), station, true);
         Box(g, "ColdBoxCart", pd + new Vector3(1.6f, 0.5f, 0f), new Vector3(0.8f, 1.0f, 0.6f), panel, true);
         ConveyorPath(g, "Conveyor_Cold", CenterLayout.ColdConveyor, conveyorSegment);
+
+        ColdDock(Group("ColdDock", g));
+    }
+
+    /// <summary>
+    /// 냉동 입고 도크: 오른쪽 벽(x 32) 문 + 문 밖 마당 + 냉동 탑차(트레일러 뒷문이 벽에 붙음, 냉동기 박스) + 문 안쪽 레벨러·하차 팔레트.
+    /// 냉동품은 전실로 바로 내린다 (상온 구역·입고 컨베이어를 거치지 않음)
+    /// </summary>
+    void ColdDock(Transform g)
+    {
+        Rect b = CenterLayout.Building;
+        float z = CenterLayout.ColdDockZ, x0 = b.xMax + WallThick;
+        Tiled(Box(g, "Yard_ColdDock", new Vector3(x0 + 6.5f, -0.06f, z), new Vector3(13f, 0.1f, 9f), yard, true));
+        // 탑차: 트레일러 뒷문이 벽에서 0.6 m, 캡은 바깥(+x)
+        Box(g, "Trailer", new Vector3(x0 + 0.6f + 4f, 2.5f, z), new Vector3(8f, 3.0f, 2.5f), truckBody, true);
+        Box(g, "ReeferUnit", new Vector3(x0 + 0.6f + 8.2f, 3.2f, z), new Vector3(0.45f, 1.1f, 1.9f), screen, false);   // 냉동기
+        Box(g, "Chassis", new Vector3(x0 + 0.6f + 4.3f, 0.5f, z), new Vector3(8.6f, 1.0f, 2.2f), wall, false);
+        Box(g, "Cab", new Vector3(x0 + 0.6f + 9.6f, 1.5f, z), new Vector3(1.8f, 2.6f, 2.4f), truckCold != null ? truckCold : truckOut, true);
+        Box(g, "DockSeal", new Vector3(x0 + 0.3f, 1.9f, z), new Vector3(0.6f, 3.2f, 2.9f), screen, false);   // 문 둘레 실(seal): 냉기 새지 않게
+        // 안쪽: 레벨러 + 하차 팔레트 (상자 몇 개)
+        Box(g, "Leveler_ColdDock", new Vector3(b.xMax - 0.6f, 0.01f, z), new Vector3(1.2f, 0.02f, 2.6f), laneLine, false);
+        Vector3 pl = CenterLayout.ColdDockPallet;
+        Box(g, "ColdPallet", pl + new Vector3(0f, 0.07f, 0f), new Vector3(1.0f, 0.14f, 1.2f), station, true);
+        Material box = kraft != null ? kraft : wall;
+        Box(g, "PalletBox_0", pl + new Vector3(-0.22f, 0.14f + 0.2f, -0.28f), new Vector3(0.45f, 0.4f, 0.55f), box, false);
+        Box(g, "PalletBox_1", pl + new Vector3(0.24f, 0.14f + 0.2f, -0.28f), new Vector3(0.45f, 0.4f, 0.55f), box, false);
+        Box(g, "PalletBox_2", pl + new Vector3(0f, 0.14f + 0.2f, 0.3f), new Vector3(0.9f, 0.4f, 0.55f), box, false);
+        Box(g, "PalletBox_3", pl + new Vector3(-0.2f, 0.54f + 0.15f, 0.3f), new Vector3(0.45f, 0.3f, 0.5f), box, false);
     }
 
     /// <summary>컨베이어 없는 창구에서 작업자 옆(side −1 왼쪽 / +1 오른쪽)에 토트를 올려 둘 작은 카트. 토트 이름은 StationWorker.toteName</summary>

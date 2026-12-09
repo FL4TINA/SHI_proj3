@@ -56,8 +56,8 @@ public static class StorageGrid
 
     public static readonly GridZone Freezer = new(
         "cold", "냉동", "F", FreezerXMin, FreezerZFront, 1, FreezerBlockRows, FreezerSlotsX, 2, perimeterOffset: LaneWidth / 2f,
-        // 창구 두 개 (입고 적치 · 피킹). 대기 칸은 −x로 1칸 (냉동 AGV 2대뿐)
-        inboundStop: new Vector3(26.4f, 0f, FreezerStopZ), pickingStop: new Vector3(29.4f, 0f, FreezerStopZ),
+        // 창구 두 개. 입고는 오른쪽(냉동 입고 도크 x 32 쪽), 피킹은 왼쪽(보냉 포장대·냉동 컨베이어 쪽). 대기 칸은 −x로 1칸 (냉동 AGV 2대뿐)
+        inboundStop: new Vector3(29.4f, 0f, FreezerStopZ), pickingStop: new Vector3(26.4f, 0f, FreezerStopZ),
         queueOffset: new Vector3(-1.2f, 0f, 0f), queueCells: 1,
         // 주차: 양 둘레 레인을 뒤 레인 너머로 1.2 m 연장한 끝
         parkingSpots: new[] { new Vector3(24.6f, 0f, 33.8f), new Vector3(30.6f, 0f, 33.8f) });

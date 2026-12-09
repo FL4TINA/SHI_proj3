@@ -124,7 +124,7 @@ public class Dashboard : MonoBehaviour
     {
         cardsHost.Clear();
         cards.Clear();
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 6; i++)
         {
             var view = new CardView { Box = new VisualElement() };
             view.Box.AddToClassList("panel");
@@ -189,18 +189,38 @@ public class Dashboard : MonoBehaviour
             loading.CurrentFill, loading.PlannedFill, loading.Overlaps.Count, loading.OutOfBounds.Count);
     }
 
+    /// <summary>구역마다 AGV 수·구역 이탈 수·AGV 상태 (카드 "구역 이탈", 단계 7·8 줄)</summary>
+    void UpdateZones()
+    {
+        model.Zones.Clear();
+        foreach (var sc in controllers)
+        {
+            if (sc == null) continue;
+            var z = new DashboardModel.ZoneStatus { Name = sc.Grid.Name, Label = sc.Grid.Label, Slots = sc.Grid.SlotCount, Outside = sc.OutOfZoneCount() };
+            foreach (var a in sc.Agvs)
+            {
+                if (a == null) continue;
+                z.Agvs++;
+                z.AgvLines.Add($"{a.name}: {a.Status}");
+            }
+            model.Zones.Add(z);
+        }
+        model.Zones.Sort((a, b) => a.Name == "ambient" ? -1 : b.Name == "ambient" ? 1 : 0);
+    }
+
     /// <summary>카드와(진행 중인 값이 있는 단계면) 단계 줄을 다시 채운다</summary>
     void Refresh()
     {
         nextRefresh = Time.unscaledTime + refreshInterval;
         var snap = Snapshot();
+        UpdateZones();
 
         var values = model.BuildCards(snap);
         for (int i = 0; i < cards.Count && i < values.Length; i++)
         {
             var v = values[i];
             cards[i].Title.text = v.Title;
-            cards[i].Value.text = model.Loaded || i >= 3 ? v.Value : "–";   // 3, 4번(적재)은 JSON 기다리지 않음
+            cards[i].Value.text = model.Loaded || i >= 3 ? v.Value : "–";   // 3, 4번(적재)·5번(구역 이탈)은 JSON 기다리지 않음
             cards[i].Sub.text = v.Sub;
             cards[i].Box.EnableInClassList("warn", v.Level == DashboardModel.Level.Warn);
             cards[i].Box.EnableInClassList("bad", v.Level == DashboardModel.Level.Bad);
