@@ -617,3 +617,16 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 - 스크린샷 주의: Edit 모드 `manage_camera` 위치 지정 캡처는 그림자·후처리가 빠짐. **Play에서 `ScreenCapture.CaptureScreenshot`**으로 봐야 실제 화면
 - 빌드 주의: `manage_build`에 `profile`(Web1)을 주면 프로필의 장면 목록이 우선 → P6가 빌드됨. 장면을 지정하려면 profile 없이
 - WebGL 프레임: 로컬 빌드(Builds/P10, 11.7 MB)를 사용자 Chrome에서 확인 → 부드러움 (앱 브라우저 창은 백그라운드라 1 fps로 묶여 측정 불가)
+
+## 그래픽 2단계: 재질 (2026-12-09)
+
+- 사진 텍스처 대신 **코드로 만든 텍스처** (`Editor/ProceduralTextures`, 메뉴 Tools/Art/Generate Procedural Textures, 시드 고정)
+  - `T_Concrete`(+`_N`) 1024: 한 장 = 4 m, 큰 얼룩·골재 결·미세 입자·점 + 가장자리 6 mm 줄눈 → 바닥에 4 m 컷 조인트 격자
+  - `T_WallPanel_N` 512: 한 장 = 1 m, 사다리꼴 골 하나 + 얕은 줄 둘 (샌드위치 패널)
+  - 이음매 없는 반복: 값 노이즈 격자 좌표를 주기로 나머지 연산 (`Mod(x, period)`), 노멀도 가장자리를 감아서 미분
+- **늘린 큐브에 텍스처가 늘어나는 문제** → `TiledBoxUv`: 면 방향마다 월드 좌표(m)로 UV를 다시 계산 (윗면 x·z, 옆면 z·y, 앞뒷면 x·y). 벽 조각끼리 무늬가 이어진다. 만든 메시는 DontSave라 장면엔 원래 큐브(`source`)만 저장되고, 켤 때마다 다시 만든다. 노멀맵 쓰려면 `RecalculateTangents` 필요
+- 머티리얼 Tiling = 1 / (한 장 크기 m): 바닥 0.25, 마당 0.5
+- 벽은 새 `M_WallPanel`(밝은 회색, 골 노멀맵). `M_Wall`은 트럭 섀시·카트 같은 소품이 같이 써서 따로 둠
+- 분체 도장(선반 파랑·안전 노랑·AGV)은 금속성 0 + 반질함 0.45~0.55, 아연 도금 롤테이너는 금속성 0.8 (지붕이 없어 하늘 반사가 자연스러움)
+- 선반 FBX(`SM_GtpRack`)는 UV가 없어서 텍스처 대신 값만 조정
+- 웹 빌드 11.7 → 13.2 MB (텍스처 3장 +1.5 MB)
