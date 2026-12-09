@@ -748,6 +748,7 @@ GameObject:
   - component: {fileID: 38829154}
   - component: {fileID: 38829153}
   - component: {fileID: 38829152}
+  - component: {fileID: 38829155}
   m_Layer: 0
   m_Name: Wall_Front_5
   m_TagString: Untagged
@@ -795,7 +796,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -847,7 +848,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 38829150}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &38829155
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 38829150}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &40906472
 GameObject:
   m_ObjectHideFlags: 0
@@ -2295,6 +2309,7 @@ GameObject:
   - component: {fileID: 116346826}
   - component: {fileID: 116346825}
   - component: {fileID: 116346824}
+  - component: {fileID: 116346827}
   m_Layer: 0
   m_Name: Wall_Front_1
   m_TagString: Untagged
@@ -2342,7 +2357,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2394,7 +2409,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 116346822}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &116346827
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 116346822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &121002823
 GameObject:
   m_ObjectHideFlags: 0
@@ -3539,6 +3567,7 @@ GameObject:
   - component: {fileID: 186870544}
   - component: {fileID: 186870546}
   - component: {fileID: 186870545}
+  - component: {fileID: 186870547}
   m_Layer: 0
   m_Name: Lintel_-12
   m_TagString: Untagged
@@ -3586,7 +3615,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -3617,7 +3646,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 186870543}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &186870547
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 186870543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &188605903
 GameObject:
   m_ObjectHideFlags: 0
@@ -5861,6 +5903,7 @@ GameObject:
   - component: {fileID: 290480690}
   - component: {fileID: 290480689}
   - component: {fileID: 290480688}
+  - component: {fileID: 290480691}
   m_Layer: 0
   m_Name: Wall_Back
   m_TagString: Untagged
@@ -5908,7 +5951,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5960,7 +6003,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 290480686}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &290480691
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 290480686}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &306056355
 GameObject:
   m_ObjectHideFlags: 0
@@ -6169,6 +6225,7 @@ GameObject:
   - component: {fileID: 348260435}
   - component: {fileID: 348260437}
   - component: {fileID: 348260436}
+  - component: {fileID: 348260438}
   m_Layer: 0
   m_Name: Lintel_-17
   m_TagString: Untagged
@@ -6216,7 +6273,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6247,7 +6304,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 348260434}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &348260438
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 348260434}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &350197824
 GameObject:
   m_ObjectHideFlags: 0
@@ -6801,6 +6871,7 @@ GameObject:
   - component: {fileID: 366245986}
   - component: {fileID: 366245985}
   - component: {fileID: 366245984}
+  - component: {fileID: 366245987}
   m_Layer: 0
   m_Name: Wall_Front_0
   m_TagString: Untagged
@@ -6848,7 +6919,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6900,7 +6971,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 366245982}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &366245987
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 366245982}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &377763591
 GameObject:
   m_ObjectHideFlags: 0
@@ -6912,6 +6996,7 @@ GameObject:
   - component: {fileID: 377763592}
   - component: {fileID: 377763594}
   - component: {fileID: 377763593}
+  - component: {fileID: 377763595}
   m_Layer: 0
   m_Name: Lintel_-22
   m_TagString: Untagged
@@ -6959,7 +7044,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6990,7 +7075,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 377763591}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &377763595
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 377763591}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &401672752
 GameObject:
   m_ObjectHideFlags: 0
@@ -8137,6 +8235,7 @@ GameObject:
   - component: {fileID: 509851147}
   - component: {fileID: 509851146}
   - component: {fileID: 509851145}
+  - component: {fileID: 509851148}
   m_Layer: 0
   m_Name: Wall_Front_2
   m_TagString: Untagged
@@ -8184,7 +8283,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -8236,7 +8335,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 509851143}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &509851148
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 509851143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &510595188
 GameObject:
   m_ObjectHideFlags: 0
@@ -11681,6 +11793,7 @@ GameObject:
   - component: {fileID: 697193424}
   - component: {fileID: 697193426}
   - component: {fileID: 697193425}
+  - component: {fileID: 697193427}
   m_Layer: 0
   m_Name: Lintel_17
   m_TagString: Untagged
@@ -11728,7 +11841,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -11759,7 +11872,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 697193423}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &697193427
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 697193423}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &706506359
 GameObject:
   m_ObjectHideFlags: 0
@@ -12817,6 +12943,7 @@ MonoBehaviour:
   yard: {fileID: 2100000, guid: 3b7eb91bac498a846b657e6e9c09001e, type: 2}
   storageFloor: {fileID: 2100000, guid: e028b32f0dace374d9737c394c8719ae, type: 2}
   wall: {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  wallPanel: {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   laneLine: {fileID: 2100000, guid: 1344b182bc5924c49b0ef7c60b337c2c, type: 2}
   conveyor: {fileID: 2100000, guid: 2f720f542c77e8f468cb079a7b076f7f, type: 2}
   station: {fileID: 2100000, guid: 80379d041bd7c034da2b63ca7b472531, type: 2}
@@ -15095,6 +15222,7 @@ GameObject:
   - component: {fileID: 974058085}
   - component: {fileID: 974058084}
   - component: {fileID: 974058083}
+  - component: {fileID: 974058086}
   m_Layer: 0
   m_Name: Wall_Front_6
   m_TagString: Untagged
@@ -15142,7 +15270,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -15194,7 +15322,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 974058081}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &974058086
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 974058081}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &974123446
 GameObject:
   m_ObjectHideFlags: 0
@@ -20490,6 +20631,7 @@ GameObject:
   - component: {fileID: 1357400826}
   - component: {fileID: 1357400825}
   - component: {fileID: 1357400824}
+  - component: {fileID: 1357400827}
   m_Layer: 0
   m_Name: Wall_Front_3
   m_TagString: Untagged
@@ -20537,7 +20679,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -20589,7 +20731,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1357400822}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &1357400827
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1357400822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1364015222
 GameObject:
   m_ObjectHideFlags: 0
@@ -20871,6 +21026,7 @@ GameObject:
   - component: {fileID: 1373339168}
   - component: {fileID: 1373339170}
   - component: {fileID: 1373339169}
+  - component: {fileID: 1373339171}
   m_Layer: 0
   m_Name: Lintel_12
   m_TagString: Untagged
@@ -20918,7 +21074,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -20949,7 +21105,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1373339167}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &1373339171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1373339167}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1374841658
 GameObject:
   m_ObjectHideFlags: 0
@@ -21599,6 +21768,7 @@ GameObject:
   - component: {fileID: 1454142339}
   - component: {fileID: 1454142341}
   - component: {fileID: 1454142340}
+  - component: {fileID: 1454142342}
   m_Layer: 0
   m_Name: Lintel_22
   m_TagString: Untagged
@@ -21646,7 +21816,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -21677,7 +21847,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1454142338}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &1454142342
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1454142338}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1456106034
 GameObject:
   m_ObjectHideFlags: 0
@@ -22790,6 +22973,7 @@ GameObject:
   - component: {fileID: 1521917974}
   - component: {fileID: 1521917973}
   - component: {fileID: 1521917972}
+  - component: {fileID: 1521917975}
   m_Layer: 0
   m_Name: Wall_L
   m_TagString: Untagged
@@ -22837,7 +23021,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -22889,7 +23073,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1521917970}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &1521917975
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1521917970}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1523376145
 GameObject:
   m_ObjectHideFlags: 0
@@ -24380,6 +24577,7 @@ GameObject:
   - component: {fileID: 1692279145}
   - component: {fileID: 1692279144}
   - component: {fileID: 1692279143}
+  - component: {fileID: 1692279146}
   m_Layer: 0
   m_Name: Wall_Front_4
   m_TagString: Untagged
@@ -24427,7 +24625,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -24479,7 +24677,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1692279141}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &1692279146
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1692279141}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1693422202
 GameObject:
   m_ObjectHideFlags: 0
@@ -26328,6 +26539,7 @@ GameObject:
   - component: {fileID: 1832750785}
   - component: {fileID: 1832750784}
   - component: {fileID: 1832750783}
+  - component: {fileID: 1832750786}
   m_Layer: 0
   m_Name: Wall_R
   m_TagString: Untagged
@@ -26375,7 +26587,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 973a379cc00c61140baec35888fe4456, type: 2}
+  - {fileID: 2100000, guid: c8f1b6496b2a0014183e9fe225ebf6b7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -26427,7 +26639,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1832750781}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &1832750786
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1832750781}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1839127777
 GameObject:
   m_ObjectHideFlags: 0
@@ -30560,6 +30785,7 @@ GameObject:
   - component: {fileID: 2126871344}
   - component: {fileID: 2126871343}
   - component: {fileID: 2126871342}
+  - component: {fileID: 2126871345}
   m_Layer: 0
   m_Name: Yard
   m_TagString: Untagged
@@ -30659,7 +30885,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2126871340}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &2126871345
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2126871340}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &2138197268
 GameObject:
   m_ObjectHideFlags: 0
@@ -30711,6 +30950,7 @@ GameObject:
   - component: {fileID: 2139904563}
   - component: {fileID: 2139904562}
   - component: {fileID: 2139904561}
+  - component: {fileID: 2139904564}
   m_Layer: 0
   m_Name: Floor
   m_TagString: Untagged
@@ -30810,7 +31050,20 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2139904559}
-  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 0}
+--- !u!114 &2139904564
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139904559}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2d47613013a7b66418d94bee91f50a45, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TiledBoxUv
+  source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1001 &6798306755211691327
 PrefabInstance:
   m_ObjectHideFlags: 0

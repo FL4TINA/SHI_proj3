@@ -14,7 +14,8 @@ public class CenterGraybox : MonoBehaviour
     [SerializeField] Material floor;          // 건물 바닥 (어두운 회색)
     [SerializeField] Material yard;           // 벽 밖 마당
     [SerializeField] Material storageFloor;   // QR 그리드 텍스처
-    [SerializeField] Material wall;
+    [SerializeField] Material wall;           // 소품 회색 (트럭 섀시·포장 카트)
+    [SerializeField] Material wallPanel;      // 건물 벽 (샌드위치 패널 골 노멀맵, 없으면 wall)
     [SerializeField] Material laneLine;       // 노란 레인 선·정차 칸
     [SerializeField] Material conveyor;
     [SerializeField] Material station;        // 작업대·부스 프레임
@@ -67,18 +68,19 @@ public class CenterGraybox : MonoBehaviour
     {
         var g = Group("Floors");
         Rect b = CenterLayout.Building;
-        Box(g, "Floor", new Vector3(b.center.x, -0.05f, b.center.y), new Vector3(b.width, 0.1f, b.height), floor, true);
-        Box(g, "Yard", new Vector3(0f, -0.06f, -6f), new Vector3(CenterLayout.Bounds.width, 0.1f, 12f), yard, true);
+        Tiled(Box(g, "Floor", new Vector3(b.center.x, -0.05f, b.center.y), new Vector3(b.width, 0.1f, b.height), floor, true));
+        Tiled(Box(g, "Yard", new Vector3(0f, -0.06f, -6f), new Vector3(CenterLayout.Bounds.width, 0.1f, 12f), yard, true));
     }
 
     void BuildWalls()
     {
         var g = Group("Walls");
         Rect b = CenterLayout.Building;
+        Material wall = wallPanel != null ? wallPanel : this.wall;
         // 옆벽·뒷벽 (뒷벽은 관제 화면을 걸려고 높게)
-        Box(g, "Wall_L", new Vector3(b.xMin - WallThick / 2f, WallHeight / 2f, b.center.y), new Vector3(WallThick, WallHeight, b.height), wall, true);
-        Box(g, "Wall_R", new Vector3(b.xMax + WallThick / 2f, WallHeight / 2f, b.center.y), new Vector3(WallThick, WallHeight, b.height), wall, true);
-        Box(g, "Wall_Back", new Vector3(b.center.x, BackWallHeight / 2f, b.yMax + WallThick / 2f), new Vector3(b.width + 2f * WallThick, BackWallHeight, WallThick), wall, true);
+        Tiled(Box(g, "Wall_L", new Vector3(b.xMin - WallThick / 2f, WallHeight / 2f, b.center.y), new Vector3(WallThick, WallHeight, b.height), wall, true));
+        Tiled(Box(g, "Wall_R", new Vector3(b.xMax + WallThick / 2f, WallHeight / 2f, b.center.y), new Vector3(WallThick, WallHeight, b.height), wall, true));
+        Tiled(Box(g, "Wall_Back", new Vector3(b.center.x, BackWallHeight / 2f, b.yMax + WallThick / 2f), new Vector3(b.width + 2f * WallThick, BackWallHeight, WallThick), wall, true));
 
         // 앞벽: 문 자리를 빼고 조각으로
         var doors = new List<float>();
@@ -93,13 +95,17 @@ public class CenterGraybox : MonoBehaviour
             if (x1 > x) WallSegment(g, $"Wall_Front_{n++}", x, x1);
             x = d + CenterLayout.DoorWidth / 2f;
             // 문 위 상인방
-            Box(g, $"Lintel_{d:0}", new Vector3(d, WallHeight - 0.3f, -WallThick / 2f), new Vector3(CenterLayout.DoorWidth, 0.6f, WallThick), wall, false);
+            Tiled(Box(g, $"Lintel_{d:0}", new Vector3(d, WallHeight - 0.3f, -WallThick / 2f), new Vector3(CenterLayout.DoorWidth, 0.6f, WallThick), wall, false));
         }
         WallSegment(g, $"Wall_Front_{n}", x, b.xMax);
     }
 
     void WallSegment(Transform g, string name, float x0, float x1) =>
-        Box(g, name, new Vector3((x0 + x1) / 2f, WallHeight / 2f, -WallThick / 2f), new Vector3(x1 - x0, WallHeight, WallThick), wall, true);
+        Tiled(Box(g, name, new Vector3((x0 + x1) / 2f, WallHeight / 2f, -WallThick / 2f), new Vector3(x1 - x0, WallHeight, WallThick),
+            wallPanel != null ? wallPanel : wall, true));
+
+    /// <summary>바닥·벽처럼 크게 늘린 큐브: UV를 월드 m 단위로 (텍스처가 늘어나지 않게)</summary>
+    static Transform Tiled(Transform t) { t.gameObject.AddComponent<TiledBoxUv>(); return t; }
 
     void BuildDocks()
     {
