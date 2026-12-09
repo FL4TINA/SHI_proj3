@@ -56,6 +56,8 @@ public static class CenterLayout
         new("냉동 전실 (창구·보냉 포장)", ZoneKind.Station, StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZFront, StorageGrid.AnteroomZBack),
         new("냉동 입고 컨베이어", ZoneKind.Conveyor, -16.6f, -6.4f, ColdBranchZ - 0.4f, ColdBranchZ + 0.4f),
         new("냉동 컨베이어", ZoneKind.Conveyor, 6.4f, 11.4f, 10.6f, 11.4f),
+        new("냉동 화물 리프트 (입고)", ZoneKind.Cold, ColdLiftIn.x - 0.5f, ColdLiftIn.x + 0.5f, ColdLiftIn.z - 0.5f, ColdLiftIn.z + 0.5f),
+        new("냉동 화물 리프트 (출고)", ZoneKind.Cold, ColdLiftOut.x - 0.5f, ColdLiftOut.x + 0.5f, ColdLiftOut.z - 0.5f, ColdLiftOut.z + 0.5f),
     };
 
     /// <summary>도크 문 중심 x (앞벽 z = 0). 문 폭 DoorWidth</summary>
@@ -117,9 +119,9 @@ public static class CenterLayout
             "모든 단계의 JSON, 지표", "예외 처리 결정",
             new Vector3(0f, 3.6f, 43.8f), false, new Vector3(0f, 6f, 36f)),
         new(8, "냉동 창구·보냉 포장",
-            "냉동품도 같은 입고 도크로 들어와 검수 아치를 지난 뒤, 입고 컨베이어에서 옆으로 갈라져 냉동 입고 컨베이어로 전실까지 간다. 냉동품은 앞벽 쪽 냉동실 안 F- 선반에만 둔다. 냉동 AGV가 선반을 전실 창구로 가져오면 작업자가 넣고 꺼내며, 냉동품은 보냉 상자(아이스팩 포함)에 따로 포장해 냉동 컨베이어로 출고 컨베이어 시작에 합류한다. AGV는 냉동 구역 밖으로 나가지 않는다.",
-            "냉동 물품 (입고 컨베이어 분기), 진열 JSON (zone cold), 주문", "보냉 택배 (주문 ID-F, 포장 JSON zone cold)",
-            new Vector3(0f, 0f, 11.5f), true, new Vector3(0f, 13f, 22f)),
+            "냉동 구역은 2층에 따로 있다. 냉동품도 같은 입고 도크로 들어와 검수 아치를 지난 뒤, 입고 컨베이어에서 옆으로 갈라져 화물 리프트로 2층 전실에 오른다. 냉동품은 2층 냉동실 안 F- 선반에만 둔다. 냉동 AGV가 선반을 전실 창구로 가져오면 작업자가 넣고 꺼내며, 냉동품은 보냉 상자(아이스팩 포함)에 따로 포장해 출고 리프트로 내려 출고 컨베이어 시작에 합류한다. AGV는 냉동 구역(2층) 밖으로 나가지 않는다.",
+            "냉동 물품 (입고 컨베이어 분기 → 리프트), 진열 JSON (zone cold), 주문", "보냉 택배 (주문 ID-F, 포장 JSON zone cold)",
+            new Vector3(0f, StorageGrid.FreezerFloorY, 11.5f), true, new Vector3(0f, 19f, 25f)),
     };
 
     /// <summary>AGV 정차 칸 (입고·피킹 스테이션 앞, 보관 구역 앞 레인 바로 밖)</summary>
@@ -160,28 +162,45 @@ public static class CenterLayout
     };
     public const float ConveyorWidth = 0.8f;                // 코너 칸도 0.8 × 0.8
 
-    // ───── 냉동 구역 (B안, 전실 쪽, 단위 m). 냉동실·선반 그리드 숫자는 StorageGrid.Freezer* ─────
-    /// <summary>냉동실 (벽 안쪽). 뒤(−z)는 건물 앞벽, 앞(+z)은 창구 벽</summary>
+    // ───── 냉동 구역 (2층, 전실 쪽, 단위 m). 냉동실·선반 그리드 숫자는 StorageGrid.Freezer*. 아래 2층 점들은 y = 0 평면값 (높이는 FloorY) ─────
+    public const float FloorY = StorageGrid.FreezerFloorY;
+    /// <summary>냉동실 (2층, 벽 안쪽). 뒤(−z)는 앞벽 위, 앞(+z)은 창구 벽</summary>
     public static readonly Rect FreezerRoom = Rect.MinMaxRect(StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomZBack, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZFront);
-    /// <summary>전실: 작업자가 창구로 선반에 넣고 꺼내고, 보냉 상자에 포장하는 곳 (냉동실 위, 센터 바닥 쪽)</summary>
+    /// <summary>전실 (2층): 작업자가 창구로 선반에 넣고 꺼내고, 보냉 상자에 포장하는 곳</summary>
     public static readonly Rect Anteroom = Rect.MinMaxRect(StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomZFront, StorageGrid.FreezerRoomXMax, StorageGrid.AnteroomZBack);
-    public const float AnteroomDoorX = 0f, AnteroomDoorWidth = 1.2f;    // 전실 위쪽 벽 출입문 (사람)
-    public const float ColdHatchX = 0f, ColdHatchWidth = 1.1f;          // 전실 → 냉동실 문 (창구 벽 가운데, 가운데 세로 레인 앞)
+    public const float ColdHatchX = 0f, ColdHatchWidth = 1.1f;          // 전실 → 냉동실 문 (창구 벽 가운데)
     /// <summary>
-    /// 냉동 입고 컨베이어 (분기): 입고 컨베이어(x −17)를 타고 검수 아치를 지난 냉동품이 z ColdBranchZ에서 옆(+x)으로 빠져
-    /// 전실 왼쪽 벽을 뚫고 입고 창구 옆까지. 첫 점은 본선 가운데 (옮겨 타는 자리), 그레이박스는 본선 옆 x −16.6부터 그린다
+    /// 1층 → 2층 전실 계단 (사람): 2층 바닥 밑 1층에서 +x로 올라가 전실 바닥 구멍(StairHole)으로 나온다.
+    /// 단 25개 × 높이 0.18 × 너비 0.3 (CharacterController stepOffset 0.3 안)
+    /// </summary>
+    public const float StairX0 = -8.0f, StairZ = 12.5f, StairWidth = 1.2f, StairRise = 0.18f, StairRun = 0.3f;
+    public static int StairSteps => Mathf.RoundToInt(FloorY / StairRise);
+    /// <summary>전실 바닥 계단 구멍 (x, z). 머리가 슬래브에 안 닿는 곳부터 계단 끝까지</summary>
+    public static readonly Rect StairHole = Rect.MinMaxRect(-5.8f, StairZ - StairWidth / 2f, StairX0 + 25 * StairRun, StairZ + StairWidth / 2f);
+
+    /// <summary>
+    /// 냉동 입고 컨베이어 (1층 분기): 입고 컨베이어(x −17)를 타고 검수 아치를 지난 냉동품이 z ColdBranchZ에서 옆(+x)으로 빠져
+    /// 입고 리프트 앞까지. 첫 점은 본선 가운데 (옮겨 타는 자리), 그레이박스는 본선 옆 x −16.6부터 그린다
     /// </summary>
     public const float ColdBranchZ = 11.5f;
+    /// <summary>화물 리프트 (수직 컨베이어, 바닥 1 × 1 m) 중심. 입고 = 2층 전실 왼쪽 벽 밖, 출고 = 오른쪽 벽 밖</summary>
+    public static readonly Vector3 ColdLiftIn = new(-10.6f, 0f, ColdBranchZ);
+    public static readonly Vector3 ColdLiftOut = new(10.4f, 0f, 11f);
     public static readonly Vector3[] ColdInboundConveyor =
     {
-        new(-17f, 0f, ColdBranchZ), new(-6.4f, 0f, ColdBranchZ),
+        new(-17f, 0f, ColdBranchZ), new(-11.1f, 0f, ColdBranchZ),
     };
-    /// <summary>보냉 포장대 (전실, 피킹 창구 오른쪽 위)</summary>
+    /// <summary>2층 냉동 입고 컨베이어: 입고 리프트 → 전실 왼쪽 벽 → 입고 창구 옆 (첫 점 = 리프트 중심)</summary>
+    public static readonly Vector3[] ColdInboundUpper =
+    {
+        ColdLiftIn, new(-6.4f, 0f, ColdBranchZ),
+    };
+    /// <summary>보냉 포장대 (2층 전실, 피킹 창구 오른쪽 위)</summary>
     public static readonly Vector3 ColdPackDesk = new(6.6f, 0f, 12.2f);
-    /// <summary>냉동 컨베이어: 보냉 포장대 앞 → 전실 오른쪽 벽 → 출고 컨베이어 시작(x 11.4)에 일자로 이어짐. 출고 확인(x 18)보다 위쪽이라 보냉 택배도 검사를 받는다</summary>
+    /// <summary>2층 냉동 컨베이어: 보냉 포장대 앞 → 전실 오른쪽 벽 → 출고 리프트 앞. 리프트로 내려 출고 컨베이어 시작(x 11.4)에 올린다 (출고 확인 x 18보다 위쪽)</summary>
     public static readonly Vector3[] ColdConveyor =
     {
-        new(6.4f, 0f, 11f), new(11.0f, 0f, 11f),
+        new(6.4f, 0f, 11f), new(9.9f, 0f, 11f),
     };
 
     /// <summary>스테이션 작업자 자리 = 정차 칸 중심 + 이 값 (선반 A면 앞 0.7 m)</summary>
@@ -197,16 +216,24 @@ public static class CenterLayout
         new(8f, 0f, 16.4f), new(12.5f, 0f, 16.4f), new(12.5f, 0f, 11f), new(28.7f, 0f, 11f), new(28.7f, 0f, 5f), new(17f, 0f, 5f), new(17f, 0f, -6f),
     };
 
-    /// <summary>냉동 흐름선 (하늘색): 냉동 피킹 창구 → 냉동 컨베이어 → 출고 컨베이어 시작</summary>
-    public static readonly Vector3[] ColdFlow =
+    /// <summary>냉동 흐름선 (하늘색): 냉동 피킹 창구 → 냉동 컨베이어 → 출고 리프트 (2층) / 리프트 → 출고 컨베이어 시작 (1층)</summary>
+    public static readonly Vector3[] ColdFlow =      // 2층
     {
-        new(4.8f, 0f, 9.2f), new(4.8f, 0f, 11f), new(11.4f, 0f, 11f),
+        new(4.8f, FloorY, 9.2f), new(4.8f, FloorY, 11f), new(10.4f, FloorY, 11f),
+    };
+    public static readonly Vector3[] ColdFlowDown =  // 1층: 출고 리프트 → 출고 컨베이어
+    {
+        new(10.4f, 0f, 11f), new(11.4f, 0f, 11f),
     };
 
-    /// <summary>냉동 입고 흐름선 (초록): 입고 컨베이어 분기점 → 냉동 입고 컨베이어 → 냉동 입고 창구</summary>
-    public static readonly Vector3[] ColdInboundFlow =
+    /// <summary>냉동 입고 흐름선 (초록): 입고 컨베이어 분기점 → 입고 리프트 → (2층) 냉동 입고 창구</summary>
+    public static readonly Vector3[] ColdInboundFlow =      // 1층: 분기점 → 입고 리프트
     {
-        new(-17f, 0f, ColdBranchZ), new(-4.8f, 0f, ColdBranchZ), new(-4.8f, 0f, 9.2f),
+        new(-17f, 0f, ColdBranchZ), new(-10.6f, 0f, ColdBranchZ),
+    };
+    public static readonly Vector3[] ColdInboundFlowUpper = // 2층: 리프트 → 입고 창구
+    {
+        new(-10.6f, FloorY, ColdBranchZ), new(-4.8f, FloorY, ColdBranchZ), new(-4.8f, FloorY, 9.2f),
     };
 
     /// <summary>전체 보기 시점</summary>

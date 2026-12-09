@@ -15,7 +15,8 @@ using UnityEngine;
 ///
 /// 구역 (2026-12-09 냉동 구역 가이드): 계산은 GridZone이 하고, 여기는 구역 두 개(Ambient, Freezer)의 숫자를 모아 둔다.
 /// 아래 정적 함수들은 상온 구역(Ambient)으로 넘기는 지름길이다 (기존 코드가 그대로 쓰게).
-/// 냉동 구역 (B안, 2026-12-09): 앞벽 가운데 x −9.4 ~ 9.4, 앞벽(z 0)부터 창구 벽 z 9.5까지 냉동실, 그 위 z 9.5 ~ 13.5가 전실.
+/// 냉동 구역 (2층, 2026-12-09 피드백 "냉동은 다른 층"): 입고·출고 사이 앞벽 가운데 위 2층(바닥 높이 FreezerFloorY).
+///   x −9.4 ~ 9.4, 앞벽(z 0)부터 창구 벽 z 9.5까지 냉동실, z 9.5 ~ 13.5가 전실. 1층에서 화물 리프트로 오르내린다.
 ///   블록 2열 × 1줄 × (6 × 2칸) = 24칸, 선반 ID F-001 … 스테이션(창구)이 보관 구역 위(+z, 센터 안쪽)에 있어 Dir = −1 (z로 뒤집힘).
 ///   입고 도크는 상온과 같이 쓰고, 냉동품은 입고 컨베이어에서 옆으로 빠져 전실로 온다. 두 구역 사이 레인 없음.
 /// </summary>
@@ -40,7 +41,8 @@ public static class StorageGrid
     public const float AnteroomZBack = 13.5f;                              // 전실 위쪽 벽 (센터 바닥 쪽, 사람 출입문)
     public const float FreezerXMin = -7.8f, FreezerZFront = 7.6f;          // 선반 블록 왼쪽 · 앞 레인의 창구 쪽 끝
     public const int FreezerBlockCols = 2, FreezerBlockRows = 1, FreezerSlotsX = 6;   // 2열 × 1줄 × (6 × 2칸) = 24칸
-    public const float FreezerStopZ = 8.8f;                                // 창구 정차 칸 (앞 레인 7.0에서 1.8 m, 상온과 같은 간격)
+    public const float FreezerStopZ = 8.8f;
+    public const float FreezerFloorY = 4.5f;                               // 2층 바닥 윗면 높이 m (1층 층고 4.5, 슬래브 0.3)                                // 창구 정차 칸 (앞 레인 7.0에서 1.8 m, 상온과 같은 간격)
 
     public static readonly GridZone Ambient = new(
         "ambient", "상온", "S", XMin, ZFront, BlockCols, BlockRows, SlotsX, SlotsZ, perimeterOffset: LaneWidth,
@@ -62,7 +64,7 @@ public static class StorageGrid
         queueOffset: new Vector3(-1.2f, 0f, 0f), queueCells: 1,
         // 주차: 양 둘레 레인을 뒤 레인(z 3.4) 너머 앞벽 쪽으로 1.2 m 연장한 끝
         parkingSpots: new[] { new Vector3(-8.4f, 0f, 2.2f), new Vector3(8.4f, 0f, 2.2f) },
-        dir: -1);
+        dir: -1, floorY: FreezerFloorY);
 
     public static readonly GridZone[] Zones = { Ambient, Freezer };
 

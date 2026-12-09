@@ -21,6 +21,7 @@ public sealed class GridZone
     public readonly string Prefix;      // 선반 ID 앞 글자 ("S" → S-001, "F" → F-001)
     public readonly float XMin, ZFront;
     public readonly int Dir;            // +1: 스테이션이 −z 쪽 / −1: 스테이션이 +z 쪽
+    public readonly float FloorY;       // 구역 바닥 높이 m (상온 0, 냉동 2층). 실행 중 위치(칸·경로·정차 칸·주차)는 모두 이 높이
     public readonly int BlockCols, BlockRows, SlotsX, SlotsZ;
     public readonly float PerimeterOffset;  // 블록 바깥 면 → 둘레 레인 중심 거리
     public readonly Vector3 InboundStop, PickingStop;   // 스테이션 정차 칸 (선반이 서는 곳, 작업자는 그 앞 −z)
@@ -34,16 +35,20 @@ public sealed class GridZone
 
     public GridZone(string name, string label, string prefix, float xMin, float zFront, int blockCols, int blockRows, int slotsX, int slotsZ,
                     float perimeterOffset, Vector3 inboundStop, Vector3 pickingStop, Vector3 queueOffset, int queueCells, Vector3[] parkingSpots,
-                    int dir = 1)
+                    int dir = 1, float floorY = 0f)
     {
         Name = name; Label = label; Prefix = prefix;
-        XMin = xMin; ZFront = zFront; Dir = dir >= 0 ? 1 : -1;
+        XMin = xMin; ZFront = zFront; Dir = dir >= 0 ? 1 : -1; FloorY = floorY;
         BlockCols = blockCols; BlockRows = blockRows; SlotsX = slotsX; SlotsZ = slotsZ;
         PerimeterOffset = perimeterOffset;
         InboundStop = inboundStop; PickingStop = pickingStop; QueueOffset = queueOffset; QueueCells = queueCells;
-        ParkingSpots = parkingSpots;
+        ParkingSpots = new Vector3[parkingSpots.Length];
+        for (int k = 0; k < parkingSpots.Length; k++) ParkingSpots[k] = OnFloor(parkingSpots[k]);
         Lanes = new LaneNetwork(this);
     }
+
+    /// <summary>점을 이 구역 바닥 높이로. InboundStop·PickingStop 필드는 바닥 기준(y 0) 평면값이라 그레이박스가 그대로 쓰고, 실행 중엔 StopOf를 쓴다</summary>
+    public Vector3 OnFloor(Vector3 p) { p.y = FloorY; return p; }
 
     public float BlockW => SlotsX * SlotX;
     public float BlockD => SlotsZ * SlotZ;
@@ -98,6 +103,7 @@ public sealed class GridZone
     public bool Contains(Vector3 p, float margin = 0.8f)
     {
         if (p.x < PerimeterLeft - LaneWidth - margin || p.x > PerimeterRight + LaneWidth + margin) return false;
+        if (Mathf.Abs(p.y - FloorY) > 2f) return false;   // 다른 층
         // 앞쪽 깊이 (스테이션 쪽으로 갈수록 작아짐): 앞 레인·정차 칸 중 가장 앞 ~ 뒤 레인 너머 한 칸
         float depth = (p.z - ZFront) * Dir;
         float front = Mathf.Min((FrontLaneZ - ZFront) * Dir, Mathf.Min((InboundStop.z - ZFront) * Dir, (PickingStop.z - ZFront) * Dir));
@@ -133,7 +139,7 @@ public sealed class GridZone
     public Vector3 SlotCenter(int index)
     {
         Decompose(index, out int r, out int c, out int j, out int i);
-        return new Vector3(BlockLeftX(c) + (i + 0.5f) * SlotX, 0f, BlockFrontZ(r) + Dir * (j + 0.5f) * SlotZ);
+        return new Vector3(BlockLeftX(c) + (i + 0.5f) * SlotX, FloorY, BlockFrontZ(r) + Dir * (j + 0.5f) * SlotZ);
     }
 
     public float AccessLaneZ(int index)
@@ -145,7 +151,7 @@ public sealed class GridZone
     public Vector3 AccessPoint(int index)
     {
         Vector3 c = SlotCenter(index);
-        return new Vector3(c.x, 0f, AccessLaneZ(index));
+        return new Vector3(c.x, FloorY, AccessLaneZ(index));
     }
 
     public Bounds SlotBounds(int index) => RackBounds(SlotCenter(index));
@@ -166,7 +172,7 @@ public sealed class GridZone
 
     // ───────────── 스테이션 ─────────────
 
-    public Vector3 StopOf(bool inbound) => inbound ? InboundStop : PickingStop;
+    public Vector3 StopOf(bool inbound) => OnFloor(inbound ? InboundStop : PickingStop);
 
     /// <summary>작업자 자리 = 정차 칸 + 이 값 (상온 CenterLayout.WorkerOffset, Dir −1 구역은 반대쪽 +z)</summary>
     public Vector3 WorkerOffset => CenterLayout.WorkerOffset * Dir;
@@ -177,13 +183,18 @@ public sealed class GridZone
     // ───────────── 경로 ─────────────
 
     /// <summary>AGV 실제 경로: 일방통행 레인망 최단 경로. 못 찾으면 양방향 직각 경로. 출발점은 넣지 않음</summary>
-    public List<Vector3> Route(Vector3 from, Vector3 to) => Lanes.Route(from, to) ?? ManhattanRoute(from, to);
+    public List<Vector3> Route(Vector3 from, Vector3 to)
+    {
+        var path = Lanes.Route(from, to) ?? ManhattanRoute(from, to);
+        for (int k = 0; k < path.Count; k++) path[k] = OnFloor(path[k]);
+        return path;
+    }
 
     /// <summary>방향 무시 직각 경로 (진열 평가 지표용). 세로 레인 중 가장 가까운 것(블록 사이가 없으면 둘레)을 거친다</summary>
     public List<Vector3> ManhattanRoute(Vector3 from, Vector3 to)
     {
         var path = new List<Vector3>();
-        if (Mathf.Abs(from.z - to.z) < 0.01f) { path.Add(to); return path; }
+        if (Mathf.Abs(from.z - to.z) < 0.01f) { path.Add(OnFloor(to)); return path; }
 
         var lanes = new List<float>(VerticalLaneXs());
         if (lanes.Count == 0) { lanes.Add(PerimeterLeft); lanes.Add(PerimeterRight); }
@@ -193,17 +204,17 @@ public sealed class GridZone
             float cost = Mathf.Abs(from.x - x) + Mathf.Abs(to.x - x);
             if (cost < best) { best = cost; laneX = x; }
         }
-        path.Add(new Vector3(laneX, 0f, from.z));
-        path.Add(new Vector3(laneX, 0f, to.z));
-        path.Add(to);
+        path.Add(new Vector3(laneX, FloorY, from.z));
+        path.Add(new Vector3(laneX, FloorY, to.z));
+        path.Add(OnFloor(to));
         return path;
     }
 
     /// <summary>칸 → 정차(대기) 칸 경로 (칸 앞 레인 → 앞 레인 → 정차 칸). 시작점은 칸 앞 레인</summary>
     public List<Vector3> RouteToStop(int index, Vector3 stop)
     {
-        var path = Route(AccessPoint(index), new Vector3(stop.x, 0f, FrontLaneZ));
-        path.Add(stop);
+        var path = Route(AccessPoint(index), new Vector3(stop.x, FloorY, FrontLaneZ));
+        path.Add(OnFloor(stop));
         return path;
     }
 
@@ -213,8 +224,8 @@ public sealed class GridZone
         Vector3 p = SlotCenter(index);
         float d = Vector3.Distance(p, AccessPoint(index));
         p = AccessPoint(index);
-        var path = ManhattanRoute(AccessPoint(index), new Vector3(stop.x, 0f, FrontLaneZ));
-        path.Add(stop);
+        var path = ManhattanRoute(AccessPoint(index), new Vector3(stop.x, FloorY, FrontLaneZ));
+        path.Add(OnFloor(stop));
         foreach (var q in path) { d += Vector3.Distance(p, q); p = q; }
         return d;
     }
@@ -228,6 +239,6 @@ public sealed class GridZone
         float best = float.MaxValue, z = p.z;
         foreach (float lz in HorizontalLaneZs())
             if (Mathf.Abs(lz - p.z) < best) { best = Mathf.Abs(lz - p.z); z = lz; }
-        return new Vector3(p.x, 0f, z);
+        return new Vector3(p.x, FloorY, z);
     }
 }

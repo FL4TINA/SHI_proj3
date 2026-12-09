@@ -71,6 +71,7 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
 
     readonly Dictionary<string, PackingDto> orders = new();   // 택배 ID → 포장 줄
     ConveyorLine roller, belt, coldBelt;
+    CargoLift liftOut;
     float checkS, mergeS;
     Mesh cube;
     bool packing, coldPacking;
@@ -100,6 +101,8 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
             coldStorage.PickingFed = true;
             coldBelt = new ConveyorLine(CenterLayout.ColdConveyor, beltSpeed, 0.2f);
             coldBelt.StopAt = coldBelt.Length;
+            coldBelt.BeltY = CenterLayout.FloorY + CenterLayout.BeltTopY;   // 2층
+            liftOut = new CargoLift("Lift_ColdOut", CenterLayout.ColdLiftOut, startAtTop: true);
             mergeS = belt.Project(CenterLayout.ColdConveyor[CenterLayout.ColdConveyor.Length - 1]);
         }
 
@@ -131,16 +134,14 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         {
             coldBelt.Prune();
             coldBelt.Step(Time.deltaTime);
-            // 냉동 컨베이어 끝 → 출고 컨베이어 시작으로 합류: 계획 순서 차례이고 그 자리 뒤가 비었을 때
-            if (coldBelt.FrontArrived && coldBelt.FrontTag is Parcel cp && cp.Seq == mergeTurn)
+            // 2층 냉동 컨베이어 끝 → 출고 리프트로 1층 → 출고 컨베이어 시작으로 합류: 계획 순서 차례이고 그 자리 뒤가 비었을 때
+            if (coldBelt.FrontArrived && !liftOut.Busy && coldBelt.FrontTag is Parcel cp)
             {
                 Vector3 size = ParcelSize(cp.Order);
-                float at = Mathf.Max(mergeS, size.z / 2f);   // B안: 출고 컨베이어 시작(s 0)에 일자로 이어짐 → 상자가 벨트 위에 다 올라오게
-                if (belt.CanInsert(at, size.z / 2f))
-                {
-                    belt.Insert(coldBelt.TakeFront(), size, at, cp);
-                    mergeTurn++;
-                }
+                float at = Mathf.Max(mergeS, size.z / 2f);
+                StartCoroutine(liftOut.Carry(coldBelt.TakeFront(), false,
+                    () => cp.Seq == mergeTurn && belt.CanInsert(at, size.z / 2f),
+                    it => { belt.Insert(it, size, at, cp); mergeTurn++; }));
             }
         }
     }
@@ -238,7 +239,7 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
             Status = $"{pid} 보냉 포장대로";
             while (coldPacking) yield return null;
             coldPacking = true;
-            Vector3 from = moving.position, to = CenterLayout.ColdPackDesk + Vector3.up * 0.9f;
+            Vector3 from = moving.position, to = CenterLayout.ColdPackDesk + Vector3.up * (CenterLayout.FloorY + 0.9f);
             for (float t = 0f; t < 1f; t += Time.deltaTime)
             {
                 if (moving != null) moving.position = Vector3.Lerp(from, to, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.2f;
@@ -261,7 +262,7 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         foreach (int slot in c.SlotsOf(itemId))
         {
             if (st.StateOf(slot) != StorageController.ShelfState.Parked) continue;
-            float d = st.Grid.DistanceToStop(slot, st.Grid.PickingStop);
+            float d = st.Grid.DistanceToStop(slot, st.Grid.StopOf(false));
             if (d < bestD) { bestD = d; best = slot; }
         }
         return best;

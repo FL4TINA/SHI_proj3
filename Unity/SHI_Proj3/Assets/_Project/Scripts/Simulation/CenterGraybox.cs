@@ -68,7 +68,9 @@ public class CenterGraybox : MonoBehaviour
         BuildFlow("Flow_Outbound", CenterLayout.OutboundFlow, flowOut);
         BuildFreezer();
         BuildFlow("Flow_Cold", CenterLayout.ColdFlow, flowCold != null ? flowCold : flowOut);
+        BuildFlow("Flow_ColdDown", CenterLayout.ColdFlowDown, flowCold != null ? flowCold : flowOut);
         BuildFlow("Flow_ColdInbound", CenterLayout.ColdInboundFlow, flowIn);
+        BuildFlow("Flow_ColdInboundUpper", CenterLayout.ColdInboundFlowUpper, flowIn);
     }
 
     // ───────────── 구역별 ─────────────
@@ -193,26 +195,41 @@ public class CenterGraybox : MonoBehaviour
     }
 
     /// <summary>
-    /// 냉동 구역 (B안): 입고·출고 사이 앞벽 가운데. 앞벽 쪽 흰 단열 패널 냉동실(AGV 선반) + 센터 쪽 전실
-    /// + 창구 벽(유리·스테이션 창구) + 보냉 포장대 + 냉동 입고 컨베이어(입고 컨베이어 분기) + 냉동 컨베이어(출고 컨베이어 시작으로).
-    /// 냉동실 선반·AGV는 zone = "cold"인 두 번째 StorageController가 그린다. 스테이션이 보관 구역 위(+z)라 작업자는 창구 위쪽에 선다
+    /// 냉동 구역 (2층): 입고·출고 사이 앞벽 가운데 위 2층. 앞벽 쪽 흰 단열 패널 냉동실(AGV 선반) + 센터 쪽 전실
+    /// + 창구 벽(유리·스테이션 창구) + 보냉 포장대. 1층은 기둥·계단·화물 리프트 2대·분기 컨베이어만 (밑으로 걸어 다닐 수 있음).
+    /// 2층 것은 "Upstairs" 묶음 안에 y 0 평면으로 지은 뒤 묶음째 FloorY로 올린다 (레이아웃 숫자가 평면값이라).
+    /// 냉동실 선반·AGV는 zone = "cold"인 두 번째 StorageController가 그린다 (GridZone.FloorY 높이)
     /// </summary>
     void BuildFreezer()
     {
         var g = Group("Freezer");
+        var up = Group("Upstairs", g);
         var zone = StorageGrid.Freezer;
-        Rect room = CenterLayout.FreezerRoom, ante = CenterLayout.Anteroom;
+        Rect room = CenterLayout.FreezerRoom, ante = CenterLayout.Anteroom, hole = CenterLayout.StairHole;
         Material panel = freezerPanel != null ? freezerPanel : (wallPanel != null ? wallPanel : wall);
-        const float h = WallHeight, t = WallThick, kick = 0.9f, header = 2.2f;
+        const float h = WallHeight, t = WallThick, kick = 0.9f, header = 2.2f, slab = 0.3f;
 
-        StorageZone(Group("FreezerStorage", g), zone, freezerFloor != null ? freezerFloor : storageFloor, room);
+        // ── 2층 바닥 슬래브 (계단 구멍만 뺌) ──
+        float sx0 = room.xMin - t, sx1 = room.xMax + t, sz1 = ante.yMax + t;
+        void Slab(string name, float x0, float x1, float z0, float z1) =>
+            Tiled(Box(up, name, new Vector3((x0 + x1) / 2f, -slab / 2f, (z0 + z1) / 2f), new Vector3(x1 - x0, slab, z1 - z0), floor, true));
+        Slab("Slab_Front", sx0, sx1, 0f, hole.yMin);
+        Slab("Slab_Back", sx0, sx1, hole.yMax, sz1);
+        Slab("Slab_HoleL", sx0, hole.xMin, hole.yMin, hole.yMax);
+        Slab("Slab_HoleR", hole.xMax, sx1, hole.yMin, hole.yMax);
+        // 계단 구멍 난간 (오른쪽 +x = 계단 끝으로 나오는 쪽만 열림)
+        Box(up, "StairRail_F", new Vector3(hole.center.x, 0.5f, hole.yMin - 0.03f), new Vector3(hole.width, 1.0f, 0.06f), laneLine, true);
+        Box(up, "StairRail_B", new Vector3(hole.center.x, 0.5f, hole.yMax + 0.03f), new Vector3(hole.width, 1.0f, 0.06f), laneLine, true);
+        Box(up, "StairRail_L", new Vector3(hole.xMin - 0.03f, 0.5f, hole.center.y), new Vector3(0.06f, 1.0f, hole.height), laneLine, true);
+
+        StorageZone(Group("FreezerStorage", up), zone, freezerFloor != null ? freezerFloor : storageFloor, room);
 
         void WallZ(string name, float x, float z0, float z1, float y0 = 0f, float y1 = h) =>
-            Tiled(Box(g, name, new Vector3(x, (y0 + y1) / 2f, (z0 + z1) / 2f), new Vector3(t, y1 - y0, z1 - z0), panel, true));
+            Tiled(Box(up, name, new Vector3(x, (y0 + y1) / 2f, (z0 + z1) / 2f), new Vector3(t, y1 - y0, z1 - z0), panel, true));
         void WallX(string name, float x0, float x1, float z, float y0, float y1, Material m, bool col = true) =>
-            Tiled(Box(g, name, new Vector3((x0 + x1) / 2f, (y0 + y1) / 2f, z), new Vector3(x1 - x0, y1 - y0, t), m, col));
+            Tiled(Box(up, name, new Vector3((x0 + x1) / 2f, (y0 + y1) / 2f, z), new Vector3(x1 - x0, y1 - y0, t), m, col));
 
-        // 왼쪽·오른쪽 벽 (벽 바깥쪽에 두께, 앞벽 z 0 ~ 전실 위쪽 벽). 전실 구간에 컨베이어 구멍 (위는 스트립 커튼 자리로 막음)
+        // 왼쪽·오른쪽 벽: 리프트에서 들어오고 나가는 컨베이어 구멍 (위는 스트립 커튼 자리로 막음)
         float xl = room.xMin - t / 2f, xr = room.xMax + t / 2f, ch = CenterLayout.ConveyorWidth / 2f + 0.1f;
         float zTop = ante.yMax + t;
         float zl = CenterLayout.ColdBranchZ, zr = CenterLayout.ColdConveyor[0].z;
@@ -222,12 +239,9 @@ public class CenterGraybox : MonoBehaviour
         WallZ("Wall_Cold_R0", xr, 0f, zr - ch);
         WallZ("Wall_Cold_R1", xr, zr + ch, zTop);
         WallZ("Wall_Cold_RConveyorTop", xr, zr - ch, zr + ch, 1.2f, h);
-        // 전실 위쪽 벽 (센터 바닥 쪽): 가운데 사람 출입문
-        float d0 = CenterLayout.AnteroomDoorX - CenterLayout.AnteroomDoorWidth / 2f, d1 = CenterLayout.AnteroomDoorX + CenterLayout.AnteroomDoorWidth / 2f;
-        float zt = ante.yMax + t / 2f;
-        WallX("Wall_Ante_Top0", room.xMin - t, d0, zt, 0f, h, panel);
-        WallX("Wall_Ante_Top1", d1, room.xMax + t, zt, 0f, h, panel);
-        WallX("Wall_Ante_TopDoorHeader", d0, d1, zt, header, h, panel, false);
+        // 앞벽 위 (1층 앞벽은 2.5 m라 2층 냉동실 뒤 벽을 따로) · 전실 위쪽 벽 (사람은 계단으로)
+        WallX("Wall_Freezer_Back", room.xMin - t, room.xMax + t, t / 2f, 0f, h, panel);
+        WallX("Wall_Ante_Top", room.xMin - t, room.xMax + t, ante.yMax + t / 2f, 0f, h, panel);
 
         // 창구 벽 (z 9.5, 전실 ↔ 냉동실): 허리 아래 패널 + 위 유리, 스테이션 정차 칸 앞은 창구(뚫림), 가운데는 문
         float zw = room.yMax;
@@ -256,10 +270,10 @@ public class CenterGraybox : MonoBehaviour
             {
                 // 창구: 사람은 못 지나가게 투명 벽 (작업자 팔은 렌더만이라 막히지 않음)
                 var nw = new GameObject($"NoWalk_Hatch_{x0:0.0}");
-                nw.transform.SetParent(g, false);
+                nw.transform.SetParent(up, false);
                 nw.transform.position = new Vector3((x0 + x1) / 2f, header / 2f, zw);
                 nw.AddComponent<BoxCollider>().size = new Vector3(x1 - x0, header, t);
-                Box(g, $"Hatch_Sill_{x0:0.0}", new Vector3((x0 + x1) / 2f, 0.012f, zw + 0.25f), new Vector3(x1 - x0, 0.004f, 0.06f), laneLine, false);
+                Box(up, $"Hatch_Sill_{x0:0.0}", new Vector3((x0 + x1) / 2f, 0.012f, zw + 0.25f), new Vector3(x1 - x0, 0.004f, 0.06f), laneLine, false);
             }
             x = x1;
         }
@@ -269,33 +283,81 @@ public class CenterGraybox : MonoBehaviour
             WallX($"Window_Glass_{n}", x, room.xMax, zw, kick, header, glassMat);
             WallX($"Window_Header_{n}", x, room.xMax, zw, header, h, panel, false);
         }
-        // 유리 칸막이 세로살
         for (float mx = room.xMin + 0.4f; mx < room.xMax; mx += 1.0f)
         {
             bool inCut = cuts.Exists(c => mx > c.x0 - 0.05f && mx < c.x1 + 0.05f);
-            if (!inCut) Box(g, "Mullion", new Vector3(mx, (kick + header) / 2f, zw), new Vector3(0.05f, header - kick, t + 0.02f), station, false);
+            if (!inCut) Box(up, "Mullion", new Vector3(mx, (kick + header) / 2f, zw), new Vector3(0.05f, header - kick, t + 0.02f), station, false);
         }
 
         // 전실 창구 작업대: 작업자는 정차 칸 위(+z)에 서서 −z(창구)를 본다.
-        // 입고 = 왼쪽 창구, 토트는 작업자 왼쪽(−x, 분기 컨베이어 끝 쪽) / 피킹 = 오른쪽 창구, 토트는 오른쪽(+x, 보냉 포장대 쪽)
-        var stations = Group("FreezerStations", g);
+        // 입고 = 왼쪽 창구, 토트는 작업자 왼쪽(−x, 리프트 컨베이어 끝 쪽) / 피킹 = 오른쪽 창구, 토트는 오른쪽(+x, 보냉 포장대 쪽)
+        var stations = Group("FreezerStations", up);
         Vector3 wOff = zone.WorkerOffset;
         StationDesk(stations, "Station_FreezerInbound", zone.InboundStop, -1, zone.QueueOffset, zone.QueueCells, false, wOff);
         StationDesk(stations, "Station_FreezerPicking", zone.PickingStop, +1, zone.QueueOffset, zone.QueueCells, false, wOff);
         ToteCart(stations, "Tote_FreezerInbound", zone.InboundStop + wOff, -1);
         ToteCart(stations, "Tote_FreezerPicking", zone.PickingStop + wOff, +1);
 
-        // 냉동 입고 컨베이어 (입고 컨베이어 x −17 옆에서 시작) + 분기 표시
+        // 2층 컨베이어: 입고 리프트 → 입고 창구 / 보냉 포장대 → 출고 리프트
+        var cup = CenterLayout.ColdInboundUpper;
+        ConveyorPath(up, "Conveyor_ColdInUpper", new[] { cup[0] + Vector3.right * 0.5f, cup[cup.Length - 1] }, conveyorSegment);
+        Vector3 pd = CenterLayout.ColdPackDesk;
+        Box(up, "ColdPackDesk", pd + new Vector3(0f, 0.45f, 0f), new Vector3(1.4f, 0.9f, 0.8f), station, true);
+        Box(up, "ColdBoxCart", pd + new Vector3(1.6f, 0.5f, 0f), new Vector3(0.8f, 1.0f, 0.6f), panel, true);
+        ConveyorPath(up, "Conveyor_Cold", CenterLayout.ColdConveyor, conveyorSegment);
+
+        up.position = Vector3.up * CenterLayout.FloorY;
+
+        // ── 1층: 기둥 · 계단 · 분기 컨베이어 · 화물 리프트 ──
+        var ground = Group("Ground", g);
+        float colH = CenterLayout.FloorY - slab;
+        foreach (float cx in new[] { sx0 + 0.2f, -3.2f, 3.2f, sx1 - 0.2f })
+            foreach (float cz in new[] { 0.4f, 6.6f, sz1 - 0.2f })
+                Box(ground, $"Column_{cx:0.0}_{cz:0.0}", new Vector3(cx, colH / 2f, cz), new Vector3(0.4f, colH, 0.4f), wall, true);
+
+        // 계단: 단마다 바닥부터 꽉 찬 상자 (CharacterController가 0.18 m 턱을 그대로 오른다)
+        var stairs = Group("Stairs", ground);
+        for (int k = 0; k < CenterLayout.StairSteps; k++)
+        {
+            float top = (k + 1) * CenterLayout.StairRise;
+            float x0 = CenterLayout.StairX0 + k * CenterLayout.StairRun;
+            Box(stairs, $"Step_{k:00}", new Vector3(x0 + CenterLayout.StairRun / 2f, top / 2f, CenterLayout.StairZ),
+                new Vector3(CenterLayout.StairRun, top, CenterLayout.StairWidth), station, true);
+        }
+        // 계단 옆 난간 (앞쪽 z, 바깥에서 떨어지지 않게)
+        float sLen = CenterLayout.StairSteps * CenterLayout.StairRun;
+        var rail = Box(stairs, "StairRail_Side", new Vector3(CenterLayout.StairX0 + sLen / 2f, CenterLayout.FloorY / 2f + 0.9f, CenterLayout.StairZ - CenterLayout.StairWidth / 2f - 0.03f),
+            new Vector3(sLen, 0.06f, 0.06f), laneLine, false);
+        rail.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(CenterLayout.FloorY, sLen) * Mathf.Rad2Deg);
+        rail.localScale = new Vector3(Mathf.Sqrt(sLen * sLen + CenterLayout.FloorY * CenterLayout.FloorY), 0.06f, 0.06f);
+
         var cin = CenterLayout.ColdInboundConveyor;
         Vector3 branchStart = new(-17f + CenterLayout.ConveyorWidth / 2f, 0f, cin[0].z);
-        ConveyorPath(g, "Conveyor_ColdIn", new[] { branchStart, cin[cin.Length - 1] }, conveyorSegment);
-        Box(g, "ColdDiverter", new Vector3(-17f, 1.05f, cin[0].z), new Vector3(1.0f, 0.12f, 0.12f), flowCold != null ? flowCold : laneLine, false);   // 분기 밀대
+        ConveyorPath(ground, "Conveyor_ColdIn", new[] { branchStart, cin[cin.Length - 1] }, conveyorSegment);
+        Box(ground, "ColdDiverter", new Vector3(-17f, 1.05f, cin[0].z), new Vector3(1.0f, 0.12f, 0.12f), flowCold != null ? flowCold : laneLine, false);   // 분기 밀대
 
-        // 보냉 포장대 + 보냉 상자 카트 + 냉동 컨베이어 (출고 컨베이어 시작으로)
-        Vector3 pd = CenterLayout.ColdPackDesk;
-        Box(g, "ColdPackDesk", pd + new Vector3(0f, 0.45f, 0f), new Vector3(1.4f, 0.9f, 0.8f), station, true);
-        Box(g, "ColdBoxCart", pd + new Vector3(1.6f, 0.5f, 0f), new Vector3(0.8f, 1.0f, 0.6f), panel, true);
-        ConveyorPath(g, "Conveyor_Cold", CenterLayout.ColdConveyor, conveyorSegment);
+        CargoLift(ground, "Lift_ColdIn", CenterLayout.ColdLiftIn, atTop: false);
+        CargoLift(ground, "Lift_ColdOut", CenterLayout.ColdLiftOut, atTop: true);
+    }
+
+    /// <summary>
+    /// 화물 리프트(수직 컨베이어): 기둥 4개 + 움직이는 판 "{name}_Platform" (InboundFeeder·OutboundFlow가 찾아서 오르내림).
+    /// 판 윗면 = 벨트 높이 (1층 0.8 / 2층 FloorY + 0.8). 1층에서는 사람이 못 들어가게 투명 벽
+    /// </summary>
+    void CargoLift(Transform g, string name, Vector3 at, bool atTop)
+    {
+        var l = Group(name, g);
+        float top = CenterLayout.FloorY + WallHeight;
+        foreach (var (dx, dz) in new[] { (-0.5f, -0.5f), (0.5f, -0.5f), (-0.5f, 0.5f), (0.5f, 0.5f) })
+            Box(l, "Post", at + new Vector3(dx, top / 2f, dz), new Vector3(0.08f, top, 0.08f), laneLine, false);
+        Box(l, "Cap", at + new Vector3(0f, top, 0f), new Vector3(1.08f, 0.08f, 1.08f), laneLine, false);
+        float y = (atTop ? CenterLayout.FloorY : 0f) + CenterLayout.BeltTopY - 0.05f;
+        var p = Box(l, name + "_Platform", at + new Vector3(0f, y, 0f), new Vector3(0.9f, 0.1f, 0.9f), conveyor, false);
+        p.gameObject.isStatic = false;
+        var nw = new GameObject("NoWalk_Lift");
+        nw.transform.SetParent(l, false);
+        nw.transform.position = at + Vector3.up * 1.2f;
+        nw.AddComponent<BoxCollider>().size = new Vector3(1.1f, 2.4f, 1.1f);
     }
 
     /// <summary>컨베이어 없는 창구에서 작업자 옆(side −1 왼쪽 / +1 오른쪽)에 토트를 올려 둘 작은 카트. 토트 이름은 StationWorker.toteName</summary>

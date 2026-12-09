@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 1인칭 이동: WASD + Shift 달리기, 마우스 시선, 클릭 시 커서 잠금 / Esc 해제.
+/// 1인칭 이동: WASD + Shift 달리기, Space 점프, 마우스 시선, 클릭 시 커서 잠금 / Esc 해제.
 /// 좌우 회전(yaw)은 이 오브젝트(몸체), 위아래 회전(pitch)은 cameraPivot만 돌린다.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
@@ -15,6 +15,7 @@ public class FirstPersonController : MonoBehaviour
     [SerializeField] float walkSpeed = 3.8f;
     [SerializeField] float runSpeed = 7.5f;
     [SerializeField] float gravity = -9.81f;
+    [SerializeField] float jumpHeight = 1.0f;              // m (난간 1 m를 넘을 수 있는 정도)
 
     [Header("Look")]
     [SerializeField] float mouseSensitivity = 0.1f;        // 도 / 픽셀
@@ -94,6 +95,10 @@ public class FirstPersonController : MonoBehaviour
             verticalVelocity = -2f;
         else
             verticalVelocity += gravity * Time.deltaTime;
+
+        // 점프: 바닥에 있을 때만. 높이 h까지 오르는 처음 속도 v = √(2·g·h) (g는 양수로)
+        if (controller.isGrounded && kb.spaceKey.wasPressedThisFrame)
+            verticalVelocity = Mathf.Sqrt(2f * -gravity * jumpHeight);
 
         Vector3 velocity = move * speed + Vector3.up * verticalVelocity;
         controller.Move(velocity * Time.deltaTime);   // 벽 충돌은 CharacterController가 처리

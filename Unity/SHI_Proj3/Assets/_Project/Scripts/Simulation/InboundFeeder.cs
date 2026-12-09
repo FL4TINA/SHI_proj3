@@ -13,9 +13,9 @@ using UnityEngine;
 /// 토트에는 한 번에 한 건만: 앞 건이 선반에 다 들어갈 때까지 다음 건은 벨트 끝에서 줄을 선다.
 /// 켜져 있는 동안 StorageController.InboundFed = true → 움직임 모드는 입고 스테이션에 무작위 일을 주지 않는다.
 ///
-/// 냉동 입고 (B안): 냉동품도 같은 입고 도크·입고 컨베이어로 들어와 같은 검수 아치를 지난다. 분기점(z ColdBranchZ)에서
-///   옆으로 밀려 냉동 입고 컨베이어로 옮겨 타고, 전실 끝에서 입고 창구 토트(Tote_FreezerInbound)로 옮겨진다
-///   → 냉동 컨트롤러(coldStorage)가 F- 선반을 창구로 부른다. 상온 구역 바닥은 분기 컨베이어 몇 m만 지난다.
+/// 냉동 입고 (2층 냉동 구역): 냉동품도 같은 입고 도크·입고 컨베이어로 들어와 같은 검수 아치를 지난다. 분기점(z ColdBranchZ)에서
+///   옆으로 밀려 1층 분기 컨베이어 → 입고 화물 리프트로 2층 → 2층 컨베이어 → 전실 끝에서 입고 창구 토트(Tote_FreezerInbound)로 옮겨진다
+///   → 냉동 컨트롤러(coldStorage)가 F- 선반을 창구로 부른다.
 /// </summary>
 public class InboundFeeder : MonoBehaviour
 {
@@ -56,7 +56,8 @@ public class InboundFeeder : MonoBehaviour
     public string Status { get; private set; } = "대기";
     public event Action<ItemDto> InspectedItem;
 
-    ConveyorLine line, coldLine;
+    ConveyorLine line, coldLine, coldUpper;
+    CargoLift liftIn;
     float archS, divertS;
     readonly List<Transform> diverting = new();       // 이번 프레임에 분기점을 지난 냉동 낱개
     Transform coldTote;
@@ -84,6 +85,9 @@ public class InboundFeeder : MonoBehaviour
         {
             coldLine = new ConveyorLine(CenterLayout.ColdInboundConveyor, beltSpeed, gap);
             coldLine.StopAt = coldLine.Length;
+            coldUpper = new ConveyorLine(CenterLayout.ColdInboundUpper, beltSpeed, gap) { BeltY = CenterLayout.FloorY + CenterLayout.BeltTopY };
+            coldUpper.StopAt = coldUpper.Length;
+            liftIn = new CargoLift("Lift_ColdIn", CenterLayout.ColdLiftIn, startAtTop: false);
             divertS = line.Project(CenterLayout.ColdInboundConveyor[0]);
             var ct = GameObject.Find(coldToteName);
             if (ct != null) coldTote = ct.transform;
@@ -114,9 +118,16 @@ public class InboundFeeder : MonoBehaviour
             diverting.Clear();
             coldLine.Prune();
             coldLine.Step(Time.deltaTime);
-            // 냉동 입고 컨베이어 끝(전실) → 입고 창구 토트로 들어 옮김
-            if (coldLine.FrontArrived && coldLine.FrontTag is Delivery cd)
-                StartCoroutine(CarryToColdTote(coldLine.TakeFront(), cd, cd.InTote++));
+            // 1층 분기 컨베이어 끝 → 입고 리프트로 2층 → 2층 컨베이어 시작 (리프트 중심)
+            if (coldLine.FrontArrived && !liftIn.Busy && coldLine.FrontTag is Delivery ld)
+                StartCoroutine(liftIn.Carry(coldLine.TakeFront(), true,
+                    () => coldUpper.CanAdd(0.3f),
+                    it => coldUpper.Add(it, it.localScale, ld)));
+            coldUpper.Prune();
+            coldUpper.Step(Time.deltaTime);
+            // 2층 컨베이어 끝(전실) → 입고 창구 토트로 들어 옮김
+            if (coldUpper.FrontArrived && coldUpper.FrontTag is Delivery cd)
+                StartCoroutine(CarryToColdTote(coldUpper.TakeFront(), cd, cd.InTote++));
         }
 
         // 맨 앞 낱개가 벨트 끝에 닿았고 토트가 그 건 차지면 토트로
@@ -288,7 +299,7 @@ public class InboundFeeder : MonoBehaviour
         if (item == null) yield break;
         Vector3 size = item.localScale;
         Vector3 dir = coldTote != null ? coldTote.forward : Vector3.right;
-        Vector3 basePos = coldTote != null ? coldTote.position : coldStorage.Grid.InboundStop;
+        Vector3 basePos = coldTote != null ? coldTote.position : coldStorage.Grid.StopOf(true);
         Vector3 to = basePos + dir * (k % 2 == 0 ? -0.13f : 0.13f) + Vector3.up * (0.03f + size.y / 2f + (k / 2) * size.y);
         Vector3 from = item.position;
         Quaternion r0 = item.rotation, r1 = Quaternion.LookRotation(dir);

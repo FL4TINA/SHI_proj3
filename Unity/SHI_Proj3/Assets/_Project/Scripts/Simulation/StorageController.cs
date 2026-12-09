@@ -545,7 +545,7 @@ public class StorageController : MonoBehaviour
         // 4) 반납: 정차 칸에서 앞 레인으로 후진 → 칸 앞 레인 → 칸 밑 → 내리기 → 후진
         SetState(slot, ShelfState.Returning);
         agv.Status = $"{id} 제자리로 반납 중";
-        Vector3 frontLane = new(stop.x, 0f, Grid.FrontLaneZ);
+        Vector3 frontLane = new(stop.x, stop.y, Grid.FrontLaneZ);
         // 빠지기 시작할 때 정차 칸을 놓아 준다 → 대기 칸 AGV가 바로 옆으로 들어옴 (서로 닿는 건 예약이 막는다)
         stationBusy[st] = false;
         yield return agv.Back(frontLane);

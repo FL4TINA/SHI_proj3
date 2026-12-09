@@ -338,6 +338,7 @@ public class AgvShelfCarrier : MonoBehaviour
 
     bool PersonNear(Vector3 moveDir)
     {
+        if (Mathf.Abs(person.transform.position.y - transform.position.y) > 2.5f) return false;   // 다른 층 (냉동 2층 밑을 걷는 사람)
         Vector3 rel = Flat(person.transform.position - transform.position);
         if (moveDir != Vector3.zero && Vector3.Dot(rel, moveDir) <= 0f) return false;   // 뒤쪽은 무시
         // 바닥 사각형(반 크기)과 사람 사이 거리
