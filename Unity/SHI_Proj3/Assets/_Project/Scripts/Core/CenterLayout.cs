@@ -53,7 +53,8 @@ public static class CenterLayout
         // 냉동 구역 (2026-12-09 냉동 구역 가이드): 냉동실(AGV 선반) + 전실(작업자 창구·보냉 포장) + 냉동 컨베이어(출고 컨베이어로 합류)
         new("냉동실 (AGV 선반)", ZoneKind.Cold, StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZFront, StorageGrid.FreezerRoomZBack),
         new("냉동 전실 (창구·보냉 포장)", ZoneKind.Station, StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomXMax, StorageGrid.AnteroomZFront, StorageGrid.FreezerRoomZFront),
-        new("냉동 입고 도크", ZoneKind.Dock, 30.6f, 32f, ColdDockZ - ColdDockWidth / 2f, ColdDockZ + ColdDockWidth / 2f),
+        new("냉동 입고 도크", ZoneKind.Dock, ColdDockX - ColdDockWidth / 2f, ColdDockX + ColdDockWidth / 2f, 0f, 2f),
+        new("냉동 입고 컨베이어", ZoneKind.Conveyor, 30.7f, 31.5f, 1f, 16.4f),
         new("냉동 컨베이어", ZoneKind.Conveyor, 15.1f, 27.0f, 16.1f, 16.9f),
         new("냉동 컨베이어", ZoneKind.Conveyor, 15.1f, 15.9f, 11.4f, 16.9f),
     };
@@ -117,7 +118,7 @@ public static class CenterLayout
             "모든 단계의 JSON, 지표", "예외 처리 결정",
             new Vector3(0f, 3.6f, 43.8f), false, new Vector3(0f, 6f, 36f)),
         new(8, "냉동 창구·보냉 포장",
-            "냉동 탑차가 오른쪽 벽 냉동 도크에 붙어 전실로 바로 하차한다 (상온 구역을 거치지 않음). 냉동품은 냉동실 안 F- 선반에만 둔다. 냉동 AGV가 선반을 전실 창구로 가져오면 작업자가 넣고 꺼내며, 냉동품은 보냉 상자(아이스팩 포함)에 따로 포장해 냉동 컨베이어로 출고 컨베이어에 합류한다. AGV는 냉동 구역 밖으로 나가지 않는다.",
+            "냉동 탑차는 앞벽 맨 오른쪽 냉동 도크에 붙고, 냉동품은 스캐너로 검수한 뒤 로봇셀 옆 통로의 냉동 입고 컨베이어로 전실까지 바로 간다 (상온 구역을 거치지 않음). 냉동품은 냉동실 안 F- 선반에만 둔다. 냉동 AGV가 선반을 전실 창구로 가져오면 작업자가 넣고 꺼내며, 냉동품은 보냉 상자(아이스팩 포함)에 따로 포장해 냉동 컨베이어로 출고 컨베이어에 합류한다. AGV는 냉동 구역 밖으로 나가지 않는다.",
             "냉동 물품 (냉동 도크), 진열 JSON (zone cold), 주문", "보냉 택배 (주문 ID-F, 포장 JSON zone cold)",
             new Vector3(28.4f, 0f, 17.5f), true, new Vector3(30f, 12f, 9.5f)),
     };
@@ -166,10 +167,18 @@ public static class CenterLayout
     /// <summary>전실: 작업자가 창구로 선반에 넣고 꺼내고, 보냉 상자에 포장하는 곳 (냉동실 앞, 로봇셀 펜스 뒤)</summary>
     public static readonly Rect Anteroom = Rect.MinMaxRect(StorageGrid.FreezerRoomXMin, StorageGrid.AnteroomZFront, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZFront);
     public const float FreezerDoorZ = 18.0f, FreezerDoorWidth = 1.2f;   // 전실 왼쪽 벽 출입문 (사람)
-    /// <summary>냉동 입고 도크: 오른쪽 건물 벽(x 32)에 문 하나, 냉동 탑차가 벽 밖(x &gt; 32)에 붙는다. 전실로 바로 하차 (상온 구역을 안 거침)</summary>
-    public const float ColdDockZ = 17.0f, ColdDockWidth = 3.0f;
-    /// <summary>하차 팔레트 (문 안쪽). 냉동 입고 낱개는 여기서 입고 창구 토트로 옮겨진다</summary>
-    public static readonly Vector3 ColdDockPallet = new(30.9f, 0f, 16.6f);
+    /// <summary>
+    /// 냉동 입고 도크: 앞벽(z 0) 맨 오른쪽 문 하나 → 모든 도크가 앞벽 한 줄 (U자 유지). 냉동 탑차는 벽 밖 z &lt; 0.
+    /// 냉동품은 로봇셀 펜스(x 30.3)와 오른쪽 벽(x 32) 사이 통로의 냉동 입고 컨베이어로 전실까지 바로 (약 15 m, 상온 구역을 안 거침)
+    /// </summary>
+    public const float ColdDockX = 30.8f, ColdDockWidth = 2.2f;
+    /// <summary>냉동 입고 컨베이어: 문 안쪽 → 전실 앞벽(z 15)을 뚫고 전실 안 z 16.4까지. 끝에서 낱개를 입고 창구 토트로 옮긴다</summary>
+    public static readonly Vector3[] ColdInboundConveyor =
+    {
+        new(31.1f, 0f, 1f), new(31.1f, 0f, 16.4f),
+    };
+    /// <summary>냉동 입고 컨베이어의 검수 스캐너 (카메라 3대 대신 좁은 통로용 바코드·치수 스캐너 아치)</summary>
+    public static readonly Vector3 ColdInspect = new(31.1f, 0f, 4f);
     public const float ColdHatchX = 31.45f, ColdHatchWidth = 1.1f;      // 전실 → 냉동실 문 (창구 벽 오른쪽 끝)
     /// <summary>보냉 포장대 (전실, 냉동 컨베이어 시작 옆)</summary>
     public static readonly Vector3 ColdPackDesk = new(27.9f, 0f, 16.5f);
@@ -198,10 +207,10 @@ public static class CenterLayout
         new(26.4f, 0f, 19.6f), new(26.4f, 0f, 16.5f), new(15.5f, 0f, 16.5f), new(15.5f, 0f, 11f),
     };
 
-    /// <summary>냉동 입고 흐름선 (초록): 냉동 탑차 → 도크 → 냉동 입고 창구</summary>
+    /// <summary>냉동 입고 흐름선 (초록): 냉동 탑차 → 앞벽 냉동 도크 → 냉동 입고 컨베이어 → 냉동 입고 창구</summary>
     public static readonly Vector3[] ColdInboundFlow =
     {
-        new(37f, 0f, 17.4f), new(29.4f, 0f, 17.4f), new(29.4f, 0f, 19.6f),
+        new(31.1f, 0f, -6f), new(31.1f, 0f, 17.4f), new(29.4f, 0f, 17.4f), new(29.4f, 0f, 19.6f),
     };
 
     /// <summary>전체 보기 시점</summary>
