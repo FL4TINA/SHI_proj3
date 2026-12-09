@@ -65,6 +65,14 @@
 - `FloorView`: 카메라가 1층 천장(5.7 m)보다 낮으면 Floor2(슬래브·윗벽)를 그려서 하늘 대신 천장이 보이고, 해 밝기를 20 %로 낮춤. 위에서 보는 오빗은 예전 그대로
 - **그레이박스를 다시 지으면(Build Graybox) 조명도 다시 굽는다** (Lighting 창 ▸ Generate Lighting, 약 2~3분)
 
+### 실사 느낌 2단계: PBR 머티리얼 (2026-12-10)
+
+- 텍스처는 모두 코드로 만든다: `Editor/ProceduralTextures.cs` 메뉴 **Tools/Art/Generate PBR Textures (실사)** (시드 고정, 다시 돌리면 같은 그림). 세트마다 색 / `_N` 노멀 / `_MS` (R 금속성, A 매끄러움)
+  - `FloorPolished` 16 m (1단계 파이썬 버전을 C#으로 옮김), `WallSheet` 6 m (골 1 m, 밑동 70 cm 때, 세로 물때. 세로 6 m = 층 높이), `PaintedMetal` 2 m (오렌지 필·흠집·때), `Belt` 1 m (고무 오돌토돌·먼지), `Parcel_N/_MS` (T_Parcel에 맞춘 골판지 결, 라벨은 덜 거칠게)
+- 머티리얼 적용: `Editor/RealisticMaterials.cs` 메뉴 **Tools/Art/Apply Realistic Materials** (표 하나에 머티리얼별 텍스처 세트·한 장 크기·매끄러움). 칠한 강철은 MS 맵(금속성 0), 맨 금속(롤테이너·선반 프레임·리프트)은 색·노멀만
+- `Editor/BoxUvPostprocessor.cs`: UV 없이 내보낸 FBX(선반, AGV, 로봇팔 마디 등)에 임포트할 때 상자 투영 UV(1 UV = 1 m)를 만든다. UV가 이미 있는 메시는 그대로
+- 머티리얼을 바꾸면 조명을 다시 굽는다
+
 ### 다음 할 일 (우선순위 순)
 
 1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄
