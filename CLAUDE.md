@@ -96,10 +96,16 @@ docs/
 ```
 - 추가 필드 (우리 mock, 팀 합의 전): `qty`, `layers`, `face` ("A" 앞면 | "B" 뒷면, 양면 선반). 물품 JSON에는 `name`, `grade`, `qty`, `liquid`
 
+### 냉동 구역 (2026-12-09, 냉동 구역 가이드)
+- 구역마다 `GridZone` 하나(`StorageGrid.Ambient`, `StorageGrid.Freezer`)와 `StorageController` 하나(`zone` = `ambient` | `cold`). 경로·AGV·선반은 자기 구역 밖으로 안 나간다 (`GridZone.Contains`)
+- 냉동품은 F- 선반에만. 주문에 냉동품이 있으면 **택배를 나눈다**: 상온 상자 `O-55012` + 보냉 상자 `O-55012-F` (같은 롤테이너, 냉동 전용 차량 없음)
+- 보냉 상자 F1 ~ F6, 벽 2.5 cm, 아이스팩 층 3 cm, 과대포장 기준 안쪽 부피 25 % (`ColdPackSpec`, 우리 가정 `TODO(팀 확정)`)
+
 ### 포장 JSON
 ```json
 { "order_id": "O-55012", "items": ["8801…890", "8802…114"], "box": "B3", "box_size_cm": [34, 25, 21], "fill_ratio": 0.58 }
 ```
+- 추가 필드 (우리 mock, 팀 합의 전): `parcel` (택배 ID, 보냉은 `-F`), `zone` (`ambient` | `cold`). 한 주문이 택배 두 줄이 될 수 있다. 적재 JSON `parcel`은 이 택배 ID
 
 ### 적재 JSON (로봇팔이 그대로 실행)
 ```json
@@ -165,6 +171,9 @@ docs/
 | 소팅 구역 | x 12 ~ 22, z 2 ~ 7 | 롤테이너 두 줄 |
 | 출고 도크 | 문 x 12, 17, 22 / 앞벽 z 0 | 트럭 3대 |
 | 7 관제 화면 | (0, 3.6, 43.8) | 뒷벽 |
+| 냉동실 | x 23.8 ~ 32, z 19.3 ~ 34.6 | AGV 선반 24칸 F-001 ~ F-024 (1열 × 3줄 × 4×2), AGV 2대, 흰 선반·파란 AGV. 상온 구역과 레인 연결 없음 |
+| 냉동 전실 | x 23.8 ~ 32, z 15.0 ~ 19.3 | 창구 벽 z 19.3 (정차 칸 입고 (26.4, 20.0)·피킹 (29.4, 20.0)), 보냉 포장대 (27.9, 16.5) |
+| 냉동 컨베이어 | (27.0, 16.5) → (15.5, 16.5) → (15.5, 11.4) | 출고 컨베이어에 옆으로 합류 (출고 확인 x 18보다 위쪽) |
 
 ### AGV 보관 구역 (QR 그리드)
 - 기준 문서: 팀 「시뮬레이션 환경 설정」 https://claude.ai/artifact/Nc5Am9A3XmJSf2xXgiXNkf (2026-12-07). 규격은 `RackSpec`/`AgvSpec`/`SlottingRules`/`StorageGrid` 상수에 모음

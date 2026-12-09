@@ -33,6 +33,7 @@ public class Dashboard : MonoBehaviour
     [SerializeField] int startStage = 5;   // 0-based: 6 로봇팔 적재 (P11 장면에 있는 작업장)
 
     readonly DashboardModel model = new();
+    StorageController[] controllers = System.Array.Empty<StorageController>();
 
     VisualElement root, cardsHost, stagePanel, stageTabsHost;
     Label dataStatus, stageTitle, stageDesc, stageInput, stageOutput, hint;
@@ -104,6 +105,7 @@ public class Dashboard : MonoBehaviour
 
     async void Start()
     {
+        controllers = FindObjectsByType<StorageController>(FindObjectsSortMode.None);
         try
         {
             await model.LoadAsync(new MockDataSource());
@@ -282,9 +284,10 @@ public class Dashboard : MonoBehaviour
         if (agv != null) minimap.AgvPos = agv.position;
         minimap.Agvs.Clear();
         minimap.HasShelf = false;
+        // 모든 구역(상온·냉동) AGV
+        foreach (var sc in controllers) if (sc != null) foreach (var a in sc.Agvs) if (a != null) minimap.Agvs.Add(a.transform.position);
         if (storage != null)
         {
-            foreach (var a in storage.Agvs) if (a != null) minimap.Agvs.Add(a.transform.position);
             minimap.HasShelf = storage.Selected >= 0;
             if (minimap.HasShelf) minimap.ShelfPos = storage.ShelfPosition(storage.Selected);
         }

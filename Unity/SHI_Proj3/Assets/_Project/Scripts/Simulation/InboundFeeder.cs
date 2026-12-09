@@ -12,6 +12,10 @@ using UnityEngine;
 /// 검수 아치를 지날 때 물품 JSON을 읽은 것으로 보고 Inspected 이벤트를 낸다. 확신도 0.6 미만이면 빨간 상자로 바뀐다 (예외 처리 대상).
 /// 토트에는 한 번에 한 건만: 앞 건이 선반에 다 들어갈 때까지 다음 건은 벨트 끝에서 줄을 선다.
 /// 켜져 있는 동안 StorageController.InboundFed = true → 움직임 모드는 입고 스테이션에 무작위 일을 주지 않는다.
+///
+/// 냉동 입고 (2026-12-09): 냉동품은 상온 컨베이어를 타지 않는다 (녹으면 안 됨). 냉동 도크에서 검수를 마친 것으로 보고
+///   냉동 전실 창구 토트(Tote_FreezerInbound)에 바로 나타나, 냉동 컨트롤러(coldStorage)가 F- 선반을 창구로 부른다.
+///   검수 수(Inspected·Flagged)에는 같이 센다.
 /// </summary>
 public class InboundFeeder : MonoBehaviour
 {
@@ -19,6 +23,11 @@ public class InboundFeeder : MonoBehaviour
     [SerializeField] StationWorker worker;          // 입고 스테이션 작업자
     [SerializeField] Material itemMaterial;         // M_Kraft
     [SerializeField] Material flaggedMaterial;      // M_ItemRed (확신도 낮음)
+    [Header("냉동 입고 (없으면 끔)")]
+    [SerializeField] StorageController coldStorage; // zone = cold
+    [SerializeField] StationWorker coldWorker;      // 냉동 입고 창구 작업자
+    [SerializeField] float coldInterval = 20f;      // 냉동 입고 한 건 간격 s
+    [SerializeField] string coldToteName = "Tote_FreezerInbound";
 
     [Header("흐름")]
     // TODO(팀 확정) 벨트 속도·투입 간격·한 건 낱개 수 → 입고 처리량 지표
@@ -38,6 +47,7 @@ public class InboundFeeder : MonoBehaviour
         public readonly List<Transform> Items = new();
         public int InTote;
         public bool Called;
+        public StorageController Storage;
     }
 
     public int Inspected { get; private set; }       // 검수 아치 통과 낱개
@@ -68,11 +78,17 @@ public class InboundFeeder : MonoBehaviour
         Destroy(tmp);
         if (storage != null) storage.InboundFed = true;
         StartCoroutine(Spawner());
+        if (coldStorage != null)
+        {
+            coldStorage.InboundFed = true;
+            StartCoroutine(ColdLoop());
+        }
     }
 
     void OnDisable()
     {
         if (storage != null) storage.InboundFed = false;
+        if (coldStorage != null) coldStorage.InboundFed = false;
     }
 
     void Update()
@@ -103,7 +119,7 @@ public class InboundFeeder : MonoBehaviour
         while (true)
         {
             if (storage == null || storage.Contents == null || active.Count >= onBelt) { yield return null; continue; }
-            Delivery d = PickDelivery(storage.Contents);
+            Delivery d = PickDelivery(storage, storage.Contents);
             if (d == null) { Status = "넣을 자리 없음"; yield return new WaitForSeconds(2f); continue; }
             active.Add(d);
             Status = $"{d.Item.name} {d.Count}개 하차 중";
@@ -121,7 +137,7 @@ public class InboundFeeder : MonoBehaviour
     }
 
     /// <summary>진열 결과에서 무작위 한 건: 선반이 제자리에 있고 이미 오는 중인 건이 없는 (선반, 면, SKU)</summary>
-    Delivery PickDelivery(ShelfContents c)
+    Delivery PickDelivery(StorageController storage, ShelfContents c)
     {
         var slots = new List<int>(c.Slots);
         for (int tries = 0; tries < 30 && slots.Count > 0; tries++)
@@ -135,7 +151,7 @@ public class InboundFeeder : MonoBehaviour
             if (item == null || !SlottingRules.HasDims(item)) continue;
             int same = 0;
             foreach (var x in boxes) if (x.ItemId == b.ItemId && x.Face == b.Face) same++;
-            return new Delivery { Slot = slot, Face = b.Face, ItemId = b.ItemId, Item = item, Count = Mathf.Min(perDelivery, same) };
+            return new Delivery { Slot = slot, Face = b.Face, ItemId = b.ItemId, Item = item, Count = Mathf.Min(perDelivery, same), Storage = storage };
         }
         return null;
     }
@@ -162,6 +178,11 @@ public class InboundFeeder : MonoBehaviour
     void OnMove(Transform item, float from, float to)
     {
         if (!(from < archS && to >= archS) || !owner.TryGetValue(item, out Delivery d)) return;
+        Inspect(item, d);
+    }
+
+    void Inspect(Transform item, Delivery d)
+    {
         Inspected++;
         if (d.Item.IsLowConfidence)
         {
@@ -190,15 +211,50 @@ public class InboundFeeder : MonoBehaviour
         if (item != null) item.position = to;
     }
 
-    void CallShelf(Delivery d)
+    void CallShelf(Delivery d) => CallShelf(d, worker);
+
+    void CallShelf(Delivery d, StationWorker w)
     {
-        Status = $"{StorageGrid.SlotId(d.Slot)} 선반 호출 대기";
-        if (storage.StateOf(d.Slot) != StorageController.ShelfState.Parked) return;   // 피킹에 불려 가 있으면 돌아올 때까지
-        if (worker != null) worker.Supply(new List<Transform>(d.Items), d.ItemId);
-        if (storage.Call(d.Slot, StorageController.Station.Inbound, d.Face))
+        var st = d.Storage;
+        string id = st.Grid.SlotId(d.Slot);
+        Status = $"{id} 선반 호출 대기";
+        if (st.StateOf(d.Slot) != StorageController.ShelfState.Parked) return;   // 피킹에 불려 가 있으면 돌아올 때까지
+        if (w != null) w.Supply(new List<Transform>(d.Items), d.ItemId);
+        if (st.Call(d.Slot, StorageController.Station.Inbound, d.Face))
         {
             d.Called = true;
-            Status = $"{d.Item.name} → {StorageGrid.SlotId(d.Slot)} {(d.Face == 1 ? "B" : "A")}면";
+            Status = $"{d.Item.name} → {id} {(d.Face == 1 ? "B" : "A")}면";
+        }
+    }
+
+    // ───────────── 냉동 입고 ─────────────
+
+    /// <summary>냉동 한 건씩: 창구 토트에 낱개가 나타남(냉동 도크 검수 끝) → F- 선반 호출 → 작업자가 넣으면 다음 건</summary>
+    IEnumerator ColdLoop()
+    {
+        var t = GameObject.Find(coldToteName);
+        Transform ctote = t != null ? t.transform : null;
+        yield return new WaitForSeconds(coldInterval * 0.5f);
+        while (true)
+        {
+            if (coldStorage.Contents == null) { yield return null; continue; }
+            Delivery d = PickDelivery(coldStorage, coldStorage.Contents);
+            if (d == null) { yield return new WaitForSeconds(2f); continue; }
+            for (int k = 0; k < d.Count; k++)
+            {
+                Vector3 size = ItemSize(d.Item);
+                Transform item = MakeItem(d, size);
+                Vector3 dir = ctote != null ? ctote.forward : Vector3.right;
+                Vector3 basePos = ctote != null ? ctote.position : coldStorage.Grid.InboundStop;
+                item.SetPositionAndRotation(basePos + dir * (k % 2 == 0 ? -0.13f : 0.13f) + Vector3.up * (0.03f + size.y / 2f + (k / 2) * size.y),
+                                            Quaternion.LookRotation(dir));
+                d.Items.Add(item);
+                Inspect(item, d);
+            }
+            while (!d.Called) { CallShelf(d, coldWorker); if (!d.Called) yield return new WaitForSeconds(0.5f); }
+            while (!d.Items.TrueForAll(i => i == null)) yield return null;
+            Stored += d.Count;
+            yield return new WaitForSeconds(coldInterval);
         }
     }
 

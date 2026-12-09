@@ -20,7 +20,7 @@ public static class CenterLayout
     /// <summary>미니맵에 그릴 범위 (벽 밖 트럭 포함)</summary>
     public static readonly Rect Bounds = Rect.MinMaxRect(-33f, -12f, 33f, 45f);
 
-    public enum ZoneKind { Dock, Conveyor, Storage, Cell, Sort, Station }
+    public enum ZoneKind { Dock, Conveyor, Storage, Cell, Sort, Station, Cold }
 
     public readonly struct Zone
     {
@@ -50,6 +50,11 @@ public static class CenterLayout
         new("로봇팔 셀",     ZoneKind.Cell,      23.5f,  30.3f,  8.2f,  14.8f),
         new("소팅",          ZoneKind.Sort,      12f,    22f,    2f,     7f),
         new("출고 도크",     ZoneKind.Dock,      10f,    24f,    0f,     2f),
+        // 냉동 구역 (2026-12-09 냉동 구역 가이드): 냉동실(AGV 선반) + 전실(작업자 창구·보냉 포장) + 냉동 컨베이어(출고 컨베이어로 합류)
+        new("냉동실 (AGV 선반)", ZoneKind.Cold, StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZFront, StorageGrid.FreezerRoomZBack),
+        new("냉동 전실 (창구·보냉 포장)", ZoneKind.Station, StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomXMax, StorageGrid.AnteroomZFront, StorageGrid.FreezerRoomZFront),
+        new("냉동 컨베이어", ZoneKind.Conveyor, 15.1f, 27.0f, 16.1f, 16.9f),
+        new("냉동 컨베이어", ZoneKind.Conveyor, 15.1f, 15.9f, 11.4f, 16.9f),
     };
 
     /// <summary>도크 문 중심 x (앞벽 z = 0). 문 폭 DoorWidth</summary>
@@ -84,7 +89,7 @@ public static class CenterLayout
     {
         new(1, "입고 검수",
             "컨베이어로 들어온 물품을 카메라 3대로 찍어 치수·카테고리를 추정하고, 저울로 무게를 잰다. 확신도가 낮으면 사람이 다시 확인한다.",
-            "카메라 3대 영상, 저울 무게", "물품 JSON (치수·비정형·파손·냉장·확신도)",
+            "카메라 3대 영상, 저울 무게", "물품 JSON (치수·비정형·파손·냉동·확신도)",
             new Vector3(-17f, 0f, 6f), false),
         new(2, "입고 스테이션 (진열)",
             "AGV가 빈 칸이 있는 선반을 통째로 가져오면, 작업자가 물품을 정해진 단에 넣는다. 어느 선반 몇 단에 넣을지는 배치 엔진이 정한다.",
@@ -150,6 +155,21 @@ public static class CenterLayout
     };
     public const float ConveyorWidth = 0.8f;                // 코너 칸도 0.8 × 0.8
 
+    // ───── 냉동 구역 (전실 쪽, 단위 m). 냉동실·선반 그리드 숫자는 StorageGrid.Freezer* ─────
+    /// <summary>냉동실 (벽 안쪽). 오른쪽은 건물 벽 x 32</summary>
+    public static readonly Rect FreezerRoom = Rect.MinMaxRect(StorageGrid.FreezerRoomXMin, StorageGrid.FreezerRoomZFront, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZBack);
+    /// <summary>전실: 작업자가 창구로 선반에 넣고 꺼내고, 보냉 상자에 포장하는 곳 (냉동실 앞, 로봇셀 펜스 뒤)</summary>
+    public static readonly Rect Anteroom = Rect.MinMaxRect(StorageGrid.FreezerRoomXMin, StorageGrid.AnteroomZFront, StorageGrid.FreezerRoomXMax, StorageGrid.FreezerRoomZFront);
+    public const float FreezerDoorZ = 18.0f, FreezerDoorWidth = 1.2f;   // 전실 왼쪽 벽 출입문 (사람)
+    public const float ColdHatchX = 31.45f, ColdHatchWidth = 1.1f;      // 전실 → 냉동실 문 (창구 벽 오른쪽 끝)
+    /// <summary>보냉 포장대 (전실, 냉동 컨베이어 시작 옆)</summary>
+    public static readonly Vector3 ColdPackDesk = new(27.9f, 0f, 16.5f);
+    /// <summary>냉동 컨베이어: 보냉 포장대 → 전실 왼쪽 벽 → x 15.5에서 꺾어 출고 컨베이어(z 11) 옆으로 합류. 출고 확인(x 18)보다 위쪽이라 보냉 택배도 검사를 받는다</summary>
+    public static readonly Vector3[] ColdConveyor =
+    {
+        new(27.0f, 0f, 16.5f), new(15.5f, 0f, 16.5f), new(15.5f, 0f, 11.4f),
+    };
+
     /// <summary>스테이션 작업자 자리 = 정차 칸 중심 + 이 값 (선반 A면 앞 0.7 m)</summary>
     public static readonly Vector3 WorkerOffset = new(0f, 0f, -1.2f);
 
@@ -161,6 +181,12 @@ public static class CenterLayout
     public static readonly Vector3[] OutboundFlow =
     {
         new(8f, 0f, 16.4f), new(12.5f, 0f, 16.4f), new(12.5f, 0f, 11f), new(28.7f, 0f, 11f), new(28.7f, 0f, 5f), new(17f, 0f, 5f), new(17f, 0f, -6f),
+    };
+
+    /// <summary>냉동 흐름선 (하늘색): 냉동 피킹 창구 → 보냉 포장대 → 냉동 컨베이어 → 출고 컨베이어 합류</summary>
+    public static readonly Vector3[] ColdFlow =
+    {
+        new(29.4f, 0f, 19.6f), new(29.4f, 0f, 16.5f), new(15.5f, 0f, 16.5f), new(15.5f, 0f, 11f),
     };
 
     /// <summary>전체 보기 시점</summary>

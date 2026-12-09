@@ -89,6 +89,30 @@ public class ConveyorLine
         Place(e);
     }
 
+    /// <summary>
+    /// 경로 중간 s(물건 중심)에 옆에서 끼울 수 있나 (냉동 컨베이어 합류). 그 자리 뒤(s가 작은 쪽)에 물건이 없어야 줄 순서가 지켜지고,
+    /// 앞 물건과는 Gap 이상 떨어져야 한다
+    /// </summary>
+    public bool CanInsert(float s, float halfLength)
+    {
+        foreach (var e in items)
+        {
+            if (e.S <= s || e.S - e.Half < s + halfLength + Gap) return false;   // 뒤에 있거나 앞 물건이 너무 가까움
+        }
+        return true;
+    }
+
+    /// <summary>경로 중간 s에 끼운다 (CanInsert가 참일 때만: 맨 뒤 물건이 된다)</summary>
+    public void Insert(Transform t, Vector3 size, float s, object tag = null)
+    {
+        var e = new Entry { T = t, S = s, Half = size.z / 2f, Height = size.y, Tag = tag };
+        items.Add(e);
+        Place(e);
+    }
+
+    /// <summary>경로 위 s의 물건 중심 월드 위치 (높이 height 물건)</summary>
+    public Vector3 PositionAt(float s, float height) => Evaluate(s).pos + Vector3.up * (BeltY + height / 2f);
+
     /// <summary>onMove(물건, 이전 s, 새 s): 검수 아치를 지났는지 볼 때</summary>
     public void Step(float dt, Action<Transform, float, float> onMove = null)
     {

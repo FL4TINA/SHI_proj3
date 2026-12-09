@@ -253,8 +253,17 @@ public class StoragePanel : MonoBehaviour
     void ApplySlotting()
     {
         var spec = RackSpec.Gtp;
-        contents = new ShelfContents(slotting, items, spec);
+        contents = new ShelfContents(slotting, items, spec, storage != null ? storage.Grid : null);
         if (storage != null) storage.SetContents(contents);
+        // 다른 구역 컨트롤러(냉동)도 같은 진열 JSON에서 자기 구역 선반 줄만 받는다
+        var others = new List<(StorageController sc, ShelfContents c)>();
+        foreach (var sc in FindObjectsByType<StorageController>(FindObjectsSortMode.None))
+        {
+            if (sc == storage) continue;
+            var oc = new ShelfContents(slotting, items, spec, sc.Grid);
+            sc.SetContents(oc);
+            others.Add((sc, oc));
+        }
 
         var sum = Metrics.SummarizeSlotting(slotting, items, spec);
         int inbound = 0;
@@ -276,7 +285,9 @@ public class StoragePanel : MonoBehaviour
         if (minimap != null)
         {
             minimap.ShelfMarks.Clear();
-            foreach (int slot in contents.Slots) minimap.ShelfMarks.Add((StorageGrid.SlotCenter(slot), GradeColor(contents.GradeOf(slot))));
+            foreach (int slot in contents.Slots) minimap.ShelfMarks.Add((contents.Zone.SlotCenter(slot), GradeColor(contents.GradeOf(slot))));
+            foreach (var (sc, oc) in others)
+                foreach (int slot in oc.Slots) minimap.ShelfMarks.Add((oc.Zone.SlotCenter(slot), GradeColor(oc.GradeOf(slot))));
             minimap.MarkDirtyRepaint();
         }
         FillSkuList();

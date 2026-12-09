@@ -162,7 +162,7 @@ public class DashboardModel
         var tags = new List<string>();
         if (it.irregular) tags.Add("비정형");
         if (it.fragile) tags.Add("파손주의");
-        if (it.cold) tags.Add("냉장");
+        if (it.cold) tags.Add("냉동");
         string tagText = tags.Count > 0 ? " · " + string.Join("·", tags) : "";
         return new Row($"{Short(it.item_id)} · {Dims(it.dims_cm)} · {it.weight_kg:0.0} kg · 확신도 {Percent(it.confidence)}{tagText}",
             it.IsLowConfidence ? Level.Warn : Level.Normal);
@@ -177,5 +177,5 @@ public class DashboardModel
     /// <summary>바코드 13자리는 끝 4자리만 (좁은 패널에서 줄이 넘치지 않게)</summary>
     static string Short(string id) => id != null && id.Length > 8 ? "…" + id.Substring(id.Length - 4) : id;
 
-    static string Zone(string zone) => zone == "cold" ? "냉장" : zone == "ambient" ? "상온" : zone;
+    static string Zone(string zone) => zone == "cold" ? "냉동" : zone == "ambient" ? "상온" : zone;
 }
