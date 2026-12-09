@@ -56,6 +56,15 @@
 - 경고 예시 (12-09, `ScenarioPanel`, 조작 패널 "경고 예시"): 배치 실패 3종 = 예시 롤테이너 `RollContainer_EX` (4, 0, 6)가 `loading_EX-1 ~ 3.json` 재생 (겹침 10 cm / 90° 회전으로 깊이 20 cm 밖 / 4층 180 cm 높이 초과), 그동안 카드가 예시 롤테이너를 따라감(`Dashboard.SetLoading`), 걸린 상자는 빨갛게. 구역 이탈 3종 = `StorageController.SpawnStray`가 빨간 경고등 단 고장 AGV를 구역 밖으로 몰고 감 (상온 레인 이탈 1건 / 선반 든 채 2건 / 냉동 AGV 냉동실 밖 1건), `OutOfZoneCount`가 그대로 셈. "정상으로"로 모두 치움
 - 남은 것: 웹 빌드 프레임 확인, 냉동 안 중 하나로 정해 브랜치 합치기, 대시보드 단계 8 문구·카드가 2층 흐름을 다 보여 주는지 확인
 
+### 실사 느낌 1단계: 조명 굽기 + 반질한 바닥 (2026-12-10, 브랜치 `feature/realistic-look`)
+
+- 바닥 `M_FloorDark` → 새 텍스처 `T_FloorPolished` (색) / `_N` (노멀) / `_MS` (매끄러움 = 알파). 파이썬으로 만든 이음매 없는 16 m 한 장(2048 px): 얼룩, 타이어 자국, 4 m 줄눈. 매끄러움 평균 0.75 (얼룩·줄눈은 덜 반질)
+- `CenterGraybox.BuildLighting()`: 1층 천장(슬래브 밑) 선형 LED 판 10 × 7개 + 판마다 Rect area light(Baked 전용, 실행 비용 0), 라이트 프로브 704개(층마다 높이 0.6·2.4 m, 4 m 간격), 반사 프로브 층마다 하나(상자 투영)
+- `TiledBoxUv`가 라이트맵용 UV2도 만듦(면 6개를 실제 크기 비율로 펼침). FBX(컨베이어·롤러·펜스·코너·검수 아치)는 임포트 설정 Generate Lightmap UVs 켬
+- 조명 설정 `P10_Demo_Lighting.lighting`: Baked GI만, GPU 라이트매퍼, 2 texel/m, 2048, 방향성 없음, AO 1.5 m
+- `FloorView`: 카메라가 1층 천장(5.7 m)보다 낮으면 Floor2(슬래브·윗벽)를 그려서 하늘 대신 천장이 보이고, 해 밝기를 20 %로 낮춤. 위에서 보는 오빗은 예전 그대로
+- **그레이박스를 다시 지으면(Build Graybox) 조명도 다시 굽는다** (Lighting 창 ▸ Generate Lighting, 약 2~3분)
+
 ### 다음 할 일 (우선순위 순)
 
 1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄

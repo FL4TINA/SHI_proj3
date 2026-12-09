@@ -31,6 +31,14 @@ public class CenterGraybox : MonoBehaviour
     [SerializeField] Material freezerFloor;   // 냉동실 QR 바닥 (차가운 색)
     [SerializeField] Material glass;          // 창구 벽 유리
     [SerializeField] Material flowCold;       // 냉동 흐름선 (하늘색, unlit)
+    [SerializeField] Material lightPanel;     // 천장 조명 판 (흰색 발광)
+
+    [Header("조명 (굽기, 2026-12-10)")]
+    [Tooltip("1층 천장 조명 간격 m (x, z)")]
+    [SerializeField] Vector2 lightSpacing = new(6f, 6f);
+    [Tooltip("천장 조명 한 개 밝기 (Rect area light, 굽기 전용)")]
+    [SerializeField] float lightIntensity = 40f;
+    [SerializeField] Color lightColor = new(1f, 0.97f, 0.92f);   // 약간 따뜻한 LED
     [SerializeField] Material kraft;          // 하차 팔레트 위 상자 (없으면 wall)
 
     [Header("프리팹 (없으면 큐브)")]
@@ -68,6 +76,76 @@ public class CenterGraybox : MonoBehaviour
         BuildFlow("Flow_Outbound", CenterLayout.OutboundFlow, flowOut);
         BuildStairs();
         BuildFloor2();
+        BuildLighting();
+    }
+
+    // ───────────── 조명 (굽기) ─────────────
+
+    /// <summary>
+    /// 실사 느낌용 조명 (2026-12-10). WebGL URP는 실시간 간접광·화면 반사가 없어서 미리 굽는다:
+    ///  - 1층 천장(2층 슬래브 밑) 선형 LED 조명 판 + 판마다 Rect area light (Baked 전용 → 실행 중 비용 0)
+    ///    조명 판은 Floor2 레이어 (1층을 위에서 볼 때 슬래브와 같이 숨어서 화면을 가리지 않음)
+    ///  - 라이트 프로브 격자 (움직이는 AGV·상자·사람이 구운 빛을 받음)
+    ///  - 반사 프로브 (층마다 하나, 상자 투영): 반질한 바닥에 조명·물건이 비침
+    /// 그레이박스를 다시 지으면(Build Graybox) 조명도 다시 구워야 한다 (Window ▸ Rendering ▸ Lighting ▸ Generate Lighting)
+    /// </summary>
+    void BuildLighting()
+    {
+        var g = Group("Lighting");
+        Rect b = CenterLayout.Building;
+        float ceiling = CenterLayout.FloorY - CenterLayout.SlabThick;   // 2층 슬래브 밑면
+        int floor2 = LayerMask.NameToLayer(FloorView.LayerName);
+
+        var fixtures = Group("CeilingLights", g);
+        int nx = Mathf.FloorToInt(b.width / lightSpacing.x), nz = Mathf.FloorToInt(b.height / lightSpacing.y);
+        float x0 = b.center.x - (nx - 1) * lightSpacing.x / 2f, z0 = b.center.y - (nz - 1) * lightSpacing.y / 2f;
+        for (int i = 0; i < nx; i++)
+            for (int k = 0; k < nz; k++)
+            {
+                var at = new Vector3(x0 + i * lightSpacing.x, ceiling - 0.05f, z0 + k * lightSpacing.y);
+                var panel = NoShadow(Box(fixtures, $"Light_{i}_{k}", at, new Vector3(2.4f, 0.06f, 0.3f), lightPanel != null ? lightPanel : screen, false));
+                if (floor2 >= 0) panel.gameObject.layer = floor2;
+                var lo = new GameObject("AreaLight");
+                lo.transform.SetParent(panel, false);
+                lo.transform.position = at - Vector3.up * 0.04f;
+                lo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);   // 빛은 +z로 → 아래로
+                var l = lo.AddComponent<Light>();
+                l.type = LightType.Rectangle;
+                l.areaSize = new Vector2(2.4f, 0.3f);
+                l.intensity = lightIntensity;
+                l.color = lightColor;
+                l.lightmapBakeType = LightmapBakeType.Baked;
+                l.shadows = LightShadows.Soft;
+            }
+
+        // 라이트 프로브: 층마다 높이 0.6, 2.4 m, 4 m 간격
+        var probes = new GameObject("LightProbes").AddComponent<LightProbeGroup>();
+        probes.transform.SetParent(g, false);
+        var pts = new List<Vector3>();
+        foreach (float fy in new[] { 0f, CenterLayout.FloorY })
+            foreach (float h in new[] { 0.6f, 2.4f })
+                for (float x = b.xMin + 2f; x <= b.xMax - 1.9f; x += 4f)
+                    for (float z = b.yMin + 2f; z <= b.yMax - 1.9f; z += 4f)
+                        pts.Add(new Vector3(x, fy + h, z));
+        probes.probePositions = pts.ToArray();
+
+        // 반사 프로브: 1층(슬래브 밑까지), 2층(벽 높이 위로 조금)
+        ReflectionBox(g, "Reflection_F1", new Vector3(b.center.x, ceiling / 2f, b.center.y), new Vector3(b.width, ceiling, b.height));
+        ReflectionBox(g, "Reflection_F2", new Vector3(b.center.x, CenterLayout.FloorY + 3f, b.center.y), new Vector3(b.width, 6f, b.height));
+    }
+
+    static void ReflectionBox(Transform g, string name, Vector3 center, Vector3 size)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(g, false);
+        go.transform.position = center;
+        var rp = go.AddComponent<ReflectionProbe>();
+        rp.mode = UnityEngine.Rendering.ReflectionProbeMode.Baked;
+        rp.size = size;
+        rp.boxProjection = true;
+        rp.resolution = 256;
+        rp.importance = 1;
+        rp.blendDistance = 1f;
     }
 
     // ───────────── 구역별 ─────────────
