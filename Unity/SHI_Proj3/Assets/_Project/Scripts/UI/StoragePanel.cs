@@ -99,6 +99,8 @@ public class StoragePanel : MonoBehaviour
             if (z.Kind != CenterLayout.ZoneKind.Conveyor) AddWorldLabel(z.Name, z.Center + Vector3.up * 2.5f, "zone-label", null);
         foreach (var s in CenterLayout.Stages)
             AddWorldLabel($"{s.Number} {s.Title}", s.Position + Vector3.up * 2.2f, "stage-label", s.Outbound ? OutColor : InColor);
+        foreach (var (title, pos, outbound) in CenterLayout.Floor2Labels)
+            AddWorldLabel(title, pos + Vector3.up * 2.2f, "stage-label", outbound ? OutColor : InColor);
 
         shelfLabel = new Label { pickingMode = PickingMode.Ignore };
         shelfLabel.AddToClassList("world-label");
@@ -395,7 +397,14 @@ public class StoragePanel : MonoBehaviour
         if (root == null || viewCamera == null) return;
         labelLayer.style.display = showLabels ? DisplayStyle.Flex : DisplayStyle.None;
         if (!showLabels) return;
-        foreach (var (label, world) in worldLabels) Place(label, world);
+        // 보는 층의 라벨만 (2층을 볼 땐 1층 라벨이 슬래브 밑, 1층을 볼 땐 2층이 안 그려짐)
+        if (floorView == null) floorView = FindAnyObjectByType<FloorView>();
+        bool upper = floorView != null && floorView.Upper;
+        foreach (var (label, world) in worldLabels)
+        {
+            if (floorView != null && CenterLayout.IsUpper(world.y - 2.5f) != upper) { label.visible = false; continue; }
+            Place(label, world);
+        }
 
         bool hasShelf = storage != null && storage.Selected >= 0;
         shelfLabel.style.display = hasShelf ? DisplayStyle.Flex : DisplayStyle.None;
