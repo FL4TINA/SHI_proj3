@@ -202,7 +202,7 @@ public class StationWorker : MonoBehaviour
     }
 
     /// <summary>
-    /// 칸 불빛: 상자 바로 앞 선반 끝에 초록 막대. 정차 칸에서는 작업자 쪽 면이 항상 −z를 본다 (B면이면 이미 180° 돌려 놓음).
+    /// 칸 불빛: 상자 바로 앞 선반 끝에 초록 막대. 정차 칸에서는 작업자 쪽 면이 항상 작업자를 본다 (B면이면 이미 180° 돌려 놓음).
     /// 선반 자식으로 붙여 같이 움직인다
     /// </summary>
     GameObject PutLight(Transform shelf, Renderer box)
@@ -212,8 +212,9 @@ public class StationWorker : MonoBehaviour
         go.name = "PutLight";
         Destroy(go.GetComponent<Collider>());
         if (lightMaterial != null) go.GetComponent<Renderer>().sharedMaterial = lightMaterial;
-        float frontZ = shelf.position.z - StorageGrid.RackSize.z / 2f;
-        go.transform.position = new Vector3(b.center.x, b.min.y + 0.0125f, frontZ - 0.015f);
+        float side = transform.position.z < shelf.position.z ? -1f : 1f;   // 작업자 쪽 (상온 −z, 냉동 창구 +z)
+        float frontZ = shelf.position.z + side * StorageGrid.RackSize.z / 2f;
+        go.transform.position = new Vector3(b.center.x, b.min.y + 0.0125f, frontZ + side * 0.015f);
         go.transform.localScale = new Vector3(b.size.x + 0.04f, 0.025f, 0.02f);
         go.transform.SetParent(shelf, true);
         return go;

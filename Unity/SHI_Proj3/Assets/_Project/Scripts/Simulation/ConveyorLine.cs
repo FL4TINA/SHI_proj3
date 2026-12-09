@@ -145,6 +145,9 @@ public class ConveyorLine
         return t;
     }
 
+    /// <summary>줄 중간의 물건 하나를 뺀다 (분기 컨베이어로 옮겨 탈 때). 뒤 물건들은 다음 Step부터 앞으로 당겨진다</summary>
+    public bool Remove(Transform t) => items.RemoveAll(e => e.T == t) > 0;
+
     /// <summary>파괴된 물건 정리</summary>
     public void Prune() => items.RemoveAll(e => e.T == null);
 

@@ -10,6 +10,8 @@ using UnityEngine;
 ///   블록 = SlotsX(x) × SlotsZ(z) 칸, 블록 BlockCols열 × BlockRows줄, 블록 사이 레인 1칸.
 ///   앞줄 칸(j = 0)은 블록 앞(−z) 레인, 뒷줄 칸(j = 1)은 블록 뒤(+z) 레인에서 들어간다.
 ///   보관 구역 양옆 바깥 둘레 레인(XMin − PerimeterOffset, XMax + PerimeterOffset)이 가로 레인들을 고리로 잇는다.
+/// 방향 Dir: +1이면 스테이션이 −z(앞)에 있고 블록이 +z로 쌓인다 (상온). −1이면 거꾸로 스테이션이 +z, 블록이 −z로 (냉동, 앞벽 쪽).
+///   "앞" = 스테이션 쪽, "뒤" = 그 반대. ZFront는 스테이션 쪽 끝, ZBack은 반대쪽 끝 (Dir −1이면 ZBack &lt; ZFront).
 /// 번호: index = 줄 r × SlotsPerRow + 열 c × SlotsPerBlock + j × SlotsX + i,  선반 ID = Prefix-(index+1)
 /// </summary>
 public sealed class GridZone
@@ -18,6 +20,7 @@ public sealed class GridZone
     public readonly string Label;       // 화면 표시 ("상온", "냉동")
     public readonly string Prefix;      // 선반 ID 앞 글자 ("S" → S-001, "F" → F-001)
     public readonly float XMin, ZFront;
+    public readonly int Dir;            // +1: 스테이션이 −z 쪽 / −1: 스테이션이 +z 쪽
     public readonly int BlockCols, BlockRows, SlotsX, SlotsZ;
     public readonly float PerimeterOffset;  // 블록 바깥 면 → 둘레 레인 중심 거리
     public readonly Vector3 InboundStop, PickingStop;   // 스테이션 정차 칸 (선반이 서는 곳, 작업자는 그 앞 −z)
@@ -30,10 +33,11 @@ public sealed class GridZone
     public const float SlotX = 1.2f, SlotZ = 1.2f;
 
     public GridZone(string name, string label, string prefix, float xMin, float zFront, int blockCols, int blockRows, int slotsX, int slotsZ,
-                    float perimeterOffset, Vector3 inboundStop, Vector3 pickingStop, Vector3 queueOffset, int queueCells, Vector3[] parkingSpots)
+                    float perimeterOffset, Vector3 inboundStop, Vector3 pickingStop, Vector3 queueOffset, int queueCells, Vector3[] parkingSpots,
+                    int dir = 1)
     {
         Name = name; Label = label; Prefix = prefix;
-        XMin = xMin; ZFront = zFront;
+        XMin = xMin; ZFront = zFront; Dir = dir >= 0 ? 1 : -1;
         BlockCols = blockCols; BlockRows = blockRows; SlotsX = slotsX; SlotsZ = slotsZ;
         PerimeterOffset = perimeterOffset;
         InboundStop = inboundStop; PickingStop = pickingStop; QueueOffset = queueOffset; QueueCells = queueCells;
@@ -47,19 +51,24 @@ public sealed class GridZone
     public int SlotsPerRow => BlockCols * SlotsPerBlock;
     public int SlotCount => BlockRows * SlotsPerRow;
     public float XMax => XMin + BlockCols * BlockW + (BlockCols - 1) * LaneWidth;
-    public float ZBack => ZFront + BlockRows * BlockD + (BlockRows + 1) * LaneWidth;
+    public float ZBack => ZFront + Dir * (BlockRows * BlockD + (BlockRows + 1) * LaneWidth);
     public float PerimeterLeft => XMin - PerimeterOffset;
     public float PerimeterRight => XMax + PerimeterOffset;
-    public float FrontLaneZ => ZFront + LaneWidth / 2f;
-    public Rect Area => Rect.MinMaxRect(XMin, ZFront, XMax, ZBack);
+    public float FrontLaneZ => ZFront + Dir * LaneWidth / 2f;
+    public float BackLaneZ => ZBack - Dir * LaneWidth / 2f;
+    public Rect Area => Rect.MinMaxRect(XMin, Mathf.Min(ZFront, ZBack), XMax, Mathf.Max(ZFront, ZBack));
 
-    /// <summary>보관 중인 랙 방향: 돌리지 않음 → A면이 앞(−z) 레인, B면이 뒤(+z) 레인을 본다</summary>
+    /// <summary>상온 구역 랙 방향: 돌리지 않음 → A면이 앞(−z) 레인, B면이 뒤(+z) 레인을 본다</summary>
     public static readonly Quaternion RackRotation = Quaternion.identity;
+
+    /// <summary>이 구역에 보관 중인 랙 방향: A면이 늘 스테이션 쪽(앞) 레인을 본다 (Dir −1이면 180°)</summary>
+    public Quaternion Rotation => Dir > 0 ? RackRotation : Quaternion.Euler(0f, 180f, 0f);
 
     /// <summary>클릭 판정용 랙 외곽 (월드 x, y, z). SM_GtpRack 바깥 102 × 202 × 102 cm</summary>
     public static readonly Vector3 RackSize = Units.CmToM(RackSpec.Gtp.OuterCm);
 
-    public float BlockFrontZ(int row) => ZFront + LaneWidth + row * (BlockD + LaneWidth);
+    /// <summary>블록 줄 row의 스테이션 쪽 끝 z (블록은 여기서 Dir 쪽으로 BlockD)</summary>
+    public float BlockFrontZ(int row) => ZFront + Dir * (LaneWidth + row * (BlockD + LaneWidth));
     public float BlockLeftX(int col) => XMin + col * (BlockW + LaneWidth);
 
     /// <summary>블록 사이 세로 레인 중심 x (둘레 제외)</summary>
@@ -70,25 +79,31 @@ public sealed class GridZone
         return xs;
     }
 
-    /// <summary>가로 레인 중심 z (앞 레인 + 줄 뒤 레인, 마지막이 뒤 레인)</summary>
+    /// <summary>가로 레인 중심 z (앞 레인 + 줄 뒤 레인, 마지막이 뒤 레인). 앞 → 뒤 순서 (Dir −1이면 z 내림차순)</summary>
     public float[] HorizontalLaneZs()
     {
         var zs = new float[BlockRows + 1];
         zs[0] = FrontLaneZ;
-        for (int r = 0; r < BlockRows; r++) zs[r + 1] = BlockFrontZ(r) + BlockD + LaneWidth / 2f;
+        for (int r = 0; r < BlockRows; r++) zs[r + 1] = BlockFrontZ(r) + Dir * (BlockD + LaneWidth / 2f);
         return zs;
     }
 
     public Rect BlockRect(int row, int col)
     {
-        float x0 = BlockLeftX(col), zf = BlockFrontZ(row);
-        return Rect.MinMaxRect(x0, zf, x0 + BlockW, zf + BlockD);
+        float x0 = BlockLeftX(col), zf = BlockFrontZ(row), zb = zf + Dir * BlockD;
+        return Rect.MinMaxRect(x0, Mathf.Min(zf, zb), x0 + BlockW, Mathf.Max(zf, zb));
     }
 
     /// <summary>점이 이 구역 레인망(둘레·주차 가지 포함)의 바깥 상자 안에 있는가. 구역 이탈 검사용</summary>
-    public bool Contains(Vector3 p, float margin = 0.8f) =>
-        p.x >= PerimeterLeft - LaneWidth - margin && p.x <= PerimeterRight + LaneWidth + margin &&
-        p.z >= Mathf.Min(FrontLaneZ, Mathf.Min(InboundStop.z, PickingStop.z)) - margin && p.z <= ZBack + LaneWidth + margin;
+    public bool Contains(Vector3 p, float margin = 0.8f)
+    {
+        if (p.x < PerimeterLeft - LaneWidth - margin || p.x > PerimeterRight + LaneWidth + margin) return false;
+        // 앞쪽 깊이 (스테이션 쪽으로 갈수록 작아짐): 앞 레인·정차 칸 중 가장 앞 ~ 뒤 레인 너머 한 칸
+        float depth = (p.z - ZFront) * Dir;
+        float front = Mathf.Min((FrontLaneZ - ZFront) * Dir, Mathf.Min((InboundStop.z - ZFront) * Dir, (PickingStop.z - ZFront) * Dir));
+        float back = (ZBack - ZFront) * Dir + LaneWidth;
+        return depth >= front - margin && depth <= back + margin;
+    }
 
     // ───────────── 칸 ─────────────
 
@@ -118,13 +133,13 @@ public sealed class GridZone
     public Vector3 SlotCenter(int index)
     {
         Decompose(index, out int r, out int c, out int j, out int i);
-        return new Vector3(BlockLeftX(c) + (i + 0.5f) * SlotX, 0f, BlockFrontZ(r) + (j + 0.5f) * SlotZ);
+        return new Vector3(BlockLeftX(c) + (i + 0.5f) * SlotX, 0f, BlockFrontZ(r) + Dir * (j + 0.5f) * SlotZ);
     }
 
     public float AccessLaneZ(int index)
     {
         Decompose(index, out int r, out _, out int j, out _);
-        return j == 0 ? BlockFrontZ(r) - LaneWidth / 2f : BlockFrontZ(r) + BlockD + LaneWidth / 2f;
+        return j == 0 ? BlockFrontZ(r) - Dir * LaneWidth / 2f : BlockFrontZ(r) + Dir * (BlockD + LaneWidth / 2f);
     }
 
     public Vector3 AccessPoint(int index)
@@ -152,6 +167,9 @@ public sealed class GridZone
     // ───────────── 스테이션 ─────────────
 
     public Vector3 StopOf(bool inbound) => inbound ? InboundStop : PickingStop;
+
+    /// <summary>작업자 자리 = 정차 칸 + 이 값 (상온 CenterLayout.WorkerOffset, Dir −1 구역은 반대쪽 +z)</summary>
+    public Vector3 WorkerOffset => CenterLayout.WorkerOffset * Dir;
 
     /// <summary>스테이션 앞 대기 칸 i (0 = 정차 칸 바로 옆)</summary>
     public Vector3 QueueOf(bool inbound, int i) => StopOf(inbound) + QueueOffset * (i + 1);

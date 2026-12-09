@@ -131,13 +131,14 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         {
             coldBelt.Prune();
             coldBelt.Step(Time.deltaTime);
-            // 냉동 컨베이어 끝 → 출고 컨베이어 옆으로 합류: 계획 순서 차례이고 그 자리 뒤가 비었을 때
+            // 냉동 컨베이어 끝 → 출고 컨베이어 시작으로 합류: 계획 순서 차례이고 그 자리 뒤가 비었을 때
             if (coldBelt.FrontArrived && coldBelt.FrontTag is Parcel cp && cp.Seq == mergeTurn)
             {
                 Vector3 size = ParcelSize(cp.Order);
-                if (belt.CanInsert(mergeS, size.z / 2f))
+                float at = Mathf.Max(mergeS, size.z / 2f);   // B안: 출고 컨베이어 시작(s 0)에 일자로 이어짐 → 상자가 벨트 위에 다 올라오게
+                if (belt.CanInsert(at, size.z / 2f))
                 {
-                    belt.Insert(coldBelt.TakeFront(), size, mergeS, cp);
+                    belt.Insert(coldBelt.TakeFront(), size, at, cp);
                     mergeTurn++;
                 }
             }

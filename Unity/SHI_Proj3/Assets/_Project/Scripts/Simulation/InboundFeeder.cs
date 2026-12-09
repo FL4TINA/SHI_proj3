@@ -13,9 +13,9 @@ using UnityEngine;
 /// 토트에는 한 번에 한 건만: 앞 건이 선반에 다 들어갈 때까지 다음 건은 벨트 끝에서 줄을 선다.
 /// 켜져 있는 동안 StorageController.InboundFed = true → 움직임 모드는 입고 스테이션에 무작위 일을 주지 않는다.
 ///
-/// 냉동 입고 (2026-12-09): 냉동품은 상온 컨베이어를 타지 않는다 (녹으면 안 됨). 냉동 탑차가 앞벽 맨 오른쪽 냉동 도크에 붙고,
-///   낱개는 냉동 입고 컨베이어(로봇셀 옆 통로)를 타며 스캐너 아치에서 검수(물품 JSON)된 뒤 전실 끝에서 입고 창구 토트(Tote_FreezerInbound)로 옮겨진다
-///   → 냉동 컨트롤러(coldStorage)가 F- 선반을 창구로 부른다. 검수 수(Inspected·Flagged)에는 같이 센다.
+/// 냉동 입고 (B안): 냉동품도 같은 입고 도크·입고 컨베이어로 들어와 같은 검수 아치를 지난다. 분기점(z ColdBranchZ)에서
+///   옆으로 밀려 냉동 입고 컨베이어로 옮겨 타고, 전실 끝에서 입고 창구 토트(Tote_FreezerInbound)로 옮겨진다
+///   → 냉동 컨트롤러(coldStorage)가 F- 선반을 창구로 부른다. 상온 구역 바닥은 분기 컨베이어 몇 m만 지난다.
 /// </summary>
 public class InboundFeeder : MonoBehaviour
 {
@@ -57,7 +57,8 @@ public class InboundFeeder : MonoBehaviour
     public event Action<ItemDto> InspectedItem;
 
     ConveyorLine line, coldLine;
-    float archS, coldArchS;
+    float archS, divertS;
+    readonly List<Transform> diverting = new();       // 이번 프레임에 분기점을 지난 냉동 낱개
     Transform coldTote;
     Transform tote;
     readonly List<Delivery> active = new();          // 벨트 위 또는 토트 안
@@ -83,7 +84,7 @@ public class InboundFeeder : MonoBehaviour
         {
             coldLine = new ConveyorLine(CenterLayout.ColdInboundConveyor, beltSpeed, gap);
             coldLine.StopAt = coldLine.Length;
-            coldArchS = coldLine.Project(CenterLayout.ColdInspect);
+            divertS = line.Project(CenterLayout.ColdInboundConveyor[0]);
             var ct = GameObject.Find(coldToteName);
             if (ct != null) coldTote = ct.transform;
             coldStorage.InboundFed = true;
@@ -103,8 +104,16 @@ public class InboundFeeder : MonoBehaviour
         line.Step(Time.deltaTime, OnMove);
         if (coldLine != null)
         {
+            // 분기: 본선에서 빼서 냉동 입고 컨베이어 시작(본선 가운데)에 올린다
+            foreach (var item in diverting)
+            {
+                if (item == null || !line.Remove(item)) continue;
+                Vector3 size = item.localScale;
+                coldLine.Add(item, size, owner.TryGetValue(item, out Delivery dd) ? dd : null);
+            }
+            diverting.Clear();
             coldLine.Prune();
-            coldLine.Step(Time.deltaTime, OnColdMove);
+            coldLine.Step(Time.deltaTime);
             // 냉동 입고 컨베이어 끝(전실) → 입고 창구 토트로 들어 옮김
             if (coldLine.FrontArrived && coldLine.FrontTag is Delivery cd)
                 StartCoroutine(CarryToColdTote(coldLine.TakeFront(), cd, cd.InTote++));
@@ -191,13 +200,9 @@ public class InboundFeeder : MonoBehaviour
 
     void OnMove(Transform item, float from, float to)
     {
-        if (!(from < archS && to >= archS) || !owner.TryGetValue(item, out Delivery d)) return;
-        Inspect(item, d);
-    }
-
-    void OnColdMove(Transform item, float from, float to)
-    {
-        if (from < coldArchS && to >= coldArchS && owner.TryGetValue(item, out Delivery d)) Inspect(item, d);
+        if (!owner.TryGetValue(item, out Delivery d)) return;
+        if (from < archS && to >= archS) Inspect(item, d);
+        if (coldLine != null && d.Storage == coldStorage && from < divertS && to >= divertS) diverting.Add(item);
     }
 
     void Inspect(Transform item, Delivery d)
@@ -248,7 +253,7 @@ public class InboundFeeder : MonoBehaviour
 
     // ───────────── 냉동 입고 ─────────────
 
-    /// <summary>냉동 한 건씩: 냉동 입고 컨베이어에 낱개를 올림(스캐너 아치에서 검수) → 전실 끝에서 창구 토트로 → F- 선반 호출 → 작업자가 넣으면 다음 건</summary>
+    /// <summary>냉동 한 건씩: 같은 입고 컨베이어에 낱개를 올림(검수 아치) → 분기점에서 냉동 입고 컨베이어로 → 전실 끝에서 창구 토트로 → F- 선반 호출 → 작업자가 넣으면 다음 건</summary>
     IEnumerator ColdLoop()
     {
         yield return new WaitForSeconds(coldInterval * 0.5f);
@@ -260,11 +265,11 @@ public class InboundFeeder : MonoBehaviour
             for (int k = 0; k < d.Count; k++)
             {
                 Vector3 size = ItemSize(d.Item);
-                while (!coldLine.CanAdd(size.z / 2f)) yield return null;
+                while (!line.CanAdd(size.z / 2f)) yield return null;
                 Transform item = MakeItem(d, size);
                 d.Items.Add(item);
                 owner[item] = d;
-                coldLine.Add(item, size, d);
+                line.Add(item, size, d);
                 yield return new WaitForSeconds(spawnInterval);
             }
             while (d.InTote < d.Count) yield return null;   // 다 토트에 들어올 때까지

@@ -178,7 +178,7 @@ public class StorageController : MonoBehaviour
         parkedCount = 0;
         var slotMatrices = new List<Matrix4x4>(Grid.SlotCount);
         for (int s = 0; s < Grid.SlotCount; s++)
-            if (!away[s]) slotMatrices.Add(Matrix4x4.TRS(Grid.SlotCenter(s), GridZone.RackRotation, Vector3.one));
+            if (!away[s]) slotMatrices.Add(Matrix4x4.TRS(Grid.SlotCenter(s), Grid.Rotation, Vector3.one));
         parkedCount = slotMatrices.Count;
 
         RebuildBoxMatrices();
@@ -254,7 +254,7 @@ public class StorageController : MonoBehaviour
         foreach (int slot in contents.Slots)
         {
             if (away[slot]) continue;
-            Matrix4x4 rack = Matrix4x4.TRS(Grid.SlotCenter(slot), GridZone.RackRotation, Vector3.one);
+            Matrix4x4 rack = Matrix4x4.TRS(Grid.SlotCenter(slot), Grid.Rotation, Vector3.one);
             foreach (var b in contents.BoxesOf(slot))
                 boxMatrices[MaterialIndex(b)].Add(rack * Matrix4x4.TRS(b.Center, Quaternion.identity, b.Size));
         }
@@ -533,7 +533,7 @@ public class StorageController : MonoBehaviour
         agv.Status = $"{StationName(station)}으로 들어가는 중";
         yield return agv.Drive(stop);
 
-        // 작업자는 정차 칸 앞(−z)에 있다. 보관 방향 그대로면 A면이 작업자 쪽 → B면이 필요하면 선반만 돌린다
+        // 작업자는 정차 칸 앞(스테이션 쪽)에 있다. 보관 방향 그대로면 A면이 작업자 쪽 → B면이 필요하면 선반만 돌린다
         if (face == 1) { agv.Status = "B면으로 돌리는 중"; yield return agv.TurnShelf(180f); }
         SetState(slot, ShelfState.AtStation);
         agv.Status = $"{StationName(station)} 작업 중 ({(face == 1 ? "B" : "A")}면)";
@@ -582,7 +582,7 @@ public class StorageController : MonoBehaviour
     Transform Spawn(int slot)
     {
         if (spawned.TryGetValue(slot, out Transform t) && t != null) return t;
-        var go = Instantiate(rackPrefab, Grid.SlotCenter(slot), GridZone.RackRotation, transform);
+        var go = Instantiate(rackPrefab, Grid.SlotCenter(slot), Grid.Rotation, transform);
         go.name = Grid.SlotId(slot);
         var spec = RackSpec.Gtp;
         go.AddComponent<CarriableShelf>().Init(Units.CmToM(spec.UndersideCm), new Vector2(Units.CmToM(spec.OuterWidthCm), Units.CmToM(spec.OuterDepthCm)));

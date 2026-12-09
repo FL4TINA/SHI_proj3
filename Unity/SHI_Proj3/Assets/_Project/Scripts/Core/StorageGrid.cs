@@ -15,8 +15,9 @@ using UnityEngine;
 ///
 /// 구역 (2026-12-09 냉동 구역 가이드): 계산은 GridZone이 하고, 여기는 구역 두 개(Ambient, Freezer)의 숫자를 모아 둔다.
 /// 아래 정적 함수들은 상온 구역(Ambient)으로 넘기는 지름길이다 (기존 코드가 그대로 쓰게).
-/// 냉동 구역: 건물 오른쪽 벽 쪽 x 23.8 ~ 32 (벽으로 분리), 블록 1열 × 3줄 × 4칸 = 24칸, 선반 ID F-001 …
-///   앞(−z)에 전실(냉장)이 붙고, 선반은 창구(정차 칸 z 20.0)까지만 온다. 두 구역 사이 레인 없음.
+/// 냉동 구역 (B안, 2026-12-09): 앞벽 가운데 x −9.4 ~ 9.4, 앞벽(z 0)부터 창구 벽 z 9.5까지 냉동실, 그 위 z 9.5 ~ 13.5가 전실.
+///   블록 2열 × 1줄 × (6 × 2칸) = 24칸, 선반 ID F-001 … 스테이션(창구)이 보관 구역 위(+z, 센터 안쪽)에 있어 Dir = −1 (z로 뒤집힘).
+///   입고 도크는 상온과 같이 쓰고, 냉동품은 입고 컨베이어에서 옆으로 빠져 전실로 온다. 두 구역 사이 레인 없음.
 /// </summary>
 public static class StorageGrid
 {
@@ -33,13 +34,13 @@ public static class StorageGrid
     public const int SlotsPerRow = BlockCols * SlotsPerBlock;   // 60
     public const int SlotCount = BlockRows * SlotsPerRow;       // 360
 
-    // ── 냉동 구역 ── TODO(팀 확정) 위치·크기는 우리 가정 (가이드: 출고 도크 쪽, 전실과 한 면을 맞댐, 실제 치수 없음)
-    public const float FreezerRoomXMin = 23.8f, FreezerRoomXMax = 32f;     // 냉동실 벽 안쪽 (오른쪽은 건물 벽)
-    public const float FreezerRoomZFront = 19.3f, FreezerRoomZBack = 34.6f; // 앞 = 전실과 맞댄 벽 (창구), 뒤 벽
-    public const float AnteroomZFront = 15.0f;                              // 전실 앞벽 (로봇셀 펜스 z 14.8 바로 뒤)
-    public const float FreezerXMin = 25.2f, FreezerZFront = 21.2f;          // 선반 블록 왼쪽·앞 레인 앞
-    public const int FreezerBlockRows = 3, FreezerSlotsX = 4;               // 1열 × 3줄 × (4 × 2칸) = 24칸
-    public const float FreezerStopZ = 20.0f;                                // 창구 정차 칸 (앞 레인 21.8에서 1.8 m 앞, 상온과 같은 간격)
+    // ── 냉동 구역 ── TODO(팀 확정) 위치·크기는 우리 가정 (B안: 입고·출고 사이 앞벽 가운데 빈 바닥, 실제 치수 없음)
+    public const float FreezerRoomXMin = -9.4f, FreezerRoomXMax = 9.4f;    // 냉동실·전실 벽 안쪽 좌우
+    public const float FreezerRoomZFront = 9.5f, FreezerRoomZBack = 0f;    // 앞 = 전실과 맞댄 창구 벽, 뒤 = 건물 앞벽
+    public const float AnteroomZBack = 13.5f;                              // 전실 위쪽 벽 (센터 바닥 쪽, 사람 출입문)
+    public const float FreezerXMin = -7.8f, FreezerZFront = 7.6f;          // 선반 블록 왼쪽 · 앞 레인의 창구 쪽 끝
+    public const int FreezerBlockCols = 2, FreezerBlockRows = 1, FreezerSlotsX = 6;   // 2열 × 1줄 × (6 × 2칸) = 24칸
+    public const float FreezerStopZ = 8.8f;                                // 창구 정차 칸 (앞 레인 7.0에서 1.8 m, 상온과 같은 간격)
 
     public static readonly GridZone Ambient = new(
         "ambient", "상온", "S", XMin, ZFront, BlockCols, BlockRows, SlotsX, SlotsZ, perimeterOffset: LaneWidth,
@@ -55,12 +56,13 @@ public static class StorageGrid
         });
 
     public static readonly GridZone Freezer = new(
-        "cold", "냉동", "F", FreezerXMin, FreezerZFront, 1, FreezerBlockRows, FreezerSlotsX, 2, perimeterOffset: LaneWidth / 2f,
-        // 창구 두 개. 입고는 오른쪽(냉동 입고 도크 x 32 쪽), 피킹은 왼쪽(보냉 포장대·냉동 컨베이어 쪽). 대기 칸은 −x로 1칸 (냉동 AGV 2대뿐)
-        inboundStop: new Vector3(29.4f, 0f, FreezerStopZ), pickingStop: new Vector3(26.4f, 0f, FreezerStopZ),
+        "cold", "냉동", "F", FreezerXMin, FreezerZFront, FreezerBlockCols, FreezerBlockRows, FreezerSlotsX, 2, perimeterOffset: LaneWidth / 2f,
+        // 창구 두 개. 입고는 왼쪽(입고 컨베이어에서 갈라져 오는 쪽), 피킹은 오른쪽(보냉 포장대·출고 컨베이어 쪽). 대기 칸은 −x로 1칸 (냉동 AGV 2대뿐)
+        inboundStop: new Vector3(-4.8f, 0f, FreezerStopZ), pickingStop: new Vector3(4.8f, 0f, FreezerStopZ),
         queueOffset: new Vector3(-1.2f, 0f, 0f), queueCells: 1,
-        // 주차: 양 둘레 레인을 뒤 레인 너머로 1.2 m 연장한 끝
-        parkingSpots: new[] { new Vector3(24.6f, 0f, 33.8f), new Vector3(30.6f, 0f, 33.8f) });
+        // 주차: 양 둘레 레인을 뒤 레인(z 3.4) 너머 앞벽 쪽으로 1.2 m 연장한 끝
+        parkingSpots: new[] { new Vector3(-8.4f, 0f, 2.2f), new Vector3(8.4f, 0f, 2.2f) },
+        dir: -1);
 
     public static readonly GridZone[] Zones = { Ambient, Freezer };
 

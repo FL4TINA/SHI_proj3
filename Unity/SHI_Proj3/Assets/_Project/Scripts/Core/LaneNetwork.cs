@@ -24,8 +24,8 @@ public sealed class LaneNetwork
 
     public LaneNetwork(GridZone zone) { this.zone = zone; }
 
-    /// <summary>가로 레인 z (오름차순)</summary>
-    public float[] Zs => zs ??= Sorted(zone.HorizontalLaneZs());
+    /// <summary>가로 레인 z (앞 → 뒤 순서. 상온은 오름차순, Dir −1 구역은 내림차순)</summary>
+    public float[] Zs => zs ??= zone.HorizontalLaneZs();
 
     /// <summary>세로 레인 x (오름차순, 양 끝이 둘레)</summary>
     public float[] Xs
@@ -41,13 +41,13 @@ public sealed class LaneNetwork
     /// <summary>가로 레인 k의 진행 방향 (+1 = +x, −1 = −x)</summary>
     public int HorizontalDir(int k) => k == Zs.Length - 1 ? -1 : k % 2 == 0 ? 1 : -1;
 
-    /// <summary>세로 레인 m의 진행 방향 (+1 = +z, −1 = −z)</summary>
-    public int VerticalDir(int m) => m == 0 ? -1 : m == Xs.Length - 1 ? 1 : m % 2 == 1 ? 1 : -1;
+    /// <summary>세로 레인 m의 진행 방향 (+1 = +z, −1 = −z). 앞 → 뒤 기준 방향에 구역 Dir을 곱한다 (Dir −1 구역은 z로 거울)</summary>
+    public int VerticalDir(int m) => zone.Dir * (m == 0 ? -1 : m == Xs.Length - 1 ? 1 : m % 2 == 1 ? 1 : -1);
 
     static float[] Sorted(float[] a) { System.Array.Sort(a); return a; }
 
     /// <summary>레인망 바깥 가지 (주차 자리 쪽) 위의 점인가</summary>
-    bool OnSpur(Vector2 n) => n.x < zone.PerimeterLeft - Eps || n.x > zone.PerimeterRight + Eps || n.y > Zs[Zs.Length - 1] + Eps;
+    bool OnSpur(Vector2 n) => n.x < zone.PerimeterLeft - Eps || n.x > zone.PerimeterRight + Eps || (n.y - Zs[Zs.Length - 1]) * zone.Dir > Eps;
 
     /// <summary>
     /// from → to 경로 (출발점 빼고, 꺾이는 점 + 도착점). 두 점 모두 레인 위에 있어야 한다. 못 찾으면 null
