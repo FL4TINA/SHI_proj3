@@ -272,6 +272,13 @@ public static class Metrics
 
     // TODO(팀 확정) 상자 채움률이 이 값 미만이면 과대포장 (= 빈 공간 50 % 초과, CLAUDE.md 2단계 정산 규칙)
     public const float OverPackFillThreshold = 0.5f;
+    // TODO(팀 확정) 보냉 상자는 냉동품이 작고 냉매·완충 자리가 필요해 따로 (우리 가정 0.25, 안쪽 부피 기준)
+    public const float ColdOverPackFillThreshold = 0.25f;
+
+    /// <summary>이 택배의 과대포장 기준 채움률 (보냉 상자는 따로)</summary>
+    public static float OverPackThreshold(PackingDto p) => p != null && p.IsCold ? ColdOverPackFillThreshold : OverPackFillThreshold;
+
+    public static bool IsOverPacked(PackingDto p) => p != null && p.fill_ratio < OverPackThreshold(p);
 
     /// <summary>물품 치수(외접 직육면체) 부피 cm³. 비정형 물품도 외접 상자로 본다</summary>
     public static float ItemVolume(ItemDto item)
@@ -316,7 +323,7 @@ public static class Metrics
     public static int CountOverPacked(IReadOnlyList<PackingDto> packing)
     {
         int n = 0;
-        if (packing != null) foreach (var p in packing) if (p.fill_ratio < OverPackFillThreshold) n++;
+        if (packing != null) foreach (var p in packing) if (IsOverPacked(p)) n++;
         return n;
     }
 

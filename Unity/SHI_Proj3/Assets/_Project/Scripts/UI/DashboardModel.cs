@@ -127,7 +127,7 @@ public class DashboardModel
             case 4:
                 foreach (var p in Packing)
                 {
-                    bool over = p.fill_ratio < Metrics.OverPackFillThreshold;
+                    bool over = Metrics.IsOverPacked(p);
                     rows.Add(new Row($"{p.order_id} · 물품 {p.items.Length}개 → {p.box} ({Dims(p.box_size_cm)}) · 채움 {Percent(p.fill_ratio)}{(over ? " · 과대포장" : "")}",
                         over ? Level.Warn : Level.Normal));
                 }

@@ -8,19 +8,22 @@
 /// </summary>
 public static class ColdPackSpec
 {
-    // TODO(팀 확정) 아래 값은 모두 우리 가정 (시중 EPS 보냉 박스 3~4호 크기 참고)
+    // TODO(팀 확정) 아래 값은 모두 우리 가정 (2026-12-09 사용자: 보냉 상자 규격은 임의로 정함)
     public const float WallCm = 2.5f;          // EPS 벽 두께
     public const float IcePackLayerCm = 3f;    // 아이스팩 한 층 (안쪽 높이에서 뺌)
     public const float IcePackKg = 0.5f;       // 아이스팩 무게 (상자 하나에 한 층)
     public const float TareKg = 0.4f;          // 빈 보냉 상자 무게
     public const string ParcelSuffix = "-F";
 
+    // 바깥 [긴, 중간, 짧은] cm, 부피 작은 순. 냉동품(팀 데이터 cold 20종)이 길쭉한 것(소시지·드레싱)·납작한 것·덩어리로 나뉘어 모양별로 둠
     public static readonly (string Id, float[] OuterCm)[] Boxes =
     {
-        ("F1", new[] { 30f, 22f, 20f }),
-        ("F2", new[] { 36f, 26f, 24f }),
-        ("F3", new[] { 42f, 30f, 28f }),
-        ("F4", new[] { 50f, 36f, 32f }),
+        ("F1", new[] { 38f, 20f, 18f }),   // 길쭉한 것 (안쪽 33 × 15 × 10)
+        ("F2", new[] { 46f, 24f, 16f }),   // 더 긴 납작한 것 (41 × 19 × 8)
+        ("F3", new[] { 40f, 30f, 18f }),   // 납작한 것 (35 × 25 × 10)
+        ("F4", new[] { 36f, 30f, 30f }),   // 덩어리 (31 × 25 × 22)
+        ("F5", new[] { 44f, 34f, 28f }),   // 중간 (39 × 29 × 20)
+        ("F6", new[] { 50f, 40f, 40f }),   // 큰 것 (45 × 35 × 32)
     };
 
     /// <summary>쓸 수 있는 안쪽 치수 [긴, 중간, 짧은] cm</summary>
