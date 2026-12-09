@@ -328,6 +328,17 @@ public class Dashboard : MonoBehaviour
 
     void OnPlaced(PlacementDto placement, int count) => Refresh();
 
+    /// <summary>카드·단계 6이 따라갈 롤테이너를 바꾼다 (배치 실패 예시 → 예시 롤테이너, 정상으로 → 원래 것)</summary>
+    public void SetLoading(LoadingPlayer player)
+    {
+        if (loading != null) loading.Placed -= OnPlaced;
+        loading = player;
+        if (loading != null) loading.Placed += OnPlaced;
+        Refresh();
+    }
+
+    public LoadingPlayer Loading => loading;
+
     DashboardModel.LoadingSnapshot Snapshot()
     {
         if (loading == null || loading.Plan == null) return default;
@@ -349,6 +360,7 @@ public class Dashboard : MonoBehaviour
                 z.Agvs++;
                 z.AgvLines.Add($"{a.name}: {a.Status}");
             }
+            foreach (var line in sc.StrayLines()) z.AgvLines.Add("⚠ " + line);
             model.Zones.Add(z);
         }
         model.Zones.Sort((a, b) => a.Name == "ambient" ? -1 : b.Name == "ambient" ? 1 : 0);

@@ -100,7 +100,84 @@ public class StorageController : MonoBehaviour
         int n = 0;
         foreach (var a in agvs) if (a != null && !Grid.Contains(a.transform.position)) n++;
         foreach (var kv in spawned) if (kv.Value != null && !Grid.Contains(kv.Value.position)) n++;
+        foreach (var st in strays) if (st.Root != null && !Grid.Contains(st.Root.position)) n += st.WithShelf ? 2 : 1;
         return n;
+    }
+
+    // ───────────── 예시: 구역 이탈 (ScenarioPanel) ─────────────
+    // 진짜 AGV의 작업·예약은 건드리지 않고, 같은 모양의 "고장 AGV"를 하나 더 만들어 구역 밖으로 몰고 간다.
+    // OutOfZoneCount가 이것도 세므로 대시보드 "구역 이탈" 카드·경고등이 실제 이탈과 똑같이 반응한다
+
+    class Stray { public Transform Root; public bool WithShelf; public string Text; }
+    readonly List<Stray> strays = new();
+
+    /// <summary>예시 이탈 설명 줄 (대시보드 단계 7·8 줄에 붙임)</summary>
+    public IEnumerable<string> StrayLines()
+    {
+        foreach (var st in strays)
+            if (st.Root != null)
+                yield return $"{st.Text} · {(Grid.Contains(st.Root.position) ? "구역 안" : "구역 밖!")}";
+    }
+
+    /// <summary>from에서 to로 seconds 동안 달리는 고장 AGV (withShelf면 선반을 든 채). 머리에 빨간 경고등</summary>
+    public void SpawnStray(string text, Vector3 from, Vector3 to, bool withShelf, float seconds = 6f)
+    {
+        AgvShelfCarrier src = agvs.Count > 0 ? agvs[0] : null;
+        if (src == null) return;
+        var root = new GameObject($"Stray {text}").transform;
+        root.SetParent(transform, false);
+        root.position = from;
+        Vector3 dir = to - from; dir.y = 0f;
+        if (dir.sqrMagnitude > 1e-4f) root.rotation = Quaternion.LookRotation(dir);
+
+        // 차체: 진짜 AGV 복제에서 움직임·충돌을 뺀 것 (OnDisable이 fleet에서 빠지게 바로 지움)
+        var body = Instantiate(src.gameObject, root);
+        body.name = "Body";
+        DestroyImmediate(body.GetComponent<AgvShelfCarrier>());
+        foreach (var rb in body.GetComponentsInChildren<Rigidbody>()) DestroyImmediate(rb);
+        foreach (var c in body.GetComponentsInChildren<Collider>()) DestroyImmediate(c);
+        body.transform.localPosition = Vector3.zero;
+        body.transform.localRotation = Quaternion.identity;
+        float top = Units.CmToM(AgvSpec.LiftTopCm);
+        if (withShelf && rackPrefab != null)
+        {
+            var rack = Instantiate(rackPrefab, root);
+            rack.transform.localPosition = Vector3.up * Units.CmToM(AgvSpec.LiftTravelCm);   // 선반 다리 사이로 들어가 6 cm 들어 올린 상태
+            rack.transform.localRotation = Quaternion.identity;
+            foreach (var c in rack.GetComponentsInChildren<Collider>()) DestroyImmediate(c);
+            top = GridZone.RackSize.y + Units.CmToM(AgvSpec.LiftTravelCm);
+        }
+        var beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        DestroyImmediate(beacon.GetComponent<Collider>());
+        beacon.name = "Beacon";
+        beacon.transform.SetParent(root, false);
+        beacon.transform.localPosition = Vector3.up * (top + 0.25f);
+        beacon.transform.localScale = Vector3.one * 0.3f;
+        var m = new Material(highlightMaterial != null ? highlightMaterial : beacon.GetComponent<Renderer>().sharedMaterial) { color = new Color(0.85f, 0.14f, 0.1f) };
+        beacon.GetComponent<Renderer>().sharedMaterial = m;
+        SetLayer(root, gameObject.layer);
+
+        var st = new Stray { Root = root, WithShelf = withShelf, Text = text };
+        strays.Add(st);
+        StartCoroutine(DriveStray(st, from, to, seconds));
+    }
+
+    IEnumerator DriveStray(Stray st, Vector3 from, Vector3 to, float seconds)
+    {
+        Transform beacon = st.Root.Find("Beacon");
+        for (float t = 0f; st.Root != null; t += Time.deltaTime)
+        {
+            float k = Mathf.Clamp01(t / seconds);
+            st.Root.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, k));
+            if (beacon != null) beacon.gameObject.SetActive(Time.time % 0.6f < 0.3f);   // 경고등 깜빡임
+            yield return null;
+        }
+    }
+
+    public void ClearStrays()
+    {
+        foreach (var st in strays) if (st.Root != null) Destroy(st.Root.gameObject);
+        strays.Clear();
     }
 
     /// <summary>스테이션 앞 대기 칸 i (0 = 정차 칸 바로 옆)</summary>

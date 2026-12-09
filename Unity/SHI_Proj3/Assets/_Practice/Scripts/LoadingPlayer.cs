@@ -75,7 +75,22 @@ public class LoadingPlayer : MonoBehaviour
     bool paused;
     float speedScale = 1f;
 
-    async void Start()
+    void Start()
+    {
+        if (!requested && !string.IsNullOrEmpty(containerId)) LoadPlan(autoPlay);   // 비워 두면 Load(id)를 부를 때까지 기다림 (예시 롤테이너)
+    }
+
+    bool requested;   // Start 전에 Load가 불렸으면 Start는 다시 불러오지 않는다
+
+    /// <summary>다른 적재 계획으로 바꿔 처음부터 재생 (대시보드 "예시" 버튼)</summary>
+    public void Load(string id)
+    {
+        containerId = id;
+        requested = true;
+        LoadPlan(true);
+    }
+
+    async void LoadPlan(bool play)
     {
         IDataSource dataSource = new MockDataSource();
         try
@@ -94,7 +109,7 @@ public class LoadingPlayer : MonoBehaviour
             foreach (var (a, b) in Overlaps) Debug.LogWarning($"[P5] 겹침: {a} ↔ {b}");
             foreach (var id in OutOfBounds) Debug.LogWarning($"[P5] 롤테이너 밖: {id}");
 
-            if (autoPlay) Restart();
+            if (play) Restart();
         }
         catch (Exception e)
         {
@@ -116,6 +131,14 @@ public class LoadingPlayer : MonoBehaviour
     }
 
     public void TogglePause() => paused = !paused;
+
+    /// <summary>계획 검사에서 걸린 상자 (겹침·롤테이너 밖) → 빨갛게 그려 어느 상자가 문제인지 보이게</summary>
+    bool IsFailed(string parcel)
+    {
+        if (OutOfBounds.Contains(parcel)) return true;
+        foreach (var (a, b) in Overlaps) if (a == parcel || b == parcel) return true;
+        return false;
+    }
 
     IEnumerator PlayAll()
     {
@@ -199,7 +222,7 @@ public class LoadingPlayer : MonoBehaviour
             go.transform.SetParent(container, false);
             var r = go.GetComponent<Renderer>();
             if (boxMaterial != null) r.sharedMaterial = boxMaterial;
-            r.material.color = p.fragile ? fragileColor : kraft;   // .material = 상자별 복사본
+            r.material.color = p.fragile || IsFailed(p.parcel) ? fragileColor : kraft;   // .material = 상자별 복사본
         }
 
         go.name = p.parcel;
@@ -208,7 +231,7 @@ public class LoadingPlayer : MonoBehaviour
         go.transform.localScale = sizeM;                    // 1 m 단위 상자 → m 크기를 그대로 scale에
 
         // 프리팹이면 파손주의 표시를 머티리얼 색으로 (프리팹 쪽 라벨·테이프 텍스처는 그대로 둔다)
-        if (prefab != null && p.fragile)
+        if (prefab != null && (p.fragile || IsFailed(p.parcel)))
             foreach (var r in go.GetComponentsInChildren<Renderer>())
                 r.material.color = Color.Lerp(r.material.color, fragileColor, 0.6f);
 

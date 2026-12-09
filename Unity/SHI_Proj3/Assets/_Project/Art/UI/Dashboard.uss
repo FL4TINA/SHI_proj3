@@ -377,3 +377,13 @@
 .narrow .detail-popup { width: 90%; }
 .narrow .minimap-floating { display: flex; left: 4%; right: 4%; }
 .narrow .sku-list { max-height: 90px; }
+
+/* ───── 경고 예시 (ScenarioPanel.cs) ───── */
+.example-popup { right: 10px; bottom: 150px; width: 440px; max-height: 75%; border-left-color: rgb(217, 35, 26); }
+.example-heading { padding: 0; margin: 8px 0 2px 0; -unity-font-style: bold; color: rgb(255, 110, 100); }
+.example-row { flex-direction: row; align-items: center; margin-bottom: 2px; }
+.example-run { width: 130px; flex-shrink: 0; -unity-text-align: middle-left; }
+.example-desc { flex-shrink: 1; padding: 0 0 0 6px; font-size: 11px; white-space: normal; color: rgb(215, 208, 200); }
+.example-button { color: rgb(255, 130, 120); }
+.example-button.selected { background-color: rgba(217, 35, 26, 0.6); color: rgb(255, 255, 255); }
+.narrow .example-popup { width: 90%; left: 5%; right: auto; }
