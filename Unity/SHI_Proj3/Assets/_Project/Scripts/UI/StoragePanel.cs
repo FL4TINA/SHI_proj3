@@ -99,8 +99,6 @@ public class StoragePanel : MonoBehaviour
             if (z.Kind != CenterLayout.ZoneKind.Conveyor) AddWorldLabel(z.Name, z.Center + Vector3.up * 2.5f, "zone-label", null);
         foreach (var s in CenterLayout.Stages)
             AddWorldLabel($"{s.Number} {s.Title}", s.Position + Vector3.up * 2.2f, "stage-label", s.Outbound ? OutColor : InColor);
-        foreach (var (title, pos, outbound) in CenterLayout.Floor2Labels)
-            AddWorldLabel(title, pos + Vector3.up * 2.2f, "stage-label", outbound ? OutColor : InColor);
 
         shelfLabel = new Label { pickingMode = PickingMode.Ignore };
         shelfLabel.AddToClassList("world-label");
@@ -269,15 +267,6 @@ public class StoragePanel : MonoBehaviour
         var spec = RackSpec.Gtp;
         contents = new ShelfContents(slotting, items, spec, storage != null ? storage.Grid : null);
         if (storage != null) storage.SetContents(contents);
-        // 다른 구역 컨트롤러(냉동)도 같은 진열 JSON에서 자기 구역 선반 줄만 받는다
-        var others = new List<(StorageController sc, ShelfContents c)>();
-        foreach (var sc in FindObjectsByType<StorageController>(FindObjectsSortMode.None))
-        {
-            if (sc == storage) continue;
-            var oc = new ShelfContents(slotting, items, spec, sc.Grid);
-            sc.SetContents(oc);
-            others.Add((sc, oc));
-        }
 
         var sum = Metrics.SummarizeSlotting(slotting, items, spec);
         int inbound = 0;
@@ -300,8 +289,6 @@ public class StoragePanel : MonoBehaviour
         {
             minimap.ShelfMarks.Clear();
             foreach (int slot in contents.Slots) minimap.ShelfMarks.Add((contents.Zone.SlotCenter(slot), GradeColor(contents.GradeOf(slot))));
-            foreach (var (sc, oc) in others)
-                foreach (int slot in oc.Slots) minimap.ShelfMarks.Add((oc.Zone.SlotCenter(slot), GradeColor(oc.GradeOf(slot))));
             minimap.MarkDirtyRepaint();
         }
         FillSkuList();
@@ -409,14 +396,7 @@ public class StoragePanel : MonoBehaviour
         if (root == null || viewCamera == null) return;
         labelLayer.style.display = showLabels ? DisplayStyle.Flex : DisplayStyle.None;
         if (!showLabels) return;
-        // 보는 층의 라벨만 (2층을 볼 땐 1층 라벨이 슬래브 밑, 1층을 볼 땐 2층이 안 그려짐)
-        if (floorView == null) floorView = FindAnyObjectByType<FloorView>();
-        bool upper = floorView != null && floorView.Upper;
-        foreach (var (label, world) in worldLabels)
-        {
-            if (floorView != null && CenterLayout.IsUpper(world.y - 2.5f) != upper) { label.visible = false; continue; }
-            Place(label, world);
-        }
+        foreach (var (label, world) in worldLabels) Place(label, world);
 
         bool hasShelf = storage != null && storage.Selected >= 0;
         shelfLabel.style.display = hasShelf ? DisplayStyle.Flex : DisplayStyle.None;
@@ -460,8 +440,6 @@ public class StoragePanel : MonoBehaviour
             pressValid = false;
             Vector2 pos = mouse.position.ReadValue();
             if ((pos - pressPos).magnitude > clickSlopPx) return;
-            if (floorView == null) floorView = FindAnyObjectByType<FloorView>();
-            if (floorView != null && floorView.Upper) return;   // 2층을 보는 중: 1층 선반은 슬래브에 가려 있다
             int slot = storage.Pick(viewCamera.ScreenPointToRay(pos));
             if (slot >= 0) Select(slot);
         }
@@ -568,8 +546,6 @@ public class StoragePanel : MonoBehaviour
             shelfStatus.text = storage.StateOf(slot) != StorageController.ShelfState.Parked
                 ? "이미 움직이는 선반" : "호출할 수 없음";
     }
-
-    FloorView floorView;
 
     void ViewSelected(bool top)
     {

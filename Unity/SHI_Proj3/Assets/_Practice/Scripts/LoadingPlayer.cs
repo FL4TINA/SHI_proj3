@@ -226,7 +226,7 @@ public class LoadingPlayer : MonoBehaviour
         }
 
         go.name = p.parcel;
-        StorageController.SetLayer(go.transform, container.gameObject.layer);   // 2층 롤테이너면 Floor2
+        StorageController.SetLayer(go.transform, container.gameObject.layer);
         go.transform.localRotation = Quaternion.identity;   // rot_deg는 SizeCm에서 축 교환으로 반영됨
         go.transform.localScale = sizeM;                    // 1 m 단위 상자 → m 크기를 그대로 scale에
 

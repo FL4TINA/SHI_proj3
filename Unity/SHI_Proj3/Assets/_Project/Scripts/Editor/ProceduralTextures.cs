@@ -32,7 +32,7 @@ public static class ProceduralTextures
     // ───────────── 실사 PBR (2026-12-10) ─────────────
     // 색(_BaseMap, 머티리얼 색에 곱함) / 노멀(_N) / MS(_MS: R = 금속성, A = 매끄러움, 머티리얼 Smoothness에 곱함)
     // 이름        한 장     쓰는 곳
-    // FloorPolished 16 m   1층·2층 바닥 (얼룩·타이어 자국·4 m 줄눈)
+    // FloorPolished 16 m   건물 바닥 (얼룩·타이어 자국·4 m 줄눈)
     // WallSheet     6 m    벽 샌드위치 패널 (골 1 m, 밑동 때, 세로 물때). 세로 6 m = 층 높이 → 층마다 밑에 때
     // PaintedMetal  2 m    칠한 강철 (선반·펜스·AGV·스테이션·트럭): 오렌지 필, 흠집, 얼룩
     // Belt          1 m    컨베이어 고무 벨트: 오돌토돌, 먼지

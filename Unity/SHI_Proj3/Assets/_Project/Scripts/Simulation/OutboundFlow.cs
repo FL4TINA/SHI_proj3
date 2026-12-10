@@ -15,9 +15,6 @@ using UnityEngine;
 ///   한 주문이 다 담기면 토트가 떠나고 다음 주문을 바로 시작한다 (포장·출고와 겹쳐 진행).
 /// 포장: 정해진 시간 뒤 토트·낱개가 사라지고 포장 JSON box_size_cm 크기 크라프트 상자가 출고 컨베이어 시작에 놓인다 (눕혀서, 긴 변이 진행 방향).
 /// 켜져 있는 동안 StorageController.PickingFed = true → 움직임 모드는 피킹 스테이션에 무작위 일을 주지 않는다.
-///
-/// 층마다 하나 (2026-12-09 냉동 전용 2층): 1층 = 상온 컨트롤러 + RC-10, 2층 = 냉동 컨트롤러 + RC-10-F (보냉 택배 O-…-F).
-///   경로(롤러·출고 컨베이어)는 1층 것과 같은 x, z에 높이만 floorY. 두 층은 따로 움직이고 각자 자기 로봇팔·롤테이너로 간다.
 /// </summary>
 public class OutboundFlow : MonoBehaviour, IParcelFeed
 {
@@ -26,9 +23,6 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     [SerializeField] LoadingPlayer loading;         // RC-10 계획 (parcel = 주문 id)
     [SerializeField] Material parcelMaterial;       // M_Kraft
     [SerializeField] Material fragileMaterial;      // M_ItemRed (파손주의 주문 상자)
-    [Header("층")]
-    [Tooltip("이 출고 줄의 바닥 높이 m (1층 0, 냉동 층 CenterLayout.FloorY). 롤러·출고 컨베이어 경로는 1층 것을 이만큼 올려 쓴다")]
-    [SerializeField] float floorY;
     [SerializeField] string pickingToteName = "Tote_Picking";   // 피킹 스테이션 토트 (그레이박스 이름)
 
     [Header("흐름")]
@@ -81,10 +75,10 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
         cube = tmp.GetComponent<MeshFilter>().sharedMesh;
         Destroy(tmp);
 
-        roller = new ConveyorLine(Raise(CenterLayout.PickingConveyor), rollerSpeed, 0.1f) { BeltY = floorY + CenterLayout.BeltTopY };
+        roller = new ConveyorLine(CenterLayout.PickingConveyor, rollerSpeed, 0.1f) { BeltY = CenterLayout.BeltTopY };
         roller.StopAt = roller.Length;
         // 피킹 토트는 롤러 시작에 놓여 있다 (CenterGraybox.ToteAt atEnd: false) → 그 자리에서 출발
-        belt = new ConveyorLine(Raise(CenterLayout.OutboundConveyor), beltSpeed, 0.2f) { BeltY = floorY + CenterLayout.BeltTopY };
+        belt = new ConveyorLine(CenterLayout.OutboundConveyor, beltSpeed, 0.2f) { BeltY = CenterLayout.BeltTopY };
         belt.StopAt = belt.Length;
         checkS = belt.Project(CenterLayout.Stages[4].Position);   // 5 출고 확인 부스
         var t = GameObject.Find(pickingToteName);
@@ -104,13 +98,6 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     void OnDisable()
     {
         if (storage != null) storage.PickingFed = false;
-    }
-
-    Vector3[] Raise(Vector3[] pts)
-    {
-        var r = new Vector3[pts.Length];
-        for (int i = 0; i < pts.Length; i++) r[i] = pts[i] + Vector3.up * floorY;
-        return r;
     }
 
     void Update()
@@ -266,7 +253,6 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
     {
         var go = new GameObject(order.ParcelId);
         go.transform.SetParent(transform, false);
-        go.layer = gameObject.layer;   // 2층 줄이면 Floor2 레이어
         go.transform.localScale = size;
         go.AddComponent<MeshFilter>().sharedMesh = cube;
         go.AddComponent<MeshRenderer>().sharedMaterial = mat;
@@ -283,7 +269,6 @@ public class OutboundFlow : MonoBehaviour, IParcelFeed
 
     bool IsFragile(PackingDto order)
     {
-        if (order.IsCold) return false;   // 보냉 상자는 파손주의로 보지 않는다 (MockOrderGenerator와 같음)
         ShelfContents c = storage != null ? storage.Contents : null;
         if (c == null) return false;
         foreach (var id in order.items) { var it = c.Item(id); if (it != null && it.fragile) return true; }

@@ -18,7 +18,6 @@ public class ScenarioPanel : MonoBehaviour
     [SerializeField] Dashboard dashboard;
     [SerializeField] LoadingPlayer exampleLoading;        // 예시 롤테이너 (평소엔 꺼 둠)
     [SerializeField] StorageController ambient;
-    [SerializeField] StorageController freezer;
     [SerializeField] OrbitCamera orbit;
     [SerializeField] CameraModeSwitcher switcher;
     [SerializeField] float flyDuration = 1.2f;
@@ -69,9 +68,9 @@ public class ScenarioPanel : MonoBehaviour
         new Example { Title = "2 선반 들고 이탈", Desc = "선반을 든 AGV가 보관 구역 밖으로 (AGV + 선반 = 2건)",
             Run = () => Stray(ambient, "AGV_X2 선반 들고 이탈", new Vector3(4.2f, 0f, 19.4f), new Vector3(4.2f, 0f, 12.6f), true,
                 new Vector3(8.5f, 7f, 6f), new Vector3(4.2f, 0.8f, 15f)) },
-        new Example { Title = "3 냉동 AGV 냉동실 밖", Desc = "2층 냉동 AGV가 사람 문으로 냉동실 밖에 (온도 구역 이탈)",
-            Run = () => Stray(freezer, "AGV_FX 냉동실 이탈", new Vector3(0f, CenterLayout.FloorY, 18.4f), new Vector3(0f, CenterLayout.FloorY, 13.4f), false,
-                new Vector3(4f, CenterLayout.FloorY + 7f, 6f), new Vector3(0f, CenterLayout.FloorY + 0.5f, 15.5f)) },
+        new Example { Title = "3 주차 자리 지나침", Desc = "쉬러 가던 AGV가 주차 자리를 지나 옆벽 쪽 빈 바닥으로 (주차 좌표 오류)",
+            Run = () => Stray(ambient, "AGV_X3 주차 자리 지나침", new Vector3(21.6f, 0f, 33.8f), new Vector3(27.5f, 0f, 33.8f), false,
+                new Vector3(22f, 8f, 26f), new Vector3(25.5f, 0.5f, 33.8f)) },
     };
 
     // ───────────── 실행 ─────────────
@@ -101,7 +100,6 @@ public class ScenarioPanel : MonoBehaviour
     void ClearAll()
     {
         if (ambient != null) ambient.ClearStrays();
-        if (freezer != null) freezer.ClearStrays();
         if (exampleLoading != null) exampleLoading.transform.parent.gameObject.SetActive(false);
         if (dashboard != null && normalLoading != null && dashboard.Loading != normalLoading) dashboard.SetLoading(normalLoading);
     }

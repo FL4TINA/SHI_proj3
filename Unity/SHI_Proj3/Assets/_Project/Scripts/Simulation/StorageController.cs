@@ -23,8 +23,6 @@ public class StorageController : MonoBehaviour
     public enum ShelfState { Parked, Fetching, Carrying, AtStation, Returning }
     public enum Station { Inbound, Picking }
 
-    [Tooltip("이 컨트롤러가 맡는 구역: ambient(상온) | cold(냉동). 구역마다 컨트롤러·AGV가 따로다 (구역 밖으로 안 나감)")]
-    [SerializeField] string zone = "ambient";
     [SerializeField] GameObject rackPrefab;               // SM_GtpRack (FBX)
     [SerializeField] List<AgvShelfCarrier> agvs = new();
     [SerializeField] float stationDwell = 5f;             // 스테이션 작업 시간 s (작업자가 없을 때)
@@ -47,7 +45,7 @@ public class StorageController : MonoBehaviour
     public ShelfContents Contents => contents;
     public IReadOnlyList<AgvShelfCarrier> Agvs => agvs;
     /// <summary>이 컨트롤러의 구역 (칸 번호·경로·정차 칸이 모두 이 구역 기준)</summary>
-    public GridZone Grid => grid ??= StorageGrid.ZoneByName(zone);
+    public GridZone Grid => grid ??= StorageGrid.Ambient;
     GridZone grid;
     public int Selected { get; private set; } = -1;
     public event Action<int> StateChanged;               // 칸 index
@@ -93,7 +91,7 @@ public class StorageController : MonoBehaviour
     public Vector3 StopOf(Station s) => Grid.StopOf(s == Station.Inbound);
 
     /// <summary>
-    /// 구역 이탈 수: 자기 구역(Grid.Contains) 밖에 있는 AGV + 들려 다니는 선반. 구역 사이 레인이 없으므로 정상이면 늘 0 (냉동 구역 가이드 검사 항목)
+    /// 구역 이탈 수: 자기 구역(Grid.Contains) 밖에 있는 AGV + 들려 다니는 선반. 정상이면 늘 0
     /// </summary>
     public int OutOfZoneCount()
     {
@@ -199,7 +197,7 @@ public class StorageController : MonoBehaviour
 
     void OnEnable()
     {
-        grid = StorageGrid.ZoneByName(zone);
+        grid = StorageGrid.Ambient;
         states = new ShelfState[grid.SlotCount];
         away = new bool[grid.SlotCount];
         cells = new AgvShelfCarrier[2, grid.QueueCells];
@@ -677,7 +675,7 @@ public class StorageController : MonoBehaviour
         col.size = GridZone.RackSize;
         col.center = Vector3.up * GridZone.RackSize.y / 2f;
         BuildBoxChildren(slot, go.transform);
-        SetLayer(go.transform, gameObject.layer);   // 2층 컨트롤러면 Floor2 (FloorView가 층째 숨김)
+        SetLayer(go.transform, gameObject.layer);
         spawned[slot] = go.transform;
         away[slot] = true;
         dirty = true;

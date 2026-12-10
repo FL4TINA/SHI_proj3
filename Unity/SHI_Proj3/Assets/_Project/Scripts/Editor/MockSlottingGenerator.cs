@@ -31,7 +31,6 @@ public static class MockSlottingGenerator
 {
     // TODO(팀 확정) 진열할 SKU 수·등급 비율·수량 범위 (팀 데이터에 없음)
     const int SkuCount = 80;
-    const int ColdSkuCount = 8;          // 냉동 구역 시연용으로 냉동(cold) SKU를 이만큼 먼저 뽑는다 (팀 데이터 1014개 중 20개)
     const int Seed = 20261209;
     static readonly (string grade, float share, int min, int max)[] Grades =
     {
@@ -67,25 +66,17 @@ public static class MockSlottingGenerator
         var byCat = new SortedDictionary<int, List<ItemDto>>();
         var seen = new HashSet<string>();
         int usable = 0;
-        var cold = new List<ItemDto>();
         foreach (var it in all)
         {
             if (!SlottingRules.HasDims(it) || SlottingRules.IsPallet(it) || !FitsRack(it) || !seen.Add(it.item_id)) continue;
-            if (it.cold) { cold.Add(it); continue; }
+            if (it.cold) continue;   // 냉동품은 다루지 않는다 (냉동 구역 없음)
             if (!byCat.TryGetValue(it.category, out var list)) byCat[it.category] = list = new List<ItemDto>();
             list.Add(it);
             usable++;
         }
 
-        // 냉동 SKU 먼저 (무작위 ColdSkuCount개), 나머지는 상온에서
         var picked = new List<ItemDto>();
-        for (int k = 0; k < ColdSkuCount && cold.Count > 0; k++)
-        {
-            int j = rng.Next(cold.Count);
-            picked.Add(cold[j]);
-            cold.RemoveAt(j);
-        }
-        int ambientCount = SkuCount - picked.Count;
+        int ambientCount = SkuCount;
 
         // 대분류마다 물품 수 비율로 (최소 2개), 합이 ambientCount를 넘으면 큰 대분류부터 줄인다
         var want = new Dictionary<int, int>();
@@ -140,8 +131,7 @@ public static class MockSlottingGenerator
         var rows = new List<SlottingDto>();
         var unplaced = new List<string>();
         var pallet = new List<string>();
-        // 구역마다 따로: 냉동(cold) SKU는 냉동 구역 선반(F-…)에만, 나머지는 상온 구역(S-…)에
-        foreach (var zone in StorageGrid.Zones)
+        var zone = StorageGrid.Ambient;   // 보관 구역 하나 (S-…)
         {
             // 선반: 가까운 스테이션까지 AGV 이동 거리 순
             var order = new List<int>();
@@ -162,7 +152,7 @@ public static class MockSlottingGenerator
             int start = 0, lastUsed = -1;
             foreach (string grade in new[] { "A", "B", "C" })
             {
-                var group = items.FindAll(it => it.grade == grade && StorageGrid.ZoneByName(it.cold ? "cold" : "ambient") == zone);
+                var group = items.FindAll(it => it.grade == grade);
                 group.Sort((a, b) => b.weight_kg.CompareTo(a.weight_kg));
                 foreach (var it in group)
                 {

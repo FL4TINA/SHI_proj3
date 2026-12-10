@@ -12,9 +12,6 @@ using UnityEngine;
 /// 검수 아치를 지날 때 물품 JSON을 읽은 것으로 보고 Inspected 이벤트를 낸다. 확신도 0.6 미만이면 빨간 상자로 바뀐다 (예외 처리 대상).
 /// 토트에는 한 번에 한 건만: 앞 건이 선반에 다 들어갈 때까지 다음 건은 벨트 끝에서 줄을 선다.
 /// 켜져 있는 동안 StorageController.InboundFed = true → 움직임 모드는 입고 스테이션에 무작위 일을 주지 않는다.
-///
-/// 층마다 하나 (2026-12-09 냉동 전용 2층): 1층 = 상온 컨트롤러 + 1층 입고 컨베이어, 2층 = 냉동 컨트롤러 + 2층 입고 컨베이어
-///   (경로는 1층과 같은 x, z에 높이만 floorY). 냉동품은 2층 도크로 들어오므로 1층을 지나지 않는다.
 /// </summary>
 public class InboundFeeder : MonoBehaviour
 {
@@ -22,9 +19,6 @@ public class InboundFeeder : MonoBehaviour
     [SerializeField] StationWorker worker;          // 입고 스테이션 작업자
     [SerializeField] Material itemMaterial;         // M_Kraft
     [SerializeField] Material flaggedMaterial;      // M_ItemRed (확신도 낮음)
-    [Header("층")]
-    [Tooltip("이 입고 줄의 바닥 높이 m (1층 0, 냉동 층 CenterLayout.FloorY). 컨베이어 경로는 1층 것을 이만큼 올려 쓴다")]
-    [SerializeField] float floorY;
     [SerializeField] string toteName = "Tote_Inbound";   // 컨베이어 끝 토트 (그레이박스 이름)
 
     [Header("흐름")]
@@ -66,9 +60,7 @@ public class InboundFeeder : MonoBehaviour
     void Start()
     {
         rng = new System.Random(seed);
-        var path = new Vector3[CenterLayout.InboundConveyor.Length];
-        for (int k = 0; k < path.Length; k++) path[k] = CenterLayout.InboundConveyor[k] + Vector3.up * floorY;
-        line = new ConveyorLine(path, beltSpeed, gap) { BeltY = floorY + CenterLayout.BeltTopY };
+        line = new ConveyorLine(CenterLayout.InboundConveyor, beltSpeed, gap) { BeltY = CenterLayout.BeltTopY };
         line.StopAt = line.Length - 0.65f;                         // 컨베이어 끝 토트 뒤 벽 (CenterGraybox.ToteAt: 끝에서 0.35 m + 토트 반 길이 0.3)
         archS = line.Project(CenterLayout.Stages[0].Position);
         var t = GameObject.Find(toteName);
@@ -161,7 +153,6 @@ public class InboundFeeder : MonoBehaviour
     {
         var go = new GameObject($"InboundItem {d.ItemId}");
         go.transform.SetParent(transform, false);
-        go.layer = gameObject.layer;   // 2층 줄이면 Floor2 레이어 (FloorView가 층째 숨김)
         go.transform.localScale = size;
         go.AddComponent<MeshFilter>().sharedMesh = cube;
         go.AddComponent<MeshRenderer>().sharedMaterial = itemMaterial;

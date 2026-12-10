@@ -205,7 +205,6 @@ public class MinimapElement : VisualElement
         CenterLayout.ZoneKind.Dock => new Color(0.35f, 0.75f, 0.45f),
         CenterLayout.ZoneKind.Conveyor => new Color(0.75f, 0.75f, 0.75f),
         CenterLayout.ZoneKind.Storage => Kraft,
-        CenterLayout.ZoneKind.Cold => new Color(0.55f, 0.8f, 0.95f),
         CenterLayout.ZoneKind.Cell => Yellow,
         CenterLayout.ZoneKind.Sort => new Color(0.4f, 0.6f, 1f),
         _ => Color.gray,

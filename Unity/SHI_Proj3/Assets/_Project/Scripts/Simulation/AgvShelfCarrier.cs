@@ -118,7 +118,7 @@ public class AgvShelfCarrier : MonoBehaviour
     {
         foreach (var o in fleet)
             if (o != this && o != null && o.isActiveAndEnabled
-                && Mathf.Abs(o.transform.position.y - transform.position.y) < 2.5f   // 다른 층(냉동 2층) AGV는 안 막는다
+                && Mathf.Abs(o.transform.position.y - transform.position.y) < 2.5f   // 높이가 다른 AGV는 안 막는다
                 && Overlaps(r, o.Occupied)) return o;
         return null;
     }
@@ -340,7 +340,7 @@ public class AgvShelfCarrier : MonoBehaviour
 
     bool PersonNear(Vector3 moveDir)
     {
-        if (Mathf.Abs(person.transform.position.y - transform.position.y) > 2.5f) return false;   // 다른 층 (냉동 2층 밑을 걷는 사람)
+        if (Mathf.Abs(person.transform.position.y - transform.position.y) > 2.5f) return false;   // 높이가 다른 사람 (점프 등)
         Vector3 rel = Flat(person.transform.position - transform.position);
         if (moveDir != Vector3.zero && Vector3.Dot(rel, moveDir) <= 0f) return false;   // 뒤쪽은 무시
         // 바닥 사각형(반 크기)과 사람 사이 거리

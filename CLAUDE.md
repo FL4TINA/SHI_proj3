@@ -96,18 +96,16 @@ docs/
 ```
 - 추가 필드 (우리 mock, 팀 합의 전): `qty`, `layers`, `face` ("A" 앞면 | "B" 뒷면, 양면 선반). 물품 JSON에는 `name`, `grade`, `qty`, `liquid`
 
-### 냉동 구역 (2026-12-09, 냉동 구역 가이드)
-- 구역마다 `GridZone` 하나(`StorageGrid.Ambient`, `StorageGrid.Freezer`)와 `StorageController` 하나(`zone` = `ambient` | `cold`). 경로·AGV·선반은 자기 구역 밖으로 안 나간다 (`GridZone.Contains`)
-- 냉동품은 F- 선반에만. 주문에 냉동품이 있으면 **택배를 나눈다**: 상온 상자 `O-55012` + 보냉 상자 `O-55012-F`
-- **냉동은 2층 전용 층** (2026-12-09 피드백 "층 하나를 냉동 전용으로", 리프트 없음): 2층에 입고 도크 → 검수 → 냉동실 → 피킹 → 포장 → 출고 확인 → 로봇팔 `arm-2` → 보냉 롤테이너 `RC-10-F` → 2층 출고 도크가 따로 있다. 트럭은 램프로 2층 데크에 오른다. 적재 JSON도 층마다 (`loading_RC-10.json`, `loading_RC-10-F.json`)
-- 층마다 `InboundFeeder`·`OutboundFlow` 하나씩 (`floorY`, 토트 이름). 2층 것은 모두 레이어 `Floor2`, `FloorView`가 보는 층이 1층이면 그리지 않는다 (오빗 F 키 = 층 이동)
-- 보냉 상자 F1 ~ F6, 벽 2.5 cm, 아이스팩 층 3 cm, 과대포장 기준 안쪽 부피 25 % (`ColdPackSpec`, 우리 가정 `TODO(팀 확정)`)
+### 냉동 구역: 없음 (2026-12-10 제거)
+- 냉동 2층 전용 층(냉동실·`arm-2`·`RC-10-F`·보냉 상자)은 걷어냈다. 이전 구현은 커밋 `9f4d0da`와 브랜치 `feature/cold-floor2`에 남아 있다
+- 물품 JSON `cold`, 진열 JSON `zone`은 팀 형식이라 필드는 그대로 둔다. mock은 냉동품(`cold: true`)을 진열·주문에 넣지 않는다
+- 보관 구역은 `GridZone` 하나(`StorageGrid.Ambient`). 경로·AGV·선반은 구역 밖으로 안 나간다 (`GridZone.Contains`, 대시보드 「구역 이탈」 카드)
 
 ### 포장 JSON
 ```json
 { "order_id": "O-55012", "items": ["8801…890", "8802…114"], "box": "B3", "box_size_cm": [34, 25, 21], "fill_ratio": 0.58 }
 ```
-- 추가 필드 (우리 mock, 팀 합의 전): `parcel` (택배 ID, 보냉은 `-F`), `zone` (`ambient` | `cold`). 한 주문이 택배 두 줄이 될 수 있다. 적재 JSON `parcel`은 이 택배 ID
+- 추가 필드 (우리 mock, 팀 합의 전): `parcel` (택배 ID, 지금은 `order_id`와 같음). 적재 JSON `parcel`은 이 택배 ID
 
 ### 적재 JSON (로봇팔이 그대로 실행)
 ```json
@@ -173,10 +171,7 @@ docs/
 | 소팅 구역 | x 12 ~ 22, z 2 ~ 7 | 롤테이너 두 줄 |
 | 출고 도크 | 문 x 12, 17, 22 / 앞벽 z 0 | 트럭 3대 |
 | 7 관제 화면 | (0, 3.6, 43.8) | 뒷벽 |
-| 2층 (냉동 전용 층) | 건물 전체, 바닥 높이 6 (`StorageGrid.FreezerFloorY`, 슬래브 0.3) | 1층과 **같은 x, z**에 입고 컨베이어·검수 아치·입고/피킹 스테이션·피킹 롤러·포장대·출고 컨베이어·출고 확인·로봇셀(arm-2, RC-10-F). 높이만 다르다 |
-| 냉동실 (2층) | x −10.2 ~ 10.2, z 16.95 ~ 25 | AGV 선반 24칸 F-001 ~ F-024 (2열 × 1줄 × 6×2, x −7.8부터), AGV 2대, 주차 (±8.4, 24.2). 창구 = 1층 정차 칸과 같은 (∓8, 17.6), 창구 벽 가운데 사람 문 |
-| 2층 도크 | 문 x −17(입고), 17(출고) / 앞벽 z 0 | 트럭 데크 x −24 ~ 40, z −14 ~ 0 (1층 트럭은 그 밑). 램프: 건물 오른쪽 밖 x 34 ~ 40, z 44(바닥) → 0(2층) |
-| 계단 (사람) | x −30.8, z 3 → 12.6 | 32단 (단 0.1875 × 0.3), 2층 바닥 구멍 z 8.1 ~ 12.6 |
+| 지붕 | 건물 전체, 윗면 높이 6, 천장(밑면) 5.7 (`CenterLayout.RoofY`, `CeilingY`) | 레이어 `Roof` (슬래브·벽 윗부분·천장 조명 판). `RoofView`: 카메라가 천장보다 높으면(위에서 내려다볼 때) 숨김 |
 
 ### AGV 보관 구역 (QR 그리드)
 - 기준 문서: 팀 「시뮬레이션 환경 설정」 https://claude.ai/artifact/Nc5Am9A3XmJSf2xXgiXNkf (2026-12-07). 규격은 `RackSpec`/`AgvSpec`/`SlottingRules`/`StorageGrid` 상수에 모음

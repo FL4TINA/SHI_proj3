@@ -346,7 +346,7 @@ public class Dashboard : MonoBehaviour
             loading.CurrentFill, loading.PlannedFill, loading.Overlaps.Count, loading.OutOfBounds.Count);
     }
 
-    /// <summary>구역마다 AGV 수·구역 이탈 수·AGV 상태 (카드 "구역 이탈", 단계 7·8 줄)</summary>
+    /// <summary>구역마다 AGV 수·구역 이탈 수·AGV 상태 (카드 "구역 이탈", 단계 7 줄)</summary>
     void UpdateZones()
     {
         model.Zones.Clear();
@@ -363,7 +363,6 @@ public class Dashboard : MonoBehaviour
             foreach (var line in sc.StrayLines()) z.AgvLines.Add("⚠ " + line);
             model.Zones.Add(z);
         }
-        model.Zones.Sort((a, b) => a.Name == "ambient" ? -1 : b.Name == "ambient" ? 1 : 0);
     }
 
     /// <summary>카드와(진행 중인 값이 있는 단계면) 단계 줄을 다시 채운다</summary>
@@ -462,7 +461,7 @@ public class Dashboard : MonoBehaviour
         if (agv != null) minimap.AgvPos = agv.position;
         minimap.Agvs.Clear();
         minimap.HasShelf = false;
-        // 모든 구역(상온·냉동) AGV
+        // 보관 구역 AGV
         foreach (var sc in controllers) if (sc != null) foreach (var a in sc.Agvs) if (a != null) minimap.Agvs.Add(a.transform.position);
         if (storage != null)
         {

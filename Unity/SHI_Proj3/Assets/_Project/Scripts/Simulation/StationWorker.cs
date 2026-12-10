@@ -213,7 +213,7 @@ public class StationWorker : MonoBehaviour
         go.layer = shelf.gameObject.layer;
         Destroy(go.GetComponent<Collider>());
         if (lightMaterial != null) go.GetComponent<Renderer>().sharedMaterial = lightMaterial;
-        float side = transform.position.z < shelf.position.z ? -1f : 1f;   // 작업자 쪽 (상온 −z, 냉동 창구 +z)
+        float side = transform.position.z < shelf.position.z ? -1f : 1f;   // 작업자 쪽 (−z)
         float frontZ = shelf.position.z + side * StorageGrid.RackSize.z / 2f;
         go.transform.position = new Vector3(b.center.x, b.min.y + 0.0125f, frontZ + side * 0.015f);
         go.transform.localScale = new Vector3(b.size.x + 0.04f, 0.025f, 0.02f);

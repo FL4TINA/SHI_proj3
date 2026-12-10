@@ -3,25 +3,24 @@ using UnityEngine;
 
 /// <summary>
 /// AGV 보관 구역 하나(QR 그리드 + 일방통행 레인 + 스테이션 정차 칸 + 주차 자리). 순수 C#, 단위 m, 월드 좌표.
-/// 상온 구역(StorageGrid.Ambient)과 냉동 구역(StorageGrid.Freezer)이 각각 하나씩 가진다.
-/// **두 구역 사이에는 레인이 없다** (냉동 구역 가이드 2026-12-09): 경로·AGV·선반은 자기 구역 안에서만 움직인다.
+/// 지금은 상온 구역(StorageGrid.Ambient) 하나. 경로·AGV·선반은 구역 안에서만 움직인다 (Contains = 구역 이탈 검사).
 ///
 /// 배치 (StorageGrid 문서와 같음):
 ///   블록 = SlotsX(x) × SlotsZ(z) 칸, 블록 BlockCols열 × BlockRows줄, 블록 사이 레인 1칸.
 ///   앞줄 칸(j = 0)은 블록 앞(−z) 레인, 뒷줄 칸(j = 1)은 블록 뒤(+z) 레인에서 들어간다.
 ///   보관 구역 양옆 바깥 둘레 레인(XMin − PerimeterOffset, XMax + PerimeterOffset)이 가로 레인들을 고리로 잇는다.
-/// 방향 Dir: +1이면 스테이션이 −z(앞)에 있고 블록이 +z로 쌓인다 (상온). −1이면 거꾸로 스테이션이 +z, 블록이 −z로 (냉동, 앞벽 쪽).
+/// 방향 Dir: +1이면 스테이션이 −z(앞)에 있고 블록이 +z로 쌓인다 (상온). −1이면 거꾸로 스테이션이 +z, 블록이 −z로.
 ///   "앞" = 스테이션 쪽, "뒤" = 그 반대. ZFront는 스테이션 쪽 끝, ZBack은 반대쪽 끝 (Dir −1이면 ZBack &lt; ZFront).
 /// 번호: index = 줄 r × SlotsPerRow + 열 c × SlotsPerBlock + j × SlotsX + i,  선반 ID = Prefix-(index+1)
 /// </summary>
 public sealed class GridZone
 {
-    public readonly string Name;        // 진열 JSON zone 값: "ambient" | "cold"
-    public readonly string Label;       // 화면 표시 ("상온", "냉동")
-    public readonly string Prefix;      // 선반 ID 앞 글자 ("S" → S-001, "F" → F-001)
+    public readonly string Name;        // 진열 JSON zone 값 ("ambient")
+    public readonly string Label;       // 화면 표시 ("상온")
+    public readonly string Prefix;      // 선반 ID 앞 글자 ("S" → S-001)
     public readonly float XMin, ZFront;
     public readonly int Dir;            // +1: 스테이션이 −z 쪽 / −1: 스테이션이 +z 쪽
-    public readonly float FloorY;       // 구역 바닥 높이 m (상온 0, 냉동 2층). 실행 중 위치(칸·경로·정차 칸·주차)는 모두 이 높이
+    public readonly float FloorY;       // 구역 바닥 높이 m (지금은 0). 실행 중 위치(칸·경로·정차 칸·주차)는 모두 이 높이
     public readonly int BlockCols, BlockRows, SlotsX, SlotsZ;
     public readonly float PerimeterOffset;  // 블록 바깥 면 → 둘레 레인 중심 거리
     public readonly Vector3 InboundStop, PickingStop;   // 스테이션 정차 칸 (선반이 서는 곳, 작업자는 그 앞 −z)
@@ -103,7 +102,7 @@ public sealed class GridZone
     public bool Contains(Vector3 p, float margin = 0.8f)
     {
         if (p.x < PerimeterLeft - LaneWidth - margin || p.x > PerimeterRight + LaneWidth + margin) return false;
-        if (Mathf.Abs(p.y - FloorY) > 2f) return false;   // 다른 층
+        if (Mathf.Abs(p.y - FloorY) > 2f) return false;   // 다른 높이
         // 앞쪽 깊이 (스테이션 쪽으로 갈수록 작아짐): 앞 레인·정차 칸 중 가장 앞 ~ 뒤 레인 너머 한 칸
         float depth = (p.z - ZFront) * Dir;
         float front = Mathf.Min((FrontLaneZ - ZFront) * Dir, Mathf.Min((InboundStop.z - ZFront) * Dir, (PickingStop.z - ZFront) * Dir));

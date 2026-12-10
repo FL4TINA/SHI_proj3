@@ -43,7 +43,7 @@ public class DashboardModel
     /// <summary>보관 구역 하나의 지금 상태 (Dashboard가 StorageController에서 채움)</summary>
     public sealed class ZoneStatus
     {
-        public string Name, Label;   // "cold", "냉동"
+        public string Name, Label;   // "ambient", "상온"
         public int Agvs, Outside, Slots;
         public readonly List<string> AgvLines = new();
     }
@@ -108,7 +108,7 @@ public class DashboardModel
         };
     }
 
-    /// <summary>"상온 AGV 8 · 냉동 AGV 2" (구역마다 AGV 수)</summary>
+    /// <summary>"상온 AGV 8" (구역마다 AGV 수)</summary>
     string ZoneSub()
     {
         if (Zones.Count == 0) return "보관 구역 없음";
@@ -177,29 +177,6 @@ public class DashboardModel
                 if (rows.Count == 0) rows.Add(new Row("처리할 예외 없음"));
                 break;
 
-            case 8:
-            {
-                ZoneStatus cold = Zones.Find(z => z.Name == "cold");
-                if (cold != null)
-                {
-                    rows.Add(new Row($"냉동 선반 {cold.Slots}칸 · AGV {cold.Agvs}대 · 구역 밖 {cold.Outside}개",
-                        cold.Outside > 0 ? Level.Bad : Level.Normal));
-                    foreach (var line in cold.AgvLines) rows.Add(new Row(line));
-                }
-                int coldSkus = 0;
-                foreach (var it in Inbound) if (it.cold) coldSkus++;
-                int coldCells = 0;
-                foreach (var sl in Slotting) if (sl.zone == "cold") coldCells++;
-                rows.Add(new Row($"냉동 SKU {coldSkus}종 · 진열 칸 {coldCells}개"));
-                foreach (var p in Packing)
-                {
-                    if (!p.IsCold) continue;
-                    bool over = Metrics.IsOverPacked(p);
-                    rows.Add(new Row($"{p.ParcelId} · 물품 {p.items.Length}개 → 보냉 {p.box} ({Dims(p.box_size_cm)}) · 채움 {Percent(p.fill_ratio)}{(over ? " · 과대포장" : "")}",
-                        over ? Level.Warn : Level.Normal));
-                }
-                break;
-            }
         }
         if (rows.Count == 0) rows.Add(new Row("데이터 없음"));
         return rows;
@@ -226,7 +203,6 @@ public class DashboardModel
         var tags = new List<string>();
         if (it.irregular) tags.Add("비정형");
         if (it.fragile) tags.Add("파손주의");
-        if (it.cold) tags.Add("냉동");
         string tagText = tags.Count > 0 ? " · " + string.Join("·", tags) : "";
         return new Row($"{Short(it.item_id)} · {Dims(it.dims_cm)} · {it.weight_kg:0.0} kg · 확신도 {Percent(it.confidence)}{tagText}",
             it.IsLowConfidence ? Level.Warn : Level.Normal);
@@ -241,5 +217,5 @@ public class DashboardModel
     /// <summary>바코드 13자리는 끝 4자리만 (좁은 패널에서 줄이 넘치지 않게)</summary>
     static string Short(string id) => id != null && id.Length > 8 ? "…" + id.Substring(id.Length - 4) : id;
 
-    static string Zone(string zone) => zone == "cold" ? "냉동" : zone == "ambient" ? "상온" : zone;
+    static string Zone(string zone) => zone == "ambient" ? "상온" : zone;
 }

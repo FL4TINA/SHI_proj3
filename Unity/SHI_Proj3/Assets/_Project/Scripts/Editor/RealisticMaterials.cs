@@ -21,15 +21,12 @@ public static class RealisticMaterials
     {
         ("M_FloorDark",    "FloorPolished", 16f, 1f,    true),
         ("M_WallPanel",    "WallSheet",      6f, 0.55f, true),
-        ("M_FreezerPanel", "WallSheet",      6f, 0.6f,  true),
         ("M_Conveyor",     "Belt",           1f, 0.4f,  true),
         ("M_SafetyYellow", "PaintedMetal",   2f, 0.6f,  true),
         ("M_RackBlue",     "Galvanized",     1f, 1f,    true),    // 선반 프레임: 아연도금 강판 (2026-12-10 피드백 "금속 질감")
-        ("M_RackFreezer",  "Galvanized",     1f, 1f,    true),
         ("M_RackBoard",    "BrushedSteel", 0.33f, 1f,   true),    // 선반 칸 판: 헤어라인 강판 (결이 가늘게 보이도록 33 cm)
         ("M_ShelfYellow",  "PaintedMetal",   2f, 0.45f, true),
         ("M_AGVOrange",    "PaintedMetal",   2f, 0.6f,  true),
-        ("M_AGVFreezer",   "PaintedMetal",   2f, 0.6f,  true),
         ("M_AGVBlack",     "PaintedMetal",   2f, 0.45f, true),
         ("M_StationGray",  "PaintedMetal",   2f, 0.55f, true),
         ("M_BoardWhite",   "PaintedMetal",   2f, 0.5f,  true),
@@ -42,13 +39,12 @@ public static class RealisticMaterials
     };
 
     // 맨 금속 선반 색. 금속은 주변(보관 구역의 남색 바닥·어두운 천장)이 비쳐 푸르게 보이므로
-    // 색을 조금 따뜻하게 둬서 회색 강철로 보이게 상쇄한다. 냉동 선반만 살짝 차갑게.
+    // 색을 조금 따뜻하게 둬서 회색 강철로 보이게 상쇄한다.
     // 금속성·매끄러움은 _MS 맵에 들어 있다 (프레임 0.45, 칸 판 0.55).
     // 텍스처 원본: Real Materials vol.0 (RM zinc old, RM steel N, RM pattern 10 brushed) → 1024로 줄여 T_Galvanized*, T_BrushedSteel*
     static readonly (string mat, Color color)[] MetalColors =
     {
         ("M_RackBlue",    new Color(1.00f, 0.96f, 0.90f)),   // 이름은 옛 파란 선반 그대로 (FBX 머티리얼 이름과 맞춤)
-        ("M_RackFreezer", new Color(0.92f, 0.95f, 1.00f)),
         ("M_RackBoard",   new Color(1.00f, 0.97f, 0.92f)),
     };
 

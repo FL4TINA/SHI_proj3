@@ -272,13 +272,8 @@ public static class Metrics
 
     // TODO(팀 확정) 상자 채움률이 이 값 미만이면 과대포장 (= 빈 공간 50 % 초과, CLAUDE.md 2단계 정산 규칙)
     public const float OverPackFillThreshold = 0.5f;
-    // TODO(팀 확정) 보냉 상자는 냉동품이 작고 냉매·완충 자리가 필요해 따로 (우리 가정 0.25, 안쪽 부피 기준)
-    public const float ColdOverPackFillThreshold = 0.25f;
 
-    /// <summary>이 택배의 과대포장 기준 채움률 (보냉 상자는 따로)</summary>
-    public static float OverPackThreshold(PackingDto p) => p != null && p.IsCold ? ColdOverPackFillThreshold : OverPackFillThreshold;
-
-    public static bool IsOverPacked(PackingDto p) => p != null && p.fill_ratio < OverPackThreshold(p);
+    public static bool IsOverPacked(PackingDto p) => p != null && p.fill_ratio < OverPackFillThreshold;
 
     /// <summary>물품 치수(외접 직육면체) 부피 cm³. 비정형 물품도 외접 상자로 본다</summary>
     public static float ItemVolume(ItemDto item)
@@ -432,9 +427,10 @@ public static class Metrics
             sum.Units += s.Qty;
             if (byId.TryGetValue(s.item_id, out ItemDto it) && SlottingRules.HasDims(it)) goodsCm3 += ItemVolume(it) * s.Qty;
 
-            GridZone zone = StorageGrid.ZoneOfShelf(s.shelf);   // 구역마다 자기 스테이션까지
-            if (zone == null) continue;
-            float d = zone.DistanceToNearestStop(zone.IndexOf(s.shelf));
+            GridZone zone = StorageGrid.Ambient;
+            int index = zone.IndexOf(s.shelf);
+            if (index < 0) continue;
+            float d = zone.DistanceToNearestStop(index);
             tripAll += d; nAll++;
             if (it != null && it.grade == "A") { tripA += d; nA++; }
         }

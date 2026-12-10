@@ -7,7 +7,7 @@ public class SlottingDto
     public string shelf;          // "P-0217"
     public string cell;           // "L3-C2"
     public float[] cell_size_cm;  // [x, y, z]
-    public string zone;           // "ambient" | "cold"
+    public string zone;           // "ambient" (냉동 "cold"는 지금 다루지 않음)
 
     // P10 3단계 (추가 필드). 없으면 qty 1 · layers 1로 본다 (예전 mock과 호환)
     public int qty;               // 이 칸에 넣은 낱개 수

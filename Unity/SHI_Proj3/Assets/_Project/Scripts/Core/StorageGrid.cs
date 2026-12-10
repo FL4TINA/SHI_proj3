@@ -13,15 +13,11 @@ using UnityEngine;
 ///
 /// 경로: AGV는 레인 위에서만 움직인다. 가로 레인(z 고정)끼리는 가장 가까운 세로 레인을 거쳐 ㄷ자로 간다.
 ///
-/// 구역 (2026-12-09 냉동 구역 가이드): 계산은 GridZone이 하고, 여기는 구역 두 개(Ambient, Freezer)의 숫자를 모아 둔다.
-/// 아래 정적 함수들은 상온 구역(Ambient)으로 넘기는 지름길이다 (기존 코드가 그대로 쓰게).
-/// 냉동 구역 (2층 냉동 전용 층, 2026-12-09 피드백 "냉동은 층 하나를 따로"): 건물 전체 2층(바닥 높이 FreezerFloorY)이 냉동 전용.
-///   1층과 같은 자리(입고·피킹 스테이션 x ∓8)에 냉동실(AGV 선반)이 있고, 선반은 창구(정차 칸 z 17.6)까지만 온다.
-///   블록 2열 × 1줄 × (6 × 2칸) = 24칸, 선반 ID F-001 … 두 구역 사이 레인 없음 (층이 다름).
+/// 계산은 GridZone이 하고, 여기는 상온 구역(Ambient) 숫자를 모아 둔다. 아래 정적 함수들은 Ambient로 넘기는 지름길이다.
 /// </summary>
 public static class StorageGrid
 {
-    // ── 상온 구역 ── TODO(팀 확정) 설정서: 칸 1.2 m, 360칸, 블록 2 × 6 + 통로 칸 하나. 블록 5열 × 6줄 배치는 우리 가정 (설정서도 "가정")
+    // TODO(팀 확정) 설정서: 칸 1.2 m, 360칸, 블록 2 × 6 + 통로 칸 하나. 블록 5열 × 6줄 배치는 우리 가정 (설정서도 "가정")
     public const float XMin = -20.4f, XMax = 20.4f;      // 보관 구역 좌우 (5 × 7.2 + 4 × 1.2 = 40.8)
     public const float ZFront = 18.8f, ZBack = 41.6f;  // 보관 구역 앞(정면 작업 구역 쪽)·뒤 (6 × 2.4 + 7 × 1.2 = 22.8)
     public const float LaneWidth = GridZone.LaneWidth;
@@ -33,13 +29,6 @@ public static class StorageGrid
     public const int SlotsPerBlock = SlotsX * SlotsZ;    // 12
     public const int SlotsPerRow = BlockCols * SlotsPerBlock;   // 60
     public const int SlotCount = BlockRows * SlotsPerRow;       // 360
-
-    // ── 냉동 구역 (2층) ── TODO(팀 확정) 층 높이·크기는 우리 가정 (실제 치수 없음)
-    public const float FreezerFloorY = 6.0f;                               // 2층 바닥 윗면 높이 m (1층 층고 6, 슬래브 0.3)
-    public const float FreezerXMin = -7.8f;                                // 선반 블록 왼쪽 (스테이션 x ±8 사이에 가운데)
-    public const int FreezerBlockCols = 2, FreezerBlockRows = 1, FreezerSlotsX = 6;   // 2열 × 1줄 × (6 × 2칸) = 24칸
-    /// <summary>냉동실 벽 안쪽 (x, z). 앞 = 창구 벽 (정차 칸과 작업자 사이), 뒤 = 주차 자리 너머</summary>
-    public const float FreezerRoomXMin = -10.2f, FreezerRoomXMax = 10.2f, FreezerRoomZFront = 16.95f, FreezerRoomZBack = 25.0f;
 
     public static readonly GridZone Ambient = new(
         "ambient", "상온", "S", XMin, ZFront, BlockCols, BlockRows, SlotsX, SlotsZ, perimeterOffset: LaneWidth,
@@ -54,28 +43,7 @@ public static class StorageGrid
             new Vector3(XMax + 2f * LaneWidth, 0f, 23.0f), new Vector3(XMax + 2f * LaneWidth, 0f, 30.2f),
         });
 
-    public static readonly GridZone Freezer = new(
-        "cold", "냉동", "F", FreezerXMin, ZFront, FreezerBlockCols, FreezerBlockRows, FreezerSlotsX, 2, perimeterOffset: LaneWidth / 2f,
-        // 창구 = 1층 입고·피킹 스테이션과 같은 자리 (2층 컨베이어·포장·출고 확인·로봇셀도 1층과 같은 x, z). 대기 칸은 −x로 1칸 (냉동 AGV 2대뿐)
-        inboundStop: CenterLayout.InboundStop, pickingStop: CenterLayout.PickingStop,
-        queueOffset: CenterLayout.StationQueueOffset, queueCells: 1,
-        // 주차: 양 둘레 레인(x ±8.4)을 뒤 레인(z 23.0) 너머로 1.2 m 연장한 끝
-        parkingSpots: new[] { new Vector3(-8.4f, 0f, 24.2f), new Vector3(8.4f, 0f, 24.2f) },
-        floorY: FreezerFloorY);
-
-    public static readonly GridZone[] Zones = { Ambient, Freezer };
-
-    /// <summary>진열 JSON zone 값("ambient" | "cold") → 구역. 모르는 값은 상온</summary>
-    public static GridZone ZoneByName(string zone) => zone == Freezer.Name ? Freezer : Ambient;
-
-    /// <summary>선반 ID("S-017", "F-003")의 구역. 형식이 다르면 null</summary>
-    public static GridZone ZoneOfShelf(string id)
-    {
-        foreach (var z in Zones) if (z.IndexOf(id) >= 0) return z;
-        return null;
-    }
-
-    // ── 상온 구역 지름길 (기존 호출부용) ──
+    // ── 지름길 ──
     public static readonly Quaternion RackRotation = GridZone.RackRotation;
     public static readonly Vector3 RackSize = GridZone.RackSize;
     public static Vector3[] ParkingSpots => Ambient.ParkingSpots;
