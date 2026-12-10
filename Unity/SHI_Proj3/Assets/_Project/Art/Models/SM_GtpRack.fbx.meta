@@ -8,7 +8,7 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: M_BoardWhite
-    second: {fileID: 2100000, guid: 07165ec4fea9e3a4a9dfe623aec9541c, type: 2}
+    second: {fileID: 2100000, guid: fb6fcbcd406a046428cc0a771d8e5a8f, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
