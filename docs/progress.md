@@ -88,6 +88,13 @@
 - mock 다시 생성: 냉동품은 진열·주문에서 뺌 (`cold` 필드는 팀 형식이라 유지). SKU 80 · 선반 17 · 주문 10 · RC-10 적재율 14.3 %
 - 조명 다시 구움 (지붕 계단 구멍이 메워지고 2층 물체가 빠짐)
 
+### 조선소 블록 배치 시험 (2026-12-10, 브랜치 `feature/shipyard-blocks`)
+- 주제 후보: 물류 대신 조선소 블록 데이터. 데이터는 저장소 안 `warehouse_priority_datasets/`(커밋 안 함): OGC 2026 대회(작업장 bay에 다각형 층 블록 배치 + 일정), 상하이 이송 일정, Mendeley 실제 블록 치수
+- `Scripts/Shipyard/`: `ShipyardDto`(대회 JSON 그대로, Newtonsoft로 읽음), `ShipyardData`(StreamingAssets/shipyard 로딩), `BlockGeometry`(층 다각형 → 귀 자르기 삼각 분할 → 층 쌓은 메시, 층 높이 3 m 가정), `BaySchedule`(배치 결과 + 대회 목적함수 지연·불균형·선호 손실 + 외접 사각형 겹침 검사 + 대회 풀이 형식으로 내보내기), `GreedyBaySolver`(EDD 순, 들어올 수 있는 날부터 하루씩 늦추며 아래 왼쪽 자리), `ShipyardPlayer`(날짜 재생, 크레인처럼 내려오고 올라감, 색: 작업 중 적갈색·반출 대기 노랑·지연 빨강)
+- 장면 `_Project/Scenes/Shipyard.unity`, 문제 `StreamingAssets/shipyard/example_B2_b10.json`(대회 예제, 블록 10개)
+- 확인: 예제 + 예선 시험 6문제 모두 미배정 0·위반 0. 250블록 문제는 풀이 12초(나중에 빠르게). Play에서 블록이 날짜대로 들어오고 나감
+- 단순화: 블록 전체 외접 사각형으로만 겹침을 봐서 층 끼워 맞추기는 안 함(늘 규칙은 지키지만 자리 덜 씀). 단위(1 = 1 m), 층 높이는 `TODO(팀 확정)`
+
 ### 다음 할 일 (우선순위 순)
 
 1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄
