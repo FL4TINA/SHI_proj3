@@ -20,6 +20,8 @@ public class BaySchedule
     public readonly ShipyardProblemDto Problem;
     public readonly BlockPlacement[] Placements;   // 블록 번호 순
 
+    float[] baseArea;
+
     public BaySchedule(ShipyardProblemDto problem, BlockPlacement[] placements)
     {
         Problem = problem;
@@ -114,13 +116,19 @@ public class BaySchedule
     /// </summary>
     public float FloorUse(int bay, int day)
     {
+        if (baseArea == null)   // 블록마다 맨 아래 층 넓이 (한 번만 계산, 화면이 매 프레임 묻는다)
+        {
+            baseArea = new float[Placements.Length];
+            foreach (var p in Placements)
+            {
+                if (!p.Placed) continue;
+                var layers = BlockGeometry.LocalLayers(Problem.blocks[p.Block], p.Orient);
+                if (layers.Length > 0) baseArea[p.Block] = Mathf.Abs(BlockGeometry.SignedArea(layers[0]));
+            }
+        }
         float area = 0f;
         foreach (var p in Placements)
-        {
-            if (!p.Placed || p.Bay != bay || day < p.Entry || day >= p.Exit) continue;
-            var layers = BlockGeometry.LocalLayers(Problem.blocks[p.Block], p.Orient);
-            if (layers.Length > 0) area += Mathf.Abs(BlockGeometry.SignedArea(layers[0]));
-        }
+            if (p.Placed && p.Bay == bay && p.Entry <= day && day < p.Exit) area += baseArea[p.Block];
         var b = Problem.bays[bay];
         return area / (b.width * b.height);
     }

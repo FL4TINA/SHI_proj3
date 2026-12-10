@@ -93,6 +93,7 @@
 - `Scripts/Shipyard/`: `ShipyardDto`(대회 JSON 그대로, Newtonsoft로 읽음), `ShipyardData`(StreamingAssets/shipyard 로딩), `BlockGeometry`(층 다각형 → 귀 자르기 삼각 분할 → 층 쌓은 메시, 층 높이 3 m 가정), `BaySchedule`(배치 결과 + 대회 목적함수 지연·불균형·선호 손실 + 외접 사각형 겹침 검사 + 대회 풀이 형식으로 내보내기), `GreedyBaySolver`(EDD 순, 들어올 수 있는 날부터 하루씩 늦추며 아래 왼쪽 자리), `ShipyardPlayer`(날짜 재생, 크레인처럼 내려오고 올라감, 색: 작업 중 적갈색·반출 대기 노랑·지연 빨강)
 - 장면 `_Project/Scenes/Shipyard.unity`, 문제 `StreamingAssets/shipyard/example_B2_b10.json`(대회 예제, 블록 10개)
 - 확인: 예제 + 예선 시험 6문제 모두 미배정 0·위반 0. 250블록 문제는 풀이 12초(나중에 빠르게). Play에서 블록이 날짜대로 들어오고 나감
+- 12-11: 대회 예선 시험 문제 3개 추가(`pre_test_1~3`, 블록 100/150/200개, 1~4층, 압축 JSON). 숫자 키 1~4로 문제 바꾸기(앞 장면·메시 정리), 화면에 층 수 분포·방향 수 표시, 작업 중 블록 색 밝기를 블록마다 조금씩 다르게
 - 단순화: 블록 전체 외접 사각형으로만 겹침을 봐서 층 끼워 맞추기는 안 함(늘 규칙은 지키지만 자리 덜 씀). 단위(1 = 1 m), 층 높이는 `TODO(팀 확정)`
 
 ### 다음 할 일 (우선순위 순)
