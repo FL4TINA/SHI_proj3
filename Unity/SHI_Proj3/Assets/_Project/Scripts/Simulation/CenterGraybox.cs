@@ -114,7 +114,9 @@ public class CenterGraybox : MonoBehaviour
                 l.areaSize = new Vector2(2.4f, 0.3f);
                 l.intensity = lightIntensity;
                 l.color = lightColor;
-                l.lightmapBakeType = LightmapBakeType.Baked;
+#if UNITY_EDITOR
+                l.lightmapBakeType = LightmapBakeType.Baked;   // 에디터 전용 API (굽기는 에디터에서만 한다)
+#endif
                 l.shadows = LightShadows.Soft;
             }
 
@@ -127,7 +129,9 @@ public class CenterGraybox : MonoBehaviour
                 for (float x = b.xMin + 2f; x <= b.xMax - 1.9f; x += 4f)
                     for (float z = b.yMin + 2f; z <= b.yMax - 1.9f; z += 4f)
                         pts.Add(new Vector3(x, fy + h, z));
-        probes.probePositions = pts.ToArray();
+#if UNITY_EDITOR
+        probes.probePositions = pts.ToArray();                // 에디터 전용 (플레이어 빌드는 구운 프로브 데이터를 쓴다)
+#endif
 
         // 반사 프로브: 1층(슬래브 밑까지), 2층(벽 높이 위로 조금)
         ReflectionBox(g, "Reflection_F1", new Vector3(b.center.x, ceiling / 2f, b.center.y), new Vector3(b.width, ceiling, b.height));
