@@ -304,6 +304,7 @@ public static class ProceduralTextures
         ti.alphaSource = TextureImporterAlphaSource.FromInput;
         ti.wrapMode = TextureWrapMode.Repeat;
         ti.mipmapEnabled = true;
+        ti.anisoLevel = 8;          // 색·노멀 맵과 같게. 비스듬한 바닥에서 반질한 정도가 뭉개지지 않게
         ti.maxTextureSize = maxSize;
         ti.SaveAndReimport();
     }
