@@ -3,9 +3,12 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// 가상 조선소 그레이박스를 코드로 짓는다 (ShipyardSiteLayout 기준). 장면 파일에는 이 컴포넌트만 저장되고,
-/// Play를 누르면 Awake에서 "Built" 아래에 땅·도로·공장·크레인·블록을 만든다 → 장면 파일이 작고, 배치를 바꾸면 Layout만 고치면 된다.
-/// 편집 모드에서 미리 보려면 컴포넌트 ⋮ 메뉴 ▸ "Build preview" (저장되지 않음).
+/// 가상 조선소 그레이박스를 코드로 짓는다 (ShipyardSiteLayout 기준).
+///
+/// 굽기(bake): 메뉴 Tools ▸ Shipyard Site ▸ Bake Scene이 편집 모드에서 Build()를 불러 "Built"·"Dynamic" 아래 오브젝트를
+/// 장면에 그대로 저장한다 (코드로 만든 메시·머티리얼은 Art/ShipyardSite 에셋으로). 그러면 편집 모드에서도 다 보이고 손으로 고칠 수 있다.
+/// 배치 표를 고친 뒤 다시 구우면 손으로 고친 것은 덮어써진다.
+/// 구운 장면이면 Play 때 다시 짓지 않는다. 굽지 않은 장면(Built 없음)이면 예전처럼 Awake에서 짓는다.
 ///
 /// 블록 모양은 가상 적치장 데이터 생성기(YardBlockShape, YardMeshes)를 그대로 쓴다.
 /// 지붕은 레이어 Roof → ShipyardSiteHud가 오빗 시점에서 숨겨 공장 안이 보이게 한다.
@@ -21,16 +24,21 @@ public class ShipyardSiteBuilder : MonoBehaviour
     Transform root, dyn;
     System.Random rng;
 
-    /// <summary>시뮬레이션이 움직일 것들</summary>
+    /// <summary>시뮬레이션이 움직일 것들. 직렬화되어 구운 장면에 참조로 저장된다</summary>
+    [System.Serializable]
     public class SiteRig
     {
         public BridgeCrane Crane;
-        public readonly List<SiteTransporter> Transporters = new();
+        public List<SiteTransporter> Transporters = new();
         public Renderer[] CellLamps = new Renderer[4];
         public Transform Dynamic;
-        public Material BlockMaterial;
+        public Material BlockPrimer, BlockPainted;   // 새 블록은 프라이머, 처음부터 적치장에 있던 블록은 도장색 (색 변화는 MaterialPropertyBlock)
     }
-    public SiteRig Rig { get; private set; }
+    [SerializeField] SiteRig rig;
+    public SiteRig Rig => rig;
+
+    /// <summary>장면에 구운 오브젝트가 있는지</summary>
+    public bool IsBaked => transform.Find("Built") != null && rig != null && rig.Dynamic != null;
     int roofLayer;
     readonly Dictionary<string, Material> mats = new();
 
@@ -41,7 +49,10 @@ public class ShipyardSiteBuilder : MonoBehaviour
         Sea = new(0.12f, 0.28f, 0.38f), Concrete = new(0.66f, 0.65f, 0.62f), Pipe = new(0.85f, 0.85f, 0.82f), Ink = new(0.17f, 0.15f, 0.13f),
         ZoneLine = new(0.95f, 0.85f, 0.35f), Flow = new(1f, 0.45f, 0.1f), Outside = new(0.36f, 0.42f, 0.32f);
 
-    void Awake() => Build();
+    void Awake()
+    {
+        if (!IsBaked) Build();
+    }
 
     [ContextMenu("Build preview")]
     void BuildPreview() { Build(); SetFlags(root, HideFlags.DontSave); SetFlags(dyn, HideFlags.DontSave); }
@@ -69,7 +80,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         root.SetParent(transform, false);
         dyn = new GameObject("Dynamic").transform;
         dyn.SetParent(transform, false);
-        Rig = new SiteRig { Dynamic = dyn, BlockMaterial = Mat(Color.white) };
+        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(SiteBlock.Primer), BlockPainted = Mat(SiteBlock.Painted) };
         rng = new System.Random(seed);
         roofLayer = LayerMask.NameToLayer(RoofLayerName);
         if (roofLayer < 0) roofLayer = 0;
@@ -93,7 +104,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         {
             var t = Transporter(dyn, SiteRoutes.Graph.World(SiteRoutes.Parking[i]), 90f);
             t.Name = $"T{i + 1}";
-            t.Node = t.Home = SiteRoutes.Parking[i];
+            t.Home = SiteRoutes.Parking[i];
             Rig.Transporters.Add(t);
         }
         if (Application.isPlaying) StaticBatchingUtility.Combine(root.gameObject);
@@ -627,7 +638,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Site_" + key, color = c };
         m.SetColor("_BaseColor", c);
         m.SetFloat("_Smoothness", 0.15f);
-        m.hideFlags = HideFlags.DontSave;
+        if (Application.isPlaying) m.hideFlags = HideFlags.DontSave;   // 굽기(편집 모드)에서는 에셋으로 저장되므로 그대로
         mats[key] = m;
         return m;
     }

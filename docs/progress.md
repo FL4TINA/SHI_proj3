@@ -130,6 +130,13 @@
 - 화면: 위 가운데 시각·속도(정지·1·5·20·60×, Space·[ ]), 흐름 숫자, 공정 패널에 실시간 상태, 110 m 안 블록 번호
 - 칸 고르기 `ShipyardSim.NearestFreeSlot`에 `TODO(팀 확정)`: C 단계에서 적치 최적화 결과로 바꿀 자리
 
+### 가상 조선소 굽기 (2026-12-11)
+- 장면 오브젝트를 Play 때 만들지 않고 장면에 저장: `Tools ▸ Shipyard Site ▸ Bake Scene` (Create Scene도 끝에 굽기). 편집 모드에서 다 보이고 손으로 고칠 수 있음
+- 저장되는 것: `Built`(움직이지 않는 것, Batching Static) · `Dynamic`(크레인·트랜스포터·표시등·처음 적치장 블록). 코드로 만든 메시는 `Art/ShipyardSite/SiteMeshes.asset`, 머티리얼은 `Art/ShipyardSite/Materials/Site_RRGGBB.mat`
+- 빌더의 `SiteRig`(크레인·트랜스포터·표시등 참조)를 직렬화해 시뮬레이션이 장면의 오브젝트를 찾음. 처음 적치장 블록은 `SiteBlockInfo.Slot`으로 칸을 알아봄. 굽지 않은 장면이면 예전처럼 Awake에서 지음
+- 배치 표(`ShipyardSiteLayout`, `SiteRoutes`)를 고치면 다시 구워야 하고, 그때 장면에서 손으로 고친 것은 덮어써짐. 조립 칸에서 생기는 새 블록은 시뮬레이션 중에 만들어짐(흐름 자체)
+- MonoBehaviour는 파일 이름과 클래스 이름이 같아야 장면에 저장됨 (`SiteBlockInfo.cs` 따로 둔 이유)
+
 ### 다음 할 일 (우선순위 순)
 
 1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄

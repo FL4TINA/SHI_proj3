@@ -23,12 +23,20 @@ public class SiteBlock
         var go = new GameObject(id);
         go.transform.SetParent(parent, false);
         go.AddComponent<MeshFilter>().sharedMesh = YardMeshes.Block(shape.Layers, shape.LayerHeights);
-        var b = new SiteBlock { Id = id, Go = go, Height = shape.Height * SiteRoutes.BlockScale };
-        b.rend = go.AddComponent<MeshRenderer>();
-        b.rend.sharedMaterial = mat;
-        b.mpb = new MaterialPropertyBlock();
+        go.AddComponent<MeshRenderer>().sharedMaterial = mat;
         go.transform.localScale = Vector3.one * SiteRoutes.BlockScale;
-        b.SetColor(Primer);
+        var info = go.AddComponent<SiteBlockInfo>();
+        info.Id = id;
+        info.Height = shape.Height * SiteRoutes.BlockScale;
+        return From(info);
+    }
+
+    /// <summary>장면에 있는 블록 오브젝트(구운 것 포함)를 감싼다. 색은 머티리얼 기본색에서 시작</summary>
+    public static SiteBlock From(SiteBlockInfo info)
+    {
+        var b = new SiteBlock { Id = info.Id, Go = info.gameObject, Height = info.Height };
+        b.rend = info.GetComponent<MeshRenderer>();
+        b.mpb = new MaterialPropertyBlock();
         return b;
     }
 
@@ -50,13 +58,14 @@ public class SiteBlock
 /// 천장 크레인 한 대: 다리(Bridge)가 레일 따라 x로, 트롤리가 다리 위에서 z로, 훅이 위아래로 움직인다.
 /// 훅에 걸린 블록은 블록 윗면이 훅 밑에 오도록 따라간다
 /// </summary>
+[System.Serializable]
 public class BridgeCrane
 {
     public Transform Bridge, Trolley, Rope, Hook;
     public float TrolleyY;              // 트롤리 밑면 높이 (로프 위쪽 끝)
     public float XMin, XMax, ZMin, ZMax;
-    public SiteBlock Load;
-    public string State = "대기";
+    [System.NonSerialized] public SiteBlock Load;
+    [System.NonSerialized] public string State = "대기";
 
     public float X => Bridge.position.x;
     public float Z => Trolley.position.z;
@@ -80,16 +89,24 @@ public class BridgeCrane
 }
 
 /// <summary>블록 운반차 (SPMT 같은 다축 차). 제자리에서 돌 수 있고 뒤로도 간다. Deck은 짐칸 (위아래로 0.6 m 움직임)</summary>
+[System.Serializable]
 public class SiteTransporter
 {
     public string Name;
     public Transform Root, Deck;
-    public string Node;          // 지금 서 있는(마지막으로 지난) 그래프 노드
-    public string Home;          // 대기 자리
-    public bool Busy;
-    public SiteBlock Load;
-    public string State = "대기";
-    public float Lift;           // 짐칸 올림 0 ~ (DeckHigh − DeckLow)
+    public string Home;          // 대기 자리 (그래프 노드)
+    // 아래는 실행 중 상태 (저장 안 함). ShipyardSim.Start에서 Reset
+    [System.NonSerialized] public string Node;   // 지금 서 있는(마지막으로 지난) 그래프 노드
+    [System.NonSerialized] public bool Busy;
+    [System.NonSerialized] public SiteBlock Load;
+    [System.NonSerialized] public string State = "대기";
+    [System.NonSerialized] public float Lift;    // 짐칸 올림 0 ~ (DeckHigh − DeckLow)
+
+    public void Reset()
+    {
+        Node = Home; Busy = false; Load = null; State = "대기";
+        SetLift(0f);
+    }
 
     public float Yaw
     {

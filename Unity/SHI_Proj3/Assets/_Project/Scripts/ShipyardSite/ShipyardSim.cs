@@ -79,6 +79,9 @@ public class ShipyardSim : MonoBehaviour
         if (builder == null) builder = GetComponent<ShipyardSiteBuilder>();
         rig = builder.Rig;
         crane = rig.Crane;
+        crane.Load = null;
+        crane.State = "대기";
+        foreach (var t in rig.Transporters) t.Reset();
         rng = new System.Random(seed);
 
         int na = SiteRoutes.Assembly.Count, nc = SiteRoutes.PaintCells.Count, ny = SiteRoutes.YardSlots.Count;
@@ -87,26 +90,51 @@ public class ShipyardSim : MonoBehaviour
         cellBlock = new SiteBlock[nc]; cellProgress = new float[nc]; cellReserved = new bool[nc]; cellTaken = new bool[nc];
         slotBlock = new SiteBlock[ny]; slotReserved = new bool[ny]; slotTaken = new bool[ny];
 
-        // 적치장에 이미 있던 블록 (도장 끝, 놓인 지 0 ~ 2시간)
-        for (int i = 0; i < ny; i++)
+        // 적치장에 처음부터 있는 블록: 구운 장면이면 장면의 블록을 쓰고, 아니면 여기서 만든다. 놓인 지 0 ~ 2시간으로 둔다
+        var infos = rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>();
+        if (infos.Length == 0)
         {
-            if (rng.NextDouble() > initialYardFill) continue;
-            var st = SiteRoutes.YardSlots[i];
-            var b = NewBlock(st, painted: true);
+            SpawnInitialYard(rig);
+            infos = rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>();
+        }
+        foreach (var info in infos)
+        {
+            if (info.Slot < 0 || info.Slot >= ny || slotBlock[info.Slot] != null) continue;
+            var b = SiteBlock.From(info);
             b.YardTime = -(float)rng.NextDouble() * 7200f;
-            b.State = $"적치 {st.Name}";
-            slotBlock[i] = b;
+            b.State = $"적치 {SiteRoutes.YardSlots[info.Slot].Name}";
+            slotBlock[info.Slot] = b;
+            Blocks.Add(b);
+            if (int.TryParse(info.Id.Replace("B-", ""), out int n)) nextId = Mathf.Max(nextId, n + 1);
         }
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
         StartCoroutine(CraneLoop());
     }
 
-    SiteBlock NewBlock(SiteStand at, bool painted)
+    /// <summary>
+    /// 적치장에 처음부터 있는 블록 (도장 끝, 칸의 initialYardFill 비율). 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨.
+    /// 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다
+    /// </summary>
+    public void SpawnInitialYard(ShipyardSiteBuilder.SiteRig r)
     {
-        var b = SiteBlock.Create(rig.Dynamic, $"B-{nextId++:000}", rng, rig.BlockMaterial);
+        var rnd = new System.Random(seed);
+        int id = 1;
+        for (int i = 0; i < SiteRoutes.YardSlots.Count; i++)
+        {
+            if (rnd.NextDouble() > initialYardFill) continue;
+            var st = SiteRoutes.YardSlots[i];
+            var b = SiteBlock.Create(r.Dynamic, $"B-{id++:000}", rnd, r.BlockPainted);
+            b.T.SetPositionAndRotation(st.Pos + Vector3.up * SiteRoutes.StandTop, Quaternion.Euler(0f, st.Yaw, 0f));
+            b.Go.GetComponent<SiteBlockInfo>().Slot = i;
+        }
+    }
+
+    /// <summary>새 블록 (조립 칸에서 프라이머색으로 시작)</summary>
+    SiteBlock NewBlock(SiteStand at)
+    {
+        var b = SiteBlock.Create(rig.Dynamic, $"B-{nextId++:000}", rng, rig.BlockPrimer);
         b.T.SetPositionAndRotation(at.Pos + Vector3.up * SiteRoutes.StandTop, Quaternion.Euler(0f, at.Yaw, 0f));
         b.BornTime = SimTime;
-        if (painted) b.SetColor(SiteBlock.Painted);
         Blocks.Add(b);
         return b;
     }
@@ -131,7 +159,7 @@ public class ShipyardSim : MonoBehaviour
             if (asmBlock[i] == null)
             {
                 if (SimTime - asmEmptySince[i] < respawnDelay) continue;
-                var b = NewBlock(st, painted: false);
+                var b = NewBlock(st);
                 asmBlock[i] = b;
                 asmProgress[i] = 0f;
                 b.SetGrowth(0f);
