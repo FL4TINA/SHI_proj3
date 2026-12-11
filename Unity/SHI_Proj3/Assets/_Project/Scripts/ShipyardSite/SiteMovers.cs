@@ -10,6 +10,9 @@ public class SiteBlock
     public float BornTime;        // 조립 시작 시각 (시뮬레이션 초)
     public float YardTime;        // 적치장에 놓인 시각
     public string State = "";     // 화면 표시용: 조립 중, 도장 중, 적치 ...
+    public float Due = float.PositiveInfinity;   // 계획의 반출 시각 (시뮬레이션 초). 계획 없으면 무한대
+    public string PlanSlot;                      // 계획이 정한 적치장 칸 이름 (없으면 null)
+    public float WaitSince;                      // 반출대에 놓인 / 도장이 끝난 시각 (대기 시간 계산용)
     Renderer rend;
     MaterialPropertyBlock mpb;
 

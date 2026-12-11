@@ -9,6 +9,8 @@ using UnityEngine.InputSystem;
 ///  - 오른쪽 패널: 고른 공정(1인칭이면 지금 서 있는 공정)의 설명·입력·출력과 공정 흐름
 ///  - 지붕: 1인칭에서는 보이고, 오빗에서는 숨겨 공장 안이 보이게 (R로 바꿈)
 ///  - 위 가운데: 시뮬레이션 시각·속도(Space 멈춤, [ ] 느리게·빠르게)·흐름 숫자. 가까운 블록 위에 블록 번호
+///  - 왼쪽 아래 지표 패널 (M으로 켜고 끔): 적치율 그래프, 트랜스포터 거리·가동률, 대기·리드타임·반출 지연,
+///    칸 고르기 규칙 버튼(누르면 처음부터 다시) + 규칙별 비교 표. 값은 모두 SiteMetrics에서
 /// </summary>
 public class ShipyardSiteHud : MonoBehaviour
 {
@@ -33,7 +35,9 @@ public class ShipyardSiteHud : MonoBehaviour
     [Tooltip("블록 번호를 보여 줄 카메라 거리 (m)")]
     [SerializeField] float blockLabelDistance = 110f;
 
-    static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f };
+    static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f, 300f };
+    static bool showMetrics = true;   // 다시 시작해도 유지
+    float buttonsBottom = 300f;       // 왼쪽 버튼 아래 끝 (지표 패널을 그 밑에서 시작)
 
     SiteStation selected;
     bool roofsInOrbit;
@@ -63,6 +67,7 @@ public class ShipyardSiteHud : MonoBehaviour
         for (int i = 0; i < ShipyardSiteLayout.Stations.Length && i < 9; i++)
             if (kb[Key.Digit1 + i].wasPressedThisFrame) Go(ShipyardSiteLayout.Stations[i]);
         if (kb.rKey.wasPressedThisFrame) roofsInOrbit = !roofsInOrbit;
+        if (kb.mKey.wasPressedThisFrame) showMetrics = !showMetrics;
         if (sim != null)
         {
             // 1인칭에서 Space는 점프라서 멈춤은 오빗에서만
@@ -148,14 +153,20 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.Space(8);
         if (GUILayout.Button(IsFirstPerson ? "오빗 보기 (Tab)" : "1인칭 걷기 (Tab)", button)) switcher.Toggle();
         if (!IsFirstPerson && GUILayout.Button(roofsInOrbit ? "지붕 숨기기 (R)" : "지붕 보이기 (R)", button)) roofsInOrbit = !roofsInOrbit;
+        if (sim != null && GUILayout.Button(showMetrics ? "지표 숨기기 (M)" : "지표 보기 (M)", button)) showMetrics = !showMetrics;
+        if (Event.current.type == EventType.Repaint) buttonsBottom = 12f + GUILayoutUtility.GetLastRect().yMax;
         GUILayout.EndArea();
 
         if (panel != null) DrawPanel(panel);
-        if (sim != null) DrawSimBar();
+        if (sim != null && sim.Ready)
+        {
+            DrawSimBar();
+            if (showMetrics) DrawMetrics();
+        }
 
         string help = IsFirstPerson
             ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 3 공정으로 순간이동"
-            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도";
+            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표";
         GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
     }
 
@@ -240,12 +251,84 @@ public class ShipyardSiteHud : MonoBehaviour
         {
             string text = sp == 0f ? "정지" : $"{sp:0}×";
             bool on = Mathf.Approximately(sim.Speed, sp);
-            if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(44)) && !on) sim.Speed = sp;
+            if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(sp >= 100f ? 50 : 44)) && !on) sim.Speed = sp;
         }
         GUILayout.EndHorizontal();
         GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/3", small);
         GUILayout.EndVertical();
         GUILayout.EndArea();
+    }
+
+    /// <summary>왼쪽 아래 지표 패널: 계획·규칙·지표·적치율 그래프·비교 표</summary>
+    void DrawMetrics()
+    {
+        var m = sim.Metrics;
+        float w = Mathf.Min(380f, Screen.width - 24f);
+        float top = buttonsBottom + 10f;   // 왼쪽 버튼 바로 아래 (720 높이 화면에서 비교 표 3줄까지 들어감)
+        GUILayout.BeginArea(new Rect(12, top, w, Screen.height - top - 34));
+        GUILayout.BeginVertical(panelBox);
+        GUILayout.Label("<b>지표</b>", body);
+        GUILayout.Label(sim.Plan != null
+            ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted} / {sim.PlanTotal} 조립 시작"
+            : "계획 파일 없음 → 적치율 기준 반출", small);
+
+        // 칸 고르기 규칙: 누르면 처음부터 다시 (지금 결과는 비교 표로)
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("칸 고르기", small, GUILayout.Width(64));
+        for (int i = 0; i < ShipyardSim.RuleNames.Length; i++)
+        {
+            bool on = (int)sim.Rule == i;
+            if (GUILayout.Toggle(on, ShipyardSim.RuleNames[i], speedButton) && !on) sim.Restart((ShipyardSim.SlotRule)i);
+        }
+        GUILayout.EndHorizontal();
+        // 규칙 설명은 비교 표가 없을 때만 (낮은 화면에서 자리 아낌)
+        if (ShipyardSim.History.Count == 0) GUILayout.Label($"<color=#BBBBBB>{ShipyardSim.RuleDescs[(int)sim.Rule]}</color>", small);
+        GUILayout.Space(4);
+
+        GUILayout.Label($"적치율 지금 {sim.YardCount / (float)SiteRoutes.YardSlots.Count:P0} · 평균 {m.FillAvg:P0} · 최대 {m.FillMax:P0}", small);
+        Spark(GUILayoutUtility.GetRect(w - 30f, 26f), m.FillHistory);
+        GUILayout.Label($"트랜스포터 {m.TotalKm:0.0} km (빈 차 {m.EmptyShare:P0}) · 운반 {m.Moves}번 · 1번에 {m.MetersPerMove:0} m", small);
+        var util = new System.Text.StringBuilder("가동률");
+        for (int i = 0; i < m.TaskTime.Length; i++) util.Append($"  T{i + 1} {m.Utilization(i, sim.SimTime):P0}");
+        GUILayout.Label(util.ToString(), small);
+        GUILayout.Label($"대기 반출대 {m.WaitTransferAvgMin:0.0}분 · 도장 끝 → 실림 {m.WaitCellAvgMin:0.0}분 · 리드타임 {m.LeadAvgMin:0}분", small);
+        GUILayout.Label($"적치 {m.ToYard} · 반출 {m.Shipped}" + (sim.Plan == null ? "" :
+            " · 납기 지연 " + (m.Late > 0 ? $"<color=#FF8A80>{m.Late} (평균 {m.LateAvgMin:0}분)</color>" : "0")), small);
+
+        if (ShipyardSim.History.Count > 0)
+        {
+            GUILayout.Space(6);
+            GUILayout.Label("<b>규칙 비교</b> (바꾸기 전 결과)", small);
+            GUILayout.Label("규칙 · 시간 · 적치 · 1번에 m · 빈 차 · 셀 대기 · 지연", small);
+            var hist = ShipyardSim.History;
+            for (int i = Mathf.Max(0, hist.Count - 3); i < hist.Count; i++)   // 최근 3개
+            {
+                var h = hist[i];
+                GUILayout.Label($"{h.Rule} · {h.Hours:0.0}h · {h.ToYard} · {h.MetersPerMove:0} · {h.EmptyShare:P0} · {h.WaitCellMin:0.0}분 · {h.Late}", small);
+            }
+        }
+        GUILayout.EndVertical();
+        GUILayout.EndArea();
+    }
+
+    static Texture2D white;
+
+    /// <summary>적치율 기록을 막대로 (최근 것이 오른쪽, 칸이 모자라면 오래된 것부터 버림)</summary>
+    void Spark(Rect r, System.Collections.Generic.List<float> values)
+    {
+        if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
+        var old = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, 0.08f);
+        GUI.DrawTexture(r, white);
+        int n = Mathf.Min(values.Count, Mathf.FloorToInt(r.width / 3f));
+        for (int i = 0; i < n; i++)
+        {
+            float v = values[values.Count - n + i];
+            float h = Mathf.Max(1f, v * r.height);
+            GUI.color = v >= 0.9f ? new Color(0.95f, 0.35f, 0.3f) : new Color(1f, 0.77f, 0f, 0.9f);
+            GUI.DrawTexture(new Rect(r.x + i * 3f, r.yMax - h, 2f, h), white);
+        }
+        GUI.color = old;
     }
 
     void MakeStyles()

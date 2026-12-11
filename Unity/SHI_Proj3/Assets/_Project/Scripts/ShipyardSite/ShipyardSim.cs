@@ -1,16 +1,22 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 가상 조선소 블록 흐름 시뮬레이션 (B 단계). 시간은 "시뮬레이션 초"로 세고, 화면 속도(Speed)를 곱해 흐른다.
+/// 가상 조선소 블록 흐름 시뮬레이션. 시간은 "시뮬레이션 초"로 세고, 화면 속도(Speed)를 곱해 흐른다.
 ///
 ///   1 조립   대조립 칸 2개에서 블록이 납작한 판부터 제 높이로 자란다 (assemblyTime)
 ///   2 크레인  다 된 블록을 천장 크레인이 들어 동문 안 반출대에 내려놓는다 (반출대가 비어 있을 때만)
 ///   3 운반   빈 도장 셀이 있으면 트랜스포터가 반출대 → 셀로 나른다
 ///   4 도장   셀에서 프라이머색 → 도장색 (paintTime). 표시등: 회색 빔 · 파랑 들어오는 중 · 주황 도장 중 · 초록 끝
-///   5 운반   빈 적치장 칸이 있으면 셀 → 칸으로 나른다 (칸 고르기 규칙: 가장 가까운 빈 칸 — C 단계에서 최적화로 바꿀 자리)
-///   6 반출   적치장이 shipOutAbove 넘게 차면 가장 오래 둔 블록을 안벽(OUT)으로 내보낸다 (탑재로 나감)
+///   5 운반   빈 적치장 칸이 있으면 셀 → 칸으로 나른다 (칸은 계획 JSON의 yard_slot, 없으면 칸 고르기 규칙 SlotRule)
+///   6 반출   계획이 있으면 반출 시각(ship_out_min)이 된 블록을, 없으면 적치율이 shipOutAbove를 넘을 때 가장 오래 둔 블록을
+///            안벽(OUT)으로 내보낸다 (탑재로 나감)
+///
+/// C 단계 (데이터 연동): 계획 JSON(StreamingAssets/shipyard/site_plan.json, SitePlanDto)을 읽어 블록 번호·조립 시작 가능 시각·
+/// 반출 시각·지정 칸을 따른다. 지표는 SiteMetrics 한 곳에서 센다. 칸 고르기 규칙을 바꾸면 장면을 처음부터 다시 돌리고,
+/// 바꾸기 전 결과는 비교 표(History)에 남는다.
 ///
 /// 트랜스포터는 SiteRoutes 길 그래프로 최단 경로를 찾고, 꺾이는 곳에서 제자리 회전, 반대 방향이면 후진한다.
 /// 앞 26 m 안에 다른 차가 있으면 멈추고, 10초 넘게 막히면 그냥 지나간다 (교착 방지, 그레이박스라 겹침 허용).
@@ -37,7 +43,40 @@ public class ShipyardSim : MonoBehaviour
 
     [Header("적치장")]
     [SerializeField, Range(0f, 1f)] float initialYardFill = 0.45f;
+    [Tooltip("계획이 없을 때만: 적치율이 이 값을 넘으면 가장 오래 둔 블록을 반출")]
     [SerializeField, Range(0f, 1f)] float shipOutAbove = 0.6f;
+
+    [Header("계획 (C 단계)")]
+    [Tooltip("StreamingAssets/shipyard/ 아래 파일. 없으면 계획 없이 B 단계 규칙대로")]
+    [SerializeField] string planFile = SitePlan.DefaultFile;
+    [Tooltip("반출일 고려 규칙: 반출까지 이만큼(초) 이상 남은 블록은 가장 불리한 칸으로")]
+    [SerializeField] float dueHorizon = 6f * 3600f;
+    [Tooltip("계획이 있을 때 동시에 반출하러 가는 블록 수")]
+    [SerializeField] int maxOutgoing = 2;
+    [Tooltip("반출 출발 여유(초): 빈 차가 칸까지 오고 싣는 시간. 칸 → 안벽 운반 시간에 더해 그만큼 납기보다 먼저 출발")]
+    [SerializeField] float shipOutMargin = 300f;
+
+    /// <summary>적치장 칸 고르기 규칙 (계획 JSON이 칸을 정하지 않은 블록에 씀)</summary>
+    public enum SlotRule { Nearest, RoundTrip, DueAware }
+    public static readonly string[] RuleNames = { "가까운 칸", "왕복 최단", "반출일 고려" };
+    public static readonly string[] RuleDescs =
+    {
+        "도장 셀에서 길 따라 가장 가까운 빈 칸",
+        "셀 → 칸 + 칸 → 안벽 거리 합이 가장 짧은 빈 칸",
+        "왕복 거리 순으로 줄 세운 빈 칸 중, 곧 나갈 블록일수록 앞쪽(좋은 칸), 오래 둘 블록은 뒤쪽",
+    };
+    // static: 규칙을 바꿔 장면을 다시 불러도 남는 값
+    public static SlotRule SelectedRule = SlotRule.Nearest;
+    public static readonly List<SiteRunSummary> History = new();
+    static float keepSpeed = -1f;
+
+    public SlotRule Rule { get; private set; }
+    public SitePlanDto Plan { get; private set; }
+    public int PlanStarted, PlanTotal, PlanSlotUsed;
+    public SiteMetrics Metrics { get; private set; }
+    public bool Ready { get; private set; }
+    readonly List<SitePlanBlockDto> planNew = new();
+    readonly Dictionary<(string, string), float> distCache = new();
 
     /// <summary>화면 속도: 1초에 시뮬레이션 몇 초가 흐르는지 (0 = 멈춤)</summary>
     public float Speed = 5f;
@@ -74,10 +113,16 @@ public class ShipyardSim : MonoBehaviour
     static readonly Color LampOff = new(0.35f, 0.35f, 0.35f), LampIncoming = new(0.2f, 0.45f, 0.95f),
         LampWork = new(0.95f, 0.45f, 0.1f), LampDone = new(0.2f, 0.85f, 0.3f);
 
-    void Start()
+    async void Start()
     {
         if (builder == null) builder = GetComponent<ShipyardSiteBuilder>();
+        Rule = SelectedRule;
+        if (keepSpeed >= 0f) Speed = keepSpeed;
+        Plan = string.IsNullOrEmpty(planFile) ? null : await SitePlan.Load(planFile);
+        if (this == null) return;   // 읽는 동안 장면이 바뀜
+
         rig = builder.Rig;
+        Metrics = new SiteMetrics(rig.Transporters.Count);
         crane = rig.Crane;
         crane.Load = null;
         crane.State = "대기";
@@ -97,10 +142,23 @@ public class ShipyardSim : MonoBehaviour
             SpawnInitialYard(rig);
             infos = rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>();
         }
+        // 계획: 처음부터 적치장에 있는 블록은 block_id로 반출 시각을 맞추고, 나머지는 조립 시작 가능 시각 순으로 줄 세움
+        var planById = new Dictionary<string, SitePlanBlockDto>();
+        if (Plan != null)
+        {
+            foreach (var pb in Plan.blocks)
+            {
+                if (pb.in_yard_at_start) planById[pb.block_id] = pb;
+                else planNew.Add(pb);
+            }
+            planNew.Sort((a, c) => a.release_min.CompareTo(c.release_min));
+            PlanTotal = planNew.Count;
+        }
         foreach (var info in infos)
         {
             if (info.Slot < 0 || info.Slot >= ny || slotBlock[info.Slot] != null) continue;
             var b = SiteBlock.From(info);
+            if (planById.TryGetValue(info.Id, out var pb)) b.Due = pb.ship_out_min * 60f;
             b.YardTime = -(float)rng.NextDouble() * 7200f;
             b.State = $"적치 {SiteRoutes.YardSlots[info.Slot].Name}";
             slotBlock[info.Slot] = b;
@@ -109,6 +167,24 @@ public class ShipyardSim : MonoBehaviour
         }
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
         StartCoroutine(CraneLoop());
+        Ready = true;
+    }
+
+    /// <summary>
+    /// 칸 고르기 규칙을 바꾸고 처음부터 다시 돌린다. 지금 결과는 비교 표에 남긴다 (10분 넘게 돌았을 때만).
+    /// 장면을 다시 불러야 구워 둔 처음 적치장 블록·트랜스포터 위치까지 처음 상태로 돌아간다
+    /// </summary>
+    public void Restart(SlotRule rule)
+    {
+        if (Ready && SimTime > 600f) History.Add(SiteRunSummary.From(RuleNames[(int)Rule], SimTime, Metrics));
+        SelectedRule = rule;
+        keepSpeed = Speed;
+#if UNITY_EDITOR
+        // 에디터 Play에서는 장면이 빌드 목록에 없어도 되게 경로로 불러온다
+        UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(gameObject.scene.path, new LoadSceneParameters(LoadSceneMode.Single));
+#else
+        SceneManager.LoadScene(gameObject.scene.buildIndex);
+#endif
     }
 
     /// <summary>
@@ -129,10 +205,16 @@ public class ShipyardSim : MonoBehaviour
         }
     }
 
-    /// <summary>새 블록 (조립 칸에서 프라이머색으로 시작)</summary>
-    SiteBlock NewBlock(SiteStand at)
+    /// <summary>새 블록 (조립 칸에서 프라이머색으로 시작). 계획이 있으면 번호·반출 시각·지정 칸을 계획에서</summary>
+    SiteBlock NewBlock(SiteStand at, SitePlanBlockDto pb)
     {
-        var b = SiteBlock.Create(rig.Dynamic, $"B-{nextId++:000}", rng, rig.BlockPrimer);
+        string id = pb != null && !string.IsNullOrEmpty(pb.block_id) ? pb.block_id : $"B-{nextId++:000}";
+        var b = SiteBlock.Create(rig.Dynamic, id, rng, rig.BlockPrimer);
+        if (pb != null)
+        {
+            b.Due = pb.ship_out_min * 60f;
+            b.PlanSlot = string.IsNullOrEmpty(pb.yard_slot) ? null : pb.yard_slot;
+        }
         b.T.SetPositionAndRotation(at.Pos + Vector3.up * SiteRoutes.StandTop, Quaternion.Euler(0f, at.Yaw, 0f));
         b.BornTime = SimTime;
         Blocks.Add(b);
@@ -141,8 +223,12 @@ public class ShipyardSim : MonoBehaviour
 
     void Update()
     {
+        if (!Ready) return;
         dt = Time.deltaTime * Speed;
         SimTime += dt;
+        for (int i = 0; i < rig.Transporters.Count; i++)
+            if (onTask.Contains(rig.Transporters[i])) Metrics.TaskTime[i] += dt;
+        Metrics.Sample(SimTime, YardCount / (float)slotBlock.Length);
         Assembly();
         Painting();
         MakeTasks();
@@ -159,7 +245,14 @@ public class ShipyardSim : MonoBehaviour
             if (asmBlock[i] == null)
             {
                 if (SimTime - asmEmptySince[i] < respawnDelay) continue;
-                var b = NewBlock(st);
+                SitePlanBlockDto pb = null;
+                if (Plan != null)
+                {
+                    // 계획 순서대로, 조립 시작 가능 시각이 된 블록만. 계획이 끝나면 더 만들지 않음
+                    if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) continue;
+                    pb = planNew[PlanStarted++];
+                }
+                var b = NewBlock(st, pb);
                 asmBlock[i] = b;
                 asmProgress[i] = 0f;
                 b.SetGrowth(0f);
@@ -199,6 +292,7 @@ public class ShipyardSim : MonoBehaviour
             yield return Hoist(SiteRoutes.StandTop + b.Height + 0.6f);
             crane.Load = null;
             transferBlock = b;
+            b.WaitSince = SimTime;
             transferIncoming = false;
             transferTaken = false;
             b.State = "반출대 · 운반 대기";
@@ -242,7 +336,7 @@ public class ShipyardSim : MonoBehaviour
                 b.SetColor(Color.Lerp(SiteBlock.Primer, SiteBlock.Painted, cellProgress[i]));
                 b.State = $"도장 중 {cellProgress[i]:P0}";
                 SetLamp(i, LampWork);
-                if (cellProgress[i] >= 1f) PaintedCount++;
+                if (cellProgress[i] >= 1f) { PaintedCount++; b.WaitSince = SimTime; }
             }
             else
             {
@@ -281,81 +375,116 @@ public class ShipyardSim : MonoBehaviour
                 pending.Add(new Task
                 {
                     Block = b, From = SiteRoutes.Transfer, To = SiteRoutes.PaintCells[cell],
-                    OnPicked = () => { transferBlock = null; },
+                    OnPicked = () => { transferBlock = null; Metrics.PickedFromTransfer(SimTime - b.WaitSince); },
                     OnDropped = () => { cellBlock[cell] = b; cellProgress[cell] = 0f; cellReserved[cell] = false; cellTaken[cell] = false; },
                 });
             }
         }
 
-        // 도장 끝난 셀 → 가장 가까운 빈 적치장 칸
+        // 도장 끝난 셀 → 적치장 빈 칸 (계획이 정한 칸, 없으면 규칙)
         for (int k = 0; k < cellBlock.Length; k++)
         {
             if (cellBlock[k] == null || cellProgress[k] < 1f || cellTaken[k]) continue;
-            int slot = NearestFreeSlot(SiteRoutes.PaintCells[k]);
-            if (slot < 0) break;
             var b = cellBlock[k];
+            int slot = ChooseSlot(SiteRoutes.PaintCells[k], b);
+            if (slot < 0) break;
             int cell = k;
             cellTaken[cell] = true;
             slotReserved[slot] = true;
             pending.Add(new Task
             {
                 Block = b, From = SiteRoutes.PaintCells[cell], To = SiteRoutes.YardSlots[slot],
-                OnPicked = () => { cellBlock[cell] = null; cellTaken[cell] = false; },
+                OnPicked = () => { cellBlock[cell] = null; cellTaken[cell] = false; Metrics.PickedFromCell(SimTime - b.WaitSince); },
                 OnDropped = () =>
                 {
                     slotBlock[slot] = b; slotReserved[slot] = false; slotTaken[slot] = false;
                     b.YardTime = SimTime; b.State = $"적치 {SiteRoutes.YardSlots[slot].Name}";
+                    Metrics.BlockToYard(SimTime - b.BornTime);
                 },
             });
         }
 
-        // 적치장이 차면 가장 오래 둔 블록을 반출 (한 번에 하나씩)
-        bool outgoing = false;
-        for (int k = 0; k < slotTaken.Length; k++) outgoing |= slotTaken[k];
-        if (!outgoing && YardFill >= shipOutAbove)
+        // 반출: 계획이 있으면 반출 시각이 된 블록(이른 것부터, 동시에 maxOutgoing개까지),
+        //       없으면 적치율이 shipOutAbove를 넘을 때 가장 오래 둔 블록 (한 번에 하나)
+        int outgoing = 0;
+        for (int k = 0; k < slotTaken.Length; k++) if (slotTaken[k]) outgoing++;
+        while (outgoing < (Plan != null ? maxOutgoing : 1))
         {
-            int oldest = -1;
+            int pick = -1;
             for (int k = 0; k < slotBlock.Length; k++)
-                if (slotBlock[k] != null && (oldest < 0 || slotBlock[k].YardTime < slotBlock[oldest].YardTime)) oldest = k;
-            if (oldest >= 0)
             {
-                var b = slotBlock[oldest];
-                int slot = oldest;
-                slotTaken[slot] = true;
-                b.State = "반출 대기";
-                pending.Add(new Task
+                var c = slotBlock[k];
+                if (c == null || slotTaken[k]) continue;
+                if (Plan != null)
                 {
-                    Block = b, From = SiteRoutes.YardSlots[slot], To = null,
-                    OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
-                    OnDropped = () => { ShippedOut++; Blocks.Remove(b); Destroy(b.Go); },
-                });
+                    // 납기에 안벽에 닿도록: 칸 → 안벽 운반 시간 + 여유만큼 먼저 출발
+                    float leave = c.Due - Dist(SiteRoutes.YardSlots[k].Node, SiteRoutes.OutNode) / loadedSpeed - shipOutMargin;
+                    if (leave <= SimTime && (pick < 0 || c.Due < slotBlock[pick].Due)) pick = k;
+                }
+                else if (YardFill >= shipOutAbove && (pick < 0 || c.YardTime < slotBlock[pick].YardTime)) pick = k;
             }
+            if (pick < 0) break;
+            var b = slotBlock[pick];
+            int slot = pick;
+            slotTaken[slot] = true;
+            outgoing++;
+            b.State = "반출 대기";
+            pending.Add(new Task
+            {
+                Block = b, From = SiteRoutes.YardSlots[slot], To = null,
+                OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
+                OnDropped = () => { ShippedOut++; Metrics.ShippedOut(SimTime, b.Due); Blocks.Remove(b); Destroy(b.Go); },
+            });
         }
     }
 
     /// <summary>
-    /// 빈 칸 고르기: 출발 셀에서 길 따라 가장 가까운 빈 칸.
-    /// TODO(팀 확정): C 단계에서 적치 최적화 엔진(탑재 순서·꺼낼 때 치울 블록 수)으로 바꿀 자리
+    /// 적치장 칸 고르기. 1) 계획 JSON이 정한 칸(yard_slot)이 비어 있으면 그 칸 2) 아니면 규칙(Rule)대로.
+    /// TODO(팀 확정): 팀 적치 최적화 엔진은 yard_slot으로 칸을 넘겨주면 된다 (탑재 순서·꺼낼 때 치울 블록 수를 반영한 결과).
+    /// 지금 적치장은 칸마다 통로에서 바로 들어가므로 "앞 블록 치우기"는 없다
     /// </summary>
-    int NearestFreeSlot(SiteStand from)
+    int ChooseSlot(SiteStand from, SiteBlock b)
     {
-        int best = -1;
-        float bestD = float.MaxValue;
-        for (int k = 0; k < slotBlock.Length; k++)
+        var slots = SiteRoutes.YardSlots;
+        if (b.PlanSlot != null)
         {
-            if (slotBlock[k] != null || slotReserved[k]) continue;
-            var path = SiteRoutes.Graph.Path(from.Node, SiteRoutes.YardSlots[k].Node);
-            if (path == null) continue;
-            float d = SiteRoutes.Graph.Length(path);
-            if (d < bestD) { bestD = d; best = k; }
+            int k = slots.FindIndex(s => s.Name == b.PlanSlot || s.Node == b.PlanSlot);
+            if (k >= 0 && SlotFree(k)) { PlanSlotUsed++; return k; }
         }
-        return best;
+        var free = new List<(int k, float cost)>();
+        for (int k = 0; k < slots.Count; k++)
+        {
+            if (!SlotFree(k)) continue;
+            float dIn = Dist(from.Node, slots[k].Node);
+            if (dIn < 0f) continue;
+            float cost = Rule == SlotRule.Nearest ? dIn : dIn + Dist(slots[k].Node, SiteRoutes.OutNode);
+            free.Add((k, cost));
+        }
+        if (free.Count == 0) return -1;
+        free.Sort((a, c) => a.cost.CompareTo(c.cost));
+        if (Rule != SlotRule.DueAware || float.IsInfinity(b.Due)) return free[0].k;
+        // 반출까지 남은 시간이 짧을수록 줄 앞(왕복 거리 짧은 칸), 길수록 뒤 → 좋은 칸을 곧 나갈 블록에게 아껴 둠
+        float u = Mathf.Clamp01((b.Due - SimTime) / dueHorizon);
+        return free[Mathf.RoundToInt(u * (free.Count - 1))].k;
+    }
+
+    bool SlotFree(int k) => slotBlock[k] == null && !slotReserved[k];
+
+    /// <summary>길 그래프 위 거리 (캐시). 길이 없으면 −1</summary>
+    float Dist(string a, string b)
+    {
+        if (distCache.TryGetValue((a, b), out float d)) return d;
+        var path = SiteRoutes.Graph.Path(a, b);
+        d = path == null ? -1f : SiteRoutes.Graph.Length(path);
+        distCache[(a, b)] = d;
+        return d;
     }
 
     public float YardFill
     {
         get
         {
+            if (slotBlock == null) return 0f;
             int n = 0;
             for (int k = 0; k < slotBlock.Length; k++) if (slotBlock[k] != null || slotReserved[k]) n++;
             return n / (float)slotBlock.Length;
@@ -364,7 +493,7 @@ public class ShipyardSim : MonoBehaviour
 
     public int YardCount
     {
-        get { int n = 0; foreach (var b in slotBlock) if (b != null) n++; return n; }
+        get { int n = 0; if (slotBlock != null) foreach (var b in slotBlock) if (b != null) n++; return n; }
     }
 
     /// <summary>먼저 생긴 일감부터, 출발지까지 길이 가장 짧은 빈 트랜스포터에게. 일 없는 차는 30초 뒤 대기 자리로</summary>
@@ -400,8 +529,11 @@ public class ShipyardSim : MonoBehaviour
         }
     }
 
+    readonly HashSet<SiteTransporter> onTask = new();
+
     IEnumerator RunTask(SiteTransporter t, Task task)
     {
+        onTask.Add(t);
         string dest = task.To != null ? task.To.Name : "안벽 (탑재)";
         t.State = $"{task.Block.Id} 가지러 {task.From.Name}";
         yield return Drive(t, SiteRoutes.Graph.Path(t.Node, task.From.Node));
@@ -424,6 +556,8 @@ public class ShipyardSim : MonoBehaviour
             yield return Deck(t, up: false, null);
         }
         task.OnDropped?.Invoke();
+        Metrics.Moves++;
+        onTask.Remove(t);
         t.State = "대기";
         t.Busy = false;
     }
@@ -495,7 +629,9 @@ public class ShipyardSim : MonoBehaviour
                     Vector3 dir = rest / dist;
                     if (waited < 10f && Blocked(t, dir)) { waited += dt; yield return null; continue; }
                     float speed = t.Load != null ? loadedSpeed : emptySpeed;
-                    t.Root.position += dir * Mathf.Min(dist, speed * dt);
+                    float step = Mathf.Min(dist, speed * dt);
+                    t.Root.position += dir * step;
+                    Metrics.Drive(t.Load != null, step);
                     yield return null;
                 }
             }
@@ -532,7 +668,7 @@ public class ShipyardSim : MonoBehaviour
 
     public int Moving
     {
-        get { int n = 0; foreach (var t in rig.Transporters) if (t.Busy) n++; return n; }
+        get { int n = 0; if (rig != null) foreach (var t in rig.Transporters) if (t.Busy) n++; return n; }
     }
 
     /// <summary>공정 패널에 보일 실시간 상태 줄</summary>
@@ -555,7 +691,9 @@ public class ShipyardSim : MonoBehaviour
                 lines.Add($"도장 끝 누계 {PaintedCount}");
                 break;
             case 3:
-                lines.Add($"적치 {YardCount} / {slotBlock.Length}칸 ({YardCount / (float)slotBlock.Length:P0}), 반출 기준 {shipOutAbove:P0}");
+                lines.Add($"적치 {YardCount} / {slotBlock.Length}칸 ({YardCount / (float)slotBlock.Length:P0}), " +
+                          (Plan != null ? "반출은 계획 시각대로" : $"반출 기준 {shipOutAbove:P0}"));
+                lines.Add($"칸 고르기: {RuleNames[(int)Rule]}" + (PlanSlotUsed > 0 ? $" (계획 지정 칸 {PlanSlotUsed})" : ""));
                 lines.Add($"반출 누계 {ShippedOut}");
                 foreach (var t in rig.Transporters) lines.Add($"트랜스포터 {t.Name}: {t.State}");
                 break;
