@@ -76,3 +76,6 @@ desktop.ini
 
 # Unity Web 빌드 시 프로젝트 루트에 생기는 Burst 중간 파일
 Unity/SHI_Proj3/Data/
+
+# 합성 데이터셋 출력 (수 GB, git 제외)
+data/yard_synth_*/

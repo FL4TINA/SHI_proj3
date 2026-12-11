@@ -96,6 +96,17 @@
 - 12-11: 대회 예선 시험 문제 3개 추가(`pre_test_1~3`, 블록 100/150/200개, 1~4층, 압축 JSON). 숫자 키 1~4로 문제 바꾸기(앞 장면·메시 정리), 화면에 층 수 분포·방향 수 표시, 작업 중 블록 색 밝기를 블록마다 조금씩 다르게
 - 단순화: 블록 전체 외접 사각형으로만 겹침을 봐서 층 끼워 맞추기는 안 함(늘 규칙은 지키지만 자리 덜 씀). 단위(1 = 1 m), 층 높이는 `TODO(팀 확정)`
 
+### 가상 적치장 합성 데이터 (2026-12-11, 브랜치 `feature/yard-synth`)
+- 팀 「가상 조선소 블록 적치장 … 데이터 설명서 v0.3」 형식으로 위에서 본 적치장 이미지 + 정답 라벨 생성. 장면 `_Project/Scenes/YardSynth.unity`, 코드 `Scripts/YardSynth/`, 셰이더 `_Project/Shaders/YardId.shader`, 변환 `tools/yard_synth/to_coco.py`
+- **Perception 패키지 대신 직접 만든 마스크 렌더**: Perception은 지원 중단 + Unity 6 미지원. 설명서 3장 대안대로 블록마다 id를 칠하는 셰이더를 커맨드 버퍼로 실수 텍스처에 그림 → 최종 형식(16bit 인스턴스, 8bit 의미 분할)을 바로 저장, raw_solo 없음
+  - 역방향 Z(D3D): 커맨드 버퍼 직접 그리기는 깊이 지우기 0 + ZTest GEqual이어야 함 (Unity가 안 뒤집어 줌)
+  - `EncodeArrayToPNG`는 배열 0행을 그림 맨 아래로 씀 → 저장할 때만 뒤집음
+- 출력 `data/yard_synth_v1/` (git 제외, 장당 약 4.6 MB → 3,000장 약 14 GB): split별 images·instance_masks·semantic_masks, tables(images·blocks·zones.csv), generation_config.json, annotations(COCO, 파이썬)
+- 3,000장 나눔: train 1910 · val 410 · test 410 · test_ood 270 (설명서 3500:750:750:500 비율). 이미지 i = 시드 20261211 + i로 재현
+- 설명서와 다른 점: 적치율 실제 범위 10 ~ 80% (블록 간격 1 m·구역 경계 0.5 m 때문에 90%는 못 감), images.csv 끝에 yaw_deg·tilt_deg·sun_azimuth_deg·noise_sigma·ood_factors 열 추가, COCO 블록 segmentation은 RLE(보이는 부분)
+- 검사(`to_coco.py`): 의미 분할 값 0~4, 마스크 id ↔ blocks.csv, 픽셀 수·박스 일치, 인스턴스↔의미 분할 블록 픽셀 일치, 구역 폴리곤 위치 ↔ 마스크(위아래 뒤집힘 검출), 가림 없는 블록 면적 오차(표본 20장: 평균 0.7%, 최대 7% — 카메라 기울기로 옆면이 보임)
+- 실행: YardSynth 장면 Play → `YardSynthRunner.StartRun(시작 번호, 장수)` (0부터면 표 새로, 아니면 이어 붙임). 장당 약 1초
+
 ### 다음 할 일 (우선순위 순)
 
 1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄
