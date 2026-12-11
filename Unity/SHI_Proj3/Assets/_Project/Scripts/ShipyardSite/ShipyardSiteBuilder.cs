@@ -1,0 +1,581 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// 가상 조선소 그레이박스를 코드로 짓는다 (ShipyardSiteLayout 기준). 장면 파일에는 이 컴포넌트만 저장되고,
+/// Play를 누르면 Awake에서 "Built" 아래에 땅·도로·공장·크레인·블록을 만든다 → 장면 파일이 작고, 배치를 바꾸면 Layout만 고치면 된다.
+/// 편집 모드에서 미리 보려면 컴포넌트 ⋮ 메뉴 ▸ "Build preview" (저장되지 않음).
+///
+/// 블록 모양은 가상 적치장 데이터 생성기(YardBlockShape, YardMeshes)를 그대로 쓴다.
+/// 지붕은 레이어 Roof → ShipyardSiteHud가 오빗 시점에서 숨겨 공장 안이 보이게 한다.
+/// </summary>
+public class ShipyardSiteBuilder : MonoBehaviour
+{
+    [SerializeField] int seed = 20261211;
+
+    Transform root;
+    System.Random rng;
+    int roofLayer;
+    readonly Dictionary<string, Material> mats = new();
+
+    // 색 (CLAUDE.md 팔레트: 안전 노랑 #FFC400, 잉크 #2B2521)
+    static readonly Color Ground = new(0.56f, 0.56f, 0.54f), Asphalt = new(0.2f, 0.21f, 0.22f), Line = new(0.92f, 0.92f, 0.88f),
+        Yellow = new(1f, 0.77f, 0f), WallC = new(0.66f, 0.72f, 0.79f), RoofC = new(0.33f, 0.43f, 0.55f), Steel = new(0.42f, 0.43f, 0.45f),
+        Plate = new(0.3f, 0.28f, 0.27f), Primer = new(0.62f, 0.32f, 0.22f), Painted = new(0.5f, 0.58f, 0.55f), Hull = new(0.55f, 0.2f, 0.17f),
+        Sea = new(0.12f, 0.28f, 0.38f), Concrete = new(0.66f, 0.65f, 0.62f), Pipe = new(0.85f, 0.85f, 0.82f), Ink = new(0.17f, 0.15f, 0.13f),
+        ZoneLine = new(0.95f, 0.85f, 0.35f), Flow = new(1f, 0.45f, 0.1f), Outside = new(0.36f, 0.42f, 0.32f);
+
+    void Awake() => Build();
+
+    [ContextMenu("Build preview")]
+    void BuildPreview() { Build(); SetFlags(root, HideFlags.DontSave); }
+
+    [ContextMenu("Clear preview")]
+    void Clear()
+    {
+        var old = transform.Find("Built");
+        if (old != null) DestroyImmediate(old.gameObject);
+    }
+
+    static void SetFlags(Transform t, HideFlags f)
+    {
+        t.gameObject.hideFlags = f;
+        foreach (Transform c in t) SetFlags(c, f);
+    }
+
+    public void Build()
+    {
+        Clear();
+        root = new GameObject("Built").transform;
+        root.SetParent(transform, false);
+        rng = new System.Random(seed);
+        roofLayer = LayerMask.NameToLayer(RoofLayerName);
+        if (roofLayer < 0) roofLayer = 0;
+
+        BuildGround();
+        BuildRoads();
+        foreach (var s in ShipyardSiteLayout.Stations)
+        {
+            var g = new GameObject($"{s.No:00}_{s.Name}").transform;
+            g.SetParent(root, false);
+            if (s.Kind == SiteKind.Building) BuildShed(s, g);
+            switch (s.No)
+            {
+                case 1: Production(s, g); break;
+                case 2: PaintShop(s, g); break;
+                case 3: BlockYard(s, g); break;
+            }
+        }
+        BuildFlow();
+        if (Application.isPlaying) StaticBatchingUtility.Combine(root.gameObject);
+    }
+
+    public const string RoofLayerName = "Roof";
+    const float LowWall = 6f;   // 오빗에서도 보이는 벽 높이 m
+
+    // ───────────────────────── 땅·바다·도로 ─────────────────────────
+
+    void BuildGround()
+    {
+        var g = Group("Ground");
+        Rect site = ShipyardSiteLayout.Site;
+        Slab(g, "Land", site, -ShipyardSiteLayout.GroundDepth, 0f, Ground);
+        // 조선소 밖 땅 (울타리 너머, 조금 낮고 어두운 색): 멀리서 볼 때 땅 끝에 빈 하늘이 보이지 않게
+        Slab(g, "Outside", Rect.MinMaxRect(-1500f, -1500f, 1500f, ShipyardSiteLayout.QuayZ), -ShipyardSiteLayout.GroundDepth, -0.1f, Outside, collider: false);
+        Fence(g, site);
+        // 바다: 안벽 너머 넓게
+        var sea = Box(g, "Sea", new Vector3(0f, ShipyardSiteLayout.SeaY - 0.5f, ShipyardSiteLayout.QuayZ + 600f), new Vector3(2400f, 1f, 1200f), Sea);
+        sea.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        Railing(g, new Vector3(site.xMin, 0f, ShipyardSiteLayout.QuayZ - 0.3f), new Vector3(site.xMax, 0f, ShipyardSiteLayout.QuayZ - 0.3f));
+        // 안벽에 붙은 배 한 척 (배경). 선체 밑은 물속
+        float qz = ShipyardSiteLayout.QuayZ + 20f;
+        var hull = MeshObject(g, "MooredShip", YardMeshes.Block(new[] { HullOutline(150f, 30f) }, new[] { 14f }), Hull);
+        hull.transform.SetPositionAndRotation(new Vector3(60f, ShipyardSiteLayout.SeaY - 6f, qz), Quaternion.identity);
+        Box(g, "Deckhouse", new Vector3(5f, ShipyardSiteLayout.SeaY + 8f + 7f, qz), new Vector3(14f, 14f, 24f), Pipe);
+    }
+
+    /// <summary>선체 윤곽 (위에서 본, x = 길이 방향, 선미 둥글고 선수 뾰족, 좌우 대칭)</summary>
+    static Vector2[] HullOutline(float L, float B)
+    {
+        var hull = new List<Vector2>();
+        for (int i = 0; i <= 8; i++)
+        {
+            float t = i / 8f;
+            hull.Add(new Vector2(-L / 2 + 6f * Mathf.Sin(t * Mathf.PI / 2), -B / 2 * (0.75f + 0.25f * t)));
+        }
+        hull.Add(new Vector2(L / 2 - 30f, -B / 2));
+        for (int i = 1; i <= 8; i++)
+        {
+            float t = i / 8f;
+            hull.Add(new Vector2(L / 2 - 30f + 30f * t, -B / 2 * (1f - t * t)));
+        }
+        int n = hull.Count;
+        for (int i = n - 2; i >= 0; i--) hull.Add(new Vector2(hull[i].x, -hull[i].y));
+        return hull.ToArray();
+    }
+
+    void BuildRoads()
+    {
+        var g = Group("Roads");
+        foreach (var r in ShipyardSiteLayout.Roads)
+        {
+            Slab(g, "Road", r, 0f, ShipyardSiteLayout.RoadY, Asphalt, collider: false);
+            // 가운데 점선 (긴 쪽 방향)
+            bool alongX = r.width >= r.height;
+            float len = alongX ? r.width : r.height;
+            for (float t = 4f; t < len - 4f; t += 12f)
+            {
+                Vector3 p = alongX ? new Vector3(r.xMin + t + 3f, 0f, r.center.y) : new Vector3(r.center.x, 0f, r.yMin + t + 3f);
+                Vector3 size = alongX ? new Vector3(6f, 0.02f, 0.3f) : new Vector3(0.3f, 0.02f, 6f);
+                Box(g, "Dash", p + Vector3.up * ShipyardSiteLayout.MarkY, size, Line, collider: false, shadows: false);
+            }
+        }
+    }
+
+    // ───────────────────────── 공장 건물 ─────────────────────────
+
+    /// <summary>벽 4면(문 자리는 비우고 위에 인방) + 지붕(레이어 Roof) + 바닥 + 천장 크레인</summary>
+    void BuildShed(SiteStation s, Transform g)
+    {
+        Rect a = s.Area;
+        float h = s.Height, t = 0.6f;
+        Slab(g, "Floor", a, 0f, 0.03f, Concrete, collider: false);
+        Wall(g, s, 'S', a.xMin, a.xMax, a.yMin, h, t);
+        Wall(g, s, 'N', a.xMin, a.xMax, a.yMax, h, t);
+        Wall(g, s, 'W', a.yMin, a.yMax, a.xMin, h, t);
+        Wall(g, s, 'E', a.yMin, a.yMax, a.xMax, h, t);
+
+        // 지붕: 가운데가 높은 박공 대신 평지붕 + 채광 띠(색만 다름). 그림자는 안 드리워 안이 어둡지 않게
+        var roof = Box(g, "Roof", new Vector3(a.center.x, h + 0.4f, a.center.y), new Vector3(a.width + 2f, 0.8f, a.height + 2f), RoofC, shadows: false);
+        roof.layer = roofLayer;
+        for (float z = a.yMin + 10f; z < a.yMax - 5f; z += 20f)
+        {
+            var sky = Box(g, "Skylight", new Vector3(a.center.x, h + 0.85f, z), new Vector3(a.width - 6f, 0.1f, 3f), new Color(0.75f, 0.85f, 0.92f), collider: false, shadows: false);
+            sky.layer = roofLayer;
+        }
+        // 외벽 띠 (회사 공장 느낌의 짙은 띠)
+        var band = Box(g, "Band", new Vector3(a.center.x, h - 1.2f, a.yMin - t / 2 - 0.05f), new Vector3(a.width, 1.6f, 0.1f), RoofC, collider: false);
+        band.layer = roofLayer;
+
+        if (s.No == 1) OverheadCranes(g, a, h, 3);
+    }
+
+    /// <summary>
+    /// 벽 한 면. W·E 벽은 z 방향으로 from ~ to, S·N 벽은 x 방향. at = 벽이 놓인 좌표.
+    /// 문은 벽을 따라 [c − w/2, c + w/2] 구간을 바닥부터 문 높이까지 비우고, 위는 인방(가로 벽)으로 채운다
+    /// </summary>
+    void Wall(Transform g, SiteStation s, char side, float from, float to, float at, float h, float t)
+    {
+        var doors = new List<SiteDoor>();
+        foreach (var d in s.Doors) if (d.Side == side) doors.Add(d);
+        doors.Sort((p, q) => p.Center.CompareTo(q.Center));
+
+        float cur = from;
+        foreach (var d in doors)
+        {
+            float d0 = d.Center - d.Width / 2, d1 = d.Center + d.Width / 2;
+            WallPiece(g, side, cur, d0, at, 0f, h, t);
+            WallPiece(g, side, d0, d1, at, d.Height, h, t);   // 인방
+            DoorFrame(g, side, d0, d1, at, d.Height);
+            cur = d1;
+        }
+        WallPiece(g, side, cur, to, at, 0f, h, t);
+    }
+
+    void WallPiece(Transform g, char side, float a0, float a1, float at, float y0, float y1, float t)
+    {
+        if (a1 - a0 < 0.05f || y1 - y0 < 0.05f) return;
+        // 벽은 아래 6 m만 늘 보이고, 그 위는 지붕과 같이 레이어 Roof → 오빗에서 숨겨 공장 안이 보이게
+        if (y0 < LowWall && y1 > LowWall)
+        {
+            WallPiece(g, side, a0, a1, at, y0, LowWall, t);
+            WallPiece(g, side, a0, a1, at, LowWall, y1, t);
+            return;
+        }
+        bool alongX = side == 'S' || side == 'N';
+        float mid = (a0 + a1) / 2, len = a1 - a0;
+        Vector3 c = alongX ? new Vector3(mid, (y0 + y1) / 2, at) : new Vector3(at, (y0 + y1) / 2, mid);
+        Vector3 size = alongX ? new Vector3(len, y1 - y0, t) : new Vector3(t, y1 - y0, len);
+        // 벽도 그림자를 안 드리운다: 32 m 벽 그림자가 공장 바닥 절반을 덮어 안이 어두워지므로 (지붕과 같은 이유)
+        var w = Box(g, "Wall", c, size, WallC, shadows: false);
+        if (y0 >= LowWall - 0.01f) w.layer = roofLayer;
+    }
+
+    void DoorFrame(Transform g, char side, float d0, float d1, float at, float dh)
+    {
+        bool alongX = side == 'S' || side == 'N';
+        foreach (float p in new[] { d0, d1 })
+        {
+            Vector3 c = alongX ? new Vector3(p, dh / 2, at) : new Vector3(at, dh / 2, p);
+            Box(g, "DoorPost", c, new Vector3(0.9f, dh, 0.9f), Yellow);
+        }
+    }
+
+    /// <summary>공장 길이 방향(x)으로 레일 두 줄 + 기둥, 그 위를 z 방향 거더(다리)가 가로지른다</summary>
+    void OverheadCranes(Transform g, Rect a, float h, int count)
+    {
+        float railY = h - 6f;
+        float z0 = a.yMin + 1.5f, z1 = a.yMax - 1.5f;
+        foreach (float z in new[] { z0, z1 })
+        {
+            Box(g, "CraneRail", new Vector3(a.center.x, railY, z), new Vector3(a.width - 1.2f, 1.2f, 0.8f), Steel, collider: false);
+            for (float x = a.xMin + 1.5f; x <= a.xMax - 1.4f; x += 12f)
+                Box(g, "Column", new Vector3(x, railY / 2, z), new Vector3(0.9f, railY, 0.9f), Steel);
+        }
+        for (int i = 0; i < count; i++)
+        {
+            float x = Mathf.Lerp(a.xMin, a.xMax, (i + 1f) / (count + 1f));
+            Box(g, "CraneGirder", new Vector3(x - 1.4f, railY + 1.4f, a.center.y), new Vector3(1.4f, 2.2f, z1 - z0), Yellow, collider: false);
+            Box(g, "CraneGirder", new Vector3(x + 1.4f, railY + 1.4f, a.center.y), new Vector3(1.4f, 2.2f, z1 - z0), Yellow, collider: false);
+            float hz = a.center.y + (float)(rng.NextDouble() - 0.5) * a.height * 0.4f;
+            Box(g, "Trolley", new Vector3(x, railY + 2.8f, hz), new Vector3(5f, 1.6f, 4f), Yellow, collider: false);
+            Box(g, "Rope", new Vector3(x, railY - 3f, hz), new Vector3(0.15f, 8f, 0.15f), Ink, collider: false);
+            Box(g, "Hook", new Vector3(x, railY - 7.3f, hz), new Vector3(1.2f, 1.2f, 0.6f), Ink, collider: false);
+        }
+    }
+
+    // ───────────────────────── 1 블록 생산 ─────────────────────────
+
+    /// <summary>
+    /// 생산 공장 하나 안에 베이 3개 (서 → 동): 절단·가공 / 소·중조립 / 대조립. 베이 경계는 바닥 노란 선.
+    /// 가운데(z 55 ~ 69)는 흐름선이 지나가는 통로라 비워 두고, 설비는 남쪽·북쪽 절반에 둔다.
+    /// 공장 서쪽 바깥에는 강재 야적(강판 더미 + 갠트리 크레인)
+    /// </summary>
+    void Production(SiteStation s, Transform g)
+    {
+        Rect a = s.Area;
+        const float b1 = -108f, b2 = -60f;   // 베이 경계 x
+        foreach (float x in new[] { b1, b2 })
+            Box(g, "BayLine", new Vector3(x, ShipyardSiteLayout.MarkY, a.center.y), new Vector3(0.4f, 0.02f, a.height - 2f), Yellow, collider: false, shadows: false);
+        SteelStock(g, Rect.MinMaxRect(-215f, 15f, -165f, 110f));
+        CuttingBay(g, Rect.MinMaxRect(a.xMin, a.yMin, b1, a.yMax));
+        SubAssemblyBay(g, Rect.MinMaxRect(b1, a.yMin, b2, a.yMax));
+        BlockAssemblyBay(g, Rect.MinMaxRect(b2, a.yMin, a.xMax, a.yMax));
+    }
+
+    /// <summary>강재 야적: 12 × 3 m 강판을 0.3 ~ 1.6 m 높이로 쌓은 더미 3열 + 자석 갠트리 크레인</summary>
+    void SteelStock(Transform g, Rect a)
+    {
+        Slab(g, "SteelPad", a, 0f, 0.03f, Concrete, collider: false);
+        for (float z = a.yMin + 6f; z < a.yMax - 4f; z += 7f)
+        {
+            if (Mathf.Abs(z - 62f) < 8f) continue;   // 흐름선 통로
+            for (int c = 0; c < 3; c++)
+            {
+                float x = a.xMin + 9f + c * 16f;
+                float hh = 0.3f + (float)rng.NextDouble() * 1.3f;
+                Box(g, "PlateStack", new Vector3(x, hh / 2, z), new Vector3(12f, hh, 3f), Plate);
+            }
+        }
+        float gz = a.yMin + 22f;
+        Gantry(g, a.xMin - 1f, a.xMax + 1f, gz, 16f, 6f);
+        Box(g, "Magnet", new Vector3(a.center.x - 6f, 9f, gz), new Vector3(4f, 0.6f, 1.6f), Ink, collider: false);
+        Box(g, "Rope", new Vector3(a.center.x - 6f, 12.5f, gz), new Vector3(0.12f, 6.4f, 0.12f), Ink, collider: false);
+    }
+
+    /// <summary>문형 크레인: 양쪽 다리 + 위 거더. x0 ~ x1에 걸치고 z에 선다, 레일은 z 방향</summary>
+    void Gantry(Transform g, float x0, float x1, float z, float height, float legSpread)
+    {
+        foreach (float x in new[] { x0, x1 })
+        {
+            Box(g, "GantryLeg", new Vector3(x, height / 2, z - legSpread / 2), new Vector3(1.2f, height, 1.2f), Yellow);
+            Box(g, "GantryLeg", new Vector3(x, height / 2, z + legSpread / 2), new Vector3(1.2f, height, 1.2f), Yellow);
+            Box(g, "GantrySill", new Vector3(x, 0.6f, z), new Vector3(1.6f, 1.2f, legSpread + 3f), Yellow);
+            Box(g, "GantryRail", new Vector3(x, 0.05f, 62f), new Vector3(0.4f, 0.1f, 95f), Steel, collider: false);
+        }
+        Box(g, "GantryGirder", new Vector3((x0 + x1) / 2, height + 1.2f, z), new Vector3(x1 - x0 + 4f, 2.4f, legSpread + 1.2f), Yellow, collider: false);
+    }
+
+    /// <summary>절단·가공 베이: 절단 정반 3개(위를 지나는 절단 갠트리) + 잘린 부재 + 롤 벤딩기(곡판)</summary>
+    void CuttingBay(Transform g, Rect a)
+    {
+        foreach (float z in new[] { a.yMin + 12f, a.yMin + 28f, a.yMax - 26f })
+        {
+            Box(g, "CuttingTable", new Vector3(a.center.x - 3f, 0.45f, z), new Vector3(26f, 0.9f, 5f), Steel);
+            Box(g, "Plate", new Vector3(a.center.x - 5f, 0.95f, z), new Vector3(12f, 0.1f, 3f), Plate, collider: false);
+            float gx = a.center.x - 3f + (float)(rng.NextDouble() - 0.5) * 18f;
+            Box(g, "TorchGantry", new Vector3(gx, 2.6f, z), new Vector3(1f, 0.6f, 7f), Yellow, collider: false);
+            Box(g, "TorchLeg", new Vector3(gx, 1.3f, z - 3.3f), new Vector3(0.6f, 2.6f, 0.6f), Yellow);
+            Box(g, "TorchLeg", new Vector3(gx, 1.3f, z + 3.3f), new Vector3(0.6f, 2.6f, 0.6f), Yellow);
+            Box(g, "Parts", new Vector3(a.xMax - 6f, 0.4f, z), new Vector3(5f, 0.8f, 3f), Primer);
+        }
+        float bz = a.yMax - 10f;
+        Box(g, "BendingRoll", new Vector3(a.center.x + 8f, 2.5f, bz), new Vector3(6f, 5f, 12f), Ink);
+        Cylinder(g, "Roll", new Vector3(a.center.x + 8f, 2.5f, bz), 1.2f, 14f, Vector3.forward, Steel);
+        Box(g, "CurvedPlate", new Vector3(a.center.x - 2f, 0.6f, bz), new Vector3(8f, 1.2f, 10f), Plate);
+    }
+
+    /// <summary>소·중조립 베이: 남쪽 = 패널 라인(보강재 붙은 판 + 자동 용접 갠트리), 북쪽 = 중조립품(작은 블록)</summary>
+    void SubAssemblyBay(Transform g, Rect a)
+    {
+        float z = a.yMin + 24f;
+        for (int i = 0; i < 3; i++)
+        {
+            float x = a.xMin + 10f + i * 14f;
+            Box(g, "Panel", new Vector3(x, 0.35f, z), new Vector3(10f, 0.3f, 10f), Plate);
+            for (int k = 0; k < 4; k++)   // 보강재 (론지)
+                Box(g, "Stiffener", new Vector3(x, 0.8f, z - 3.75f + k * 2.5f), new Vector3(10f, 0.6f, 0.15f), Plate, collider: false);
+        }
+        foreach (float x in new[] { a.xMin + 17f, a.xMin + 31f })
+        {
+            Box(g, "WeldGantry", new Vector3(x, 4.5f, z), new Vector3(1.2f, 1f, 14f), Yellow, collider: false);
+            Box(g, "WeldLeg", new Vector3(x, 2.25f, z - 6.5f), new Vector3(0.8f, 4.5f, 0.8f), Yellow);
+            Box(g, "WeldLeg", new Vector3(x, 2.25f, z + 6.5f), new Vector3(0.8f, 4.5f, 0.8f), Yellow);
+        }
+        PlaceBlock(g, new Vector3(a.center.x - 12f, 0.6f, a.yMax - 22f), 0f, "flat", Primer, 0.55f, true);
+        PlaceBlock(g, new Vector3(a.center.x + 12f, 0.6f, a.yMax - 22f), 0f, "curved", Primer, 0.55f, true);
+    }
+
+    /// <summary>대조립 베이: 완성 블록 2개 (받침 위) + 옆 비계</summary>
+    void BlockAssemblyBay(Transform g, Rect a)
+    {
+        foreach (float z in new[] { a.yMin + 22f, a.yMax - 22f })
+        {
+            PlaceBlock(g, new Vector3(a.center.x, 1.2f, z), (float)rng.NextDouble() * 10f - 5f, z < 62f ? "flat" : "curved", Primer, 1f, true);
+            Box(g, "Scaffold", new Vector3(a.center.x, 3f, z + (z < 62f ? -11f : 11f)), new Vector3(16f, 6f, 1.2f), Yellow, collider: false);
+        }
+    }
+
+    // ───────────────────────── 2 블록 도장 ─────────────────────────
+
+    void PaintShop(SiteStation s, Transform g)
+    {
+        Rect a = s.Area;
+        // 셀 칸막이 (남북 25 m 간격)
+        for (int i = 1; i < 4; i++)
+        {
+            float z = a.yMin + i * 25f;
+            Box(g, "CellWall", new Vector3(a.center.x, LowWall / 2, z), new Vector3(a.width - 1f, LowWall, 0.4f), WallC, shadows: false);
+            var upper = Box(g, "CellWall", new Vector3(a.center.x, (LowWall + s.Height) / 2, z), new Vector3(a.width - 1f, s.Height - LowWall, 0.4f), WallC, shadows: false);
+            upper.layer = roofLayer;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            float z = a.yMin + 12.5f + i * 25f;
+            bool done = i % 2 == 0;
+            PlaceBlock(g, new Vector3(a.center.x, 1.2f, z), 0f, i == 1 ? "curved" : "flat", done ? Painted : Primer, 0.85f, true);
+            // 셀 상태 표시등
+            Box(g, "Lamp", new Vector3(a.xMin + 0.5f, s.Height - 2f, z), new Vector3(0.4f, 1.2f, 3f), done ? new Color(0.2f, 0.8f, 0.3f) : new Color(0.9f, 0.3f, 0.1f), collider: false);
+        }
+        // 배기 덕트 (지붕 위)
+        for (int i = 0; i < 4; i++)
+        {
+            var duct = Cylinder(g, "Duct", new Vector3(a.xMax - 6f, s.Height + 4f, a.yMin + 12.5f + i * 25f), 1.6f, 8f, Vector3.up, Steel);
+            duct.layer = roofLayer;
+        }
+    }
+
+    // ───────────────────────── 3 블록 적치장 ─────────────────────────
+
+    void BlockYard(SiteStation s, Transform g)
+    {
+        Rect a = s.Area;
+        Slab(g, "Pad", a, 0f, 0.03f, new Color(0.6f, 0.58f, 0.53f), collider: false);
+        // 구역 2줄 × 4열, 구역 사이 통로 10 m
+        const int cols = 4, rows = 2;
+        float aisle = 10f;
+        float zw = (a.width - aisle * (cols + 1)) / cols, zh = (a.height - aisle * (rows + 1)) / rows;
+        int n = 0;
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+            {
+                Rect z = new(a.xMin + aisle + c * (zw + aisle), a.yMin + aisle + r * (zh + aisle), zw, zh);
+                Outline(g, z, ZoneLine);
+                // 블록을 줄지어 (구역마다 채움률을 다르게)
+                float fill = 0.35f + (float)rng.NextDouble() * 0.6f;
+                for (float zz = z.yMin + 9f; zz < z.yMax - 8f; zz += 17f)
+                    for (float xx = z.xMin + 10f; xx < z.xMax - 9f; xx += 21f)
+                    {
+                        if (rng.NextDouble() > fill) continue;
+                        string type = rng.NextDouble() < 0.35 ? "curved" : "flat";
+                        PlaceBlock(g, new Vector3(xx, 0.8f, zz), (float)rng.NextDouble() * 6f - 3f, type, (n++ % 3 == 0) ? Primer : Painted, 0.75f, true);
+                    }
+            }
+        // 트랜스포터: 하나는 도장 블록을 싣고 도장 공장 동쪽 길, 하나는 빈 차로 적치장 통로에
+        var t1 = Transporter(g, new Vector3(86f, 0f, 100f), 0f);   // 도장 → 적치장으로 가는 중
+        PlaceBlock(t1, new Vector3(0f, 2.2f, 0f), 0f, "flat", Painted, 0.8f, false, local: true);
+        Transporter(g, new Vector3(a.xMin + aisle + zw + aisle / 2, 0f, a.center.y), 0f);
+    }
+
+    /// <summary>블록 운반차: 길이 22 m 짐칸 + 바퀴 줄 + 앞쪽 운전석. 짐칸 윗면 높이 2.2 m</summary>
+    Transform Transporter(Transform g, Vector3 pos, float yaw)
+    {
+        var t = new GameObject("Transporter").transform;
+        t.SetParent(g, false);
+        t.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+        // 차 자기 좌표: z = 앞
+        Box(t, "Deck", new Vector3(0f, 1.6f, 0f), new Vector3(6.5f, 1.2f, 22f), Yellow, local: true);
+        for (float z = -9f; z <= 9.1f; z += 3f)
+        {
+            Box(t, "Wheels", new Vector3(-2.6f, 0.5f, z), new Vector3(1.2f, 1f, 1f), Ink, local: true, collider: false);
+            Box(t, "Wheels", new Vector3(2.6f, 0.5f, z), new Vector3(1.2f, 1f, 1f), Ink, local: true, collider: false);
+        }
+        Box(t, "Cab", new Vector3(-2.2f, 3f, 10f), new Vector3(1.8f, 1.6f, 2f), new Color(0.2f, 0.4f, 0.7f), local: true);
+        return t;
+    }
+
+    // ───────────────────────── 흐름선 ─────────────────────────
+
+    /// <summary>블록이 흐르는 길: 땅 위 주황 띠 + 10 m마다 화살표(셰브론). 공장 바닥 위로도 지나간다</summary>
+    void BuildFlow()
+    {
+        var g = Group("Flow");
+        var p = ShipyardSiteLayout.FlowPath;
+        float y = 0.08f;
+        for (int i = 0; i + 1 < p.Length; i++)
+        {
+            Vector3 a = new(p[i].x, y, p[i].y), b = new(p[i + 1].x, y, p[i + 1].y);
+            Vector3 dir = b - a;
+            float len = dir.magnitude;
+            if (len < 0.1f) continue;
+            var seg = Box(g, "FlowLine", (a + b) / 2, new Vector3(1.2f, 0.02f, len), Flow, collider: false, shadows: false);
+            seg.transform.rotation = Quaternion.LookRotation(dir);
+            for (float t = 8f; t < len - 4f; t += 16f)
+            {
+                Vector3 c = a + dir / len * t;
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    var arm = Box(g, "Chevron", c, new Vector3(0.9f, 0.02f, 4f), Flow, collider: false, shadows: false);
+                    arm.transform.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(0f, 180f - 35f * s, 0f);   // 두 팔이 앞쪽 한 점에서 만남 → 진행 방향을 가리키는 ∧
+                    arm.transform.position = c + Quaternion.LookRotation(dir) * new Vector3(s * 1.1f, 0.01f, -1.6f);
+                }
+            }
+        }
+    }
+
+    // ───────────────────────── 도우미 ─────────────────────────
+
+    /// <summary>
+    /// 블록 하나 (YardBlockShape로 모양을 뽑아 YardMeshes.Block 메시). pos = 바닥 가운데, yaw = 길이 방향이 x축에서 돌아간 각도.
+    /// support가 true면 블록 밑에 받침목(정반)을 깔아 pos.y 높이까지 띄운다
+    /// </summary>
+    YardBlockShape PlaceBlock(Transform g, Vector3 pos, float yaw, string type, Color color, float scale, bool support, bool local = false)
+    {
+        string outline = rng.Pick(new[] { "rect", "rect", "chamfered", "l_shape", "arc" });
+        var shape = YardBlockShape.Make(type, outline, rng, (float)rng.NextDouble());
+        var go = MeshObject(g, "Block", YardMeshes.Block(shape.Layers, shape.LayerHeights), color);
+        var tr = go.transform;
+        if (local) { tr.localPosition = pos; tr.localRotation = Quaternion.Euler(0f, yaw, 0f); }
+        else tr.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+        tr.localScale = Vector3.one * scale;
+        AddBoxCollider(go);
+        if (support && pos.y > 0.2f)
+        {
+            Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+            float L = shape.Length * scale, W = shape.Width * scale;
+            foreach (float sx in new[] { -0.3f, 0.3f })
+            {
+                var b = Box(g, "Support", pos + q * new Vector3(sx * L, 0f, 0f) - Vector3.up * pos.y / 2, new Vector3(1f, pos.y, W * 0.8f), Ink, collider: false);
+                b.transform.rotation = q;
+            }
+        }
+        // 크기를 돌려주는 값은 배율을 반영
+        shape.Length *= scale; shape.Width *= scale; shape.Height *= scale;
+        return shape;
+    }
+
+    Transform Group(string name)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(root, false);
+        return t;
+    }
+
+    /// <summary>바닥에 깐 판 (영역 rect, 높이 y0 ~ y1)</summary>
+    GameObject Slab(Transform g, string name, Rect r, float y0, float y1, Color c, bool collider = true)
+        => Box(g, name, new Vector3(r.center.x, (y0 + y1) / 2, r.center.y), new Vector3(r.width, y1 - y0, r.height), c, collider, shadows: false);
+
+    /// <summary>높이 1.2 m 난간 (위 손잡이 + 기둥). 콜라이더는 하나로 길게 → 1인칭이 넘어가지 못함</summary>
+    void Railing(Transform g, Vector3 a, Vector3 b)
+    {
+        Vector3 d = b - a;
+        float len = d.magnitude;
+        if (len < 0.1f) return;
+        Quaternion q = Quaternion.LookRotation(d);
+        var top = Box(g, "Rail", (a + b) / 2 + Vector3.up * 1.15f, new Vector3(0.08f, 0.08f, len), Yellow, collider: false, shadows: false);
+        top.transform.rotation = q;
+        var block = new GameObject("RailCollider");
+        block.transform.SetParent(g, false);
+        block.transform.SetPositionAndRotation((a + b) / 2 + Vector3.up * 0.75f, q);
+        block.AddComponent<BoxCollider>().size = new Vector3(0.3f, 1.5f, len);
+        for (float t = 0f; t <= len; t += 3f)
+            Box(g, "RailPost", a + d / len * t + Vector3.up * 0.6f, new Vector3(0.08f, 1.2f, 0.08f), Yellow, collider: false, shadows: false);
+    }
+
+    /// <summary>조선소 둘레 울타리 (바다 쪽 제외): 높이 2.5 m, 1인칭이 밖으로 못 나감</summary>
+    void Fence(Transform g, Rect r)
+    {
+        float h = 2.5f, y = h / 2, q = ShipyardSiteLayout.QuayZ;
+        var fc = new Color(0.5f, 0.55f, 0.5f);
+        Box(g, "Fence", new Vector3(r.center.x, y, r.yMin), new Vector3(r.width, h, 0.2f), fc);
+        Box(g, "Fence", new Vector3(r.xMin, y, (r.yMin + q) / 2), new Vector3(0.2f, h, q - r.yMin), fc);
+        Box(g, "Fence", new Vector3(r.xMax, y, (r.yMin + q) / 2), new Vector3(0.2f, h, q - r.yMin), fc);
+    }
+
+    void Outline(Transform g, Rect r, Color c)
+    {
+        float y = ShipyardSiteLayout.MarkY, w = 0.4f;
+        Box(g, "ZoneLine", new Vector3(r.center.x, y, r.yMin), new Vector3(r.width, 0.02f, w), c, collider: false, shadows: false);
+        Box(g, "ZoneLine", new Vector3(r.center.x, y, r.yMax), new Vector3(r.width, 0.02f, w), c, collider: false, shadows: false);
+        Box(g, "ZoneLine", new Vector3(r.xMin, y, r.center.y), new Vector3(w, 0.02f, r.height), c, collider: false, shadows: false);
+        Box(g, "ZoneLine", new Vector3(r.xMax, y, r.center.y), new Vector3(w, 0.02f, r.height), c, collider: false, shadows: false);
+    }
+
+    GameObject Box(Transform g, string name, Vector3 center, Vector3 size, Color c, bool collider = true, bool shadows = true, bool local = false)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(g, false);
+        if (local) go.transform.localPosition = center; else go.transform.position = center;
+        go.transform.localScale = size;
+        var r = go.GetComponent<Renderer>();
+        r.sharedMaterial = Mat(c);
+        if (!shadows) r.shadowCastingMode = ShadowCastingMode.Off;
+        if (!collider) DestroyImmediate(go.GetComponent<Collider>());
+        return go;
+    }
+
+    /// <summary>원기둥 (axis 방향으로 길이 len, 반지름 radius). 유니티 기본 원기둥은 높이 2라 y 배율은 len/2</summary>
+    GameObject Cylinder(Transform g, string name, Vector3 center, float radius, float len, Vector3 axis, Color c)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = name;
+        go.transform.SetParent(g, false);
+        go.transform.SetPositionAndRotation(center, Quaternion.FromToRotation(Vector3.up, axis));
+        go.transform.localScale = new Vector3(radius * 2f, len / 2f, radius * 2f);
+        go.GetComponent<Renderer>().sharedMaterial = Mat(c);
+        DestroyImmediate(go.GetComponent<Collider>());
+        return go;
+    }
+
+    GameObject MeshObject(Transform g, string name, Mesh mesh, Color c)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(g, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = Mat(c);
+        return go;
+    }
+
+    static void AddBoxCollider(GameObject go)
+    {
+        var mf = go.GetComponent<MeshFilter>();
+        var bc = go.AddComponent<BoxCollider>();
+        bc.center = mf.sharedMesh.bounds.center;
+        bc.size = mf.sharedMesh.bounds.size;
+    }
+
+    /// <summary>색마다 URP Lit 머티리얼 하나 (같은 색은 공유 → 정적 배칭이 잘 묶인다)</summary>
+    Material Mat(Color c)
+    {
+        string key = ColorUtility.ToHtmlStringRGB(c);
+        if (mats.TryGetValue(key, out var m) && m != null) return m;
+        m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Site_" + key, color = c };
+        m.SetColor("_BaseColor", c);
+        m.SetFloat("_Smoothness", 0.15f);
+        m.hideFlags = HideFlags.DontSave;
+        mats[key] = m;
+        return m;
+    }
+}
