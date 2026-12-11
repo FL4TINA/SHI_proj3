@@ -278,11 +278,11 @@ MonoBehaviour:
   cam: {fileID: 1512687909}
   sun: {fileID: 7404158}
   idShader: {fileID: 4800000, guid: dcac5d4a4a5baed40bdb99078a2aa9b0, type: 3}
-  outputFolder: data/yard_synth_v1
-  trainCount: 1910
-  valCount: 410
-  testCount: 410
-  oodCount: 270
+  outputFolder: data/yard_synth_v2
+  trainCount: 3182
+  valCount: 682
+  testCount: 682
+  oodCount: 454
 --- !u!4 &1058161428
 Transform:
   m_ObjectHideFlags: 0

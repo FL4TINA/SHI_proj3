@@ -64,6 +64,31 @@ public class YardSceneBuilder
         }
         Add(Mesh("Lines", LineMesh(lines, 0.3f, 0.04f), lineMat), 0, YardSynthSpec.ClsStorageFree, rgbOnly: true);
 
+        // 구역 안 통로(5)·적치 금지 구역(6): 구역 바닥 위에 한 겹 더 (구획선을 덮는다). 겉모습은 통로 = 조금 다른 바닥 + 양쪽 실선,
+        // 금지 구역 = 같은 바닥 + 테두리와 빗금. 표시선은 RgbOnly라 마스크에서는 통로·금지 구역 그대로
+        var aisleMat = GroundMat(f.Ground, rng, (groundWet ? 0.62f : 1f) * rng.U(0.82f, 0.92f), (groundWet ? 0.7f : 0.25f) + wet);
+        var markMat = Mat(new Color(0.95f, 0.78f, 0.1f) * (f.Ground == "snow" ? 0.85f : 1f), null, 1f, 0.3f, 0f);
+        var marks = new List<(Vector2, Vector2)>();
+        foreach (var z in f.Zones)
+        {
+            foreach (var a in z.Aisles)
+            {
+                Add(Poly($"Aisle_{z.Id}", Poly2D.RectPoly(a), 0.05f, aisleMat), 0, YardSynthSpec.ClsAisle);
+                bool horizontal = a.width >= a.height;
+                if (horizontal) { marks.Add((new Vector2(a.xMin, a.yMin + 0.3f), new Vector2(a.xMax, a.yMin + 0.3f))); marks.Add((new Vector2(a.xMin, a.yMax - 0.3f), new Vector2(a.xMax, a.yMax - 0.3f))); }
+                else { marks.Add((new Vector2(a.xMin + 0.3f, a.yMin), new Vector2(a.xMin + 0.3f, a.yMax))); marks.Add((new Vector2(a.xMax - 0.3f, a.yMin), new Vector2(a.xMax - 0.3f, a.yMax))); }
+            }
+            foreach (var n in z.NoStorage)
+            {
+                Add(Poly($"NoStorage_{z.Id}", Poly2D.RectPoly(n), 0.05f, zoneMat), 0, YardSynthSpec.ClsNoStorage);
+                var q = Poly2D.Shrink(n, 0.3f);
+                var c = Poly2D.RectPoly(q);
+                for (int i = 0; i < 4; i++) marks.Add((c[i], c[(i + 1) % 4]));
+                Hatch(q, 2.2f, marks);
+            }
+        }
+        if (marks.Count > 0) Add(Mesh("Marks", LineMesh(marks, 0.35f, 0.06f), markMat), 0, YardSynthSpec.ClsAisle, rgbOnly: true);
+
         // 물웅덩이
         var puddleMat = Mat(new Color(0.16f, 0.17f, 0.18f), null, 1f, 0.92f, 0f);
         foreach (var p in f.Puddles)
@@ -74,13 +99,22 @@ public class YardSceneBuilder
                 float a = i * Mathf.PI * 2f / pts.Length;
                 pts[i] = new Vector2(Mathf.Cos(a) * p.Radius.x, Mathf.Sin(a) * p.Radius.y);
             }
-            Add(Poly("Puddle", Poly2D.Transform(pts, p.Pos, p.AngleDeg), 0.03f, puddleMat), 0, YardSynthSpec.ClsStorageFree, rgbOnly: true);
+            // 바닥 데칼처럼 RGB에만 (마스크에서는 아래 바닥 클래스가 그대로 남는다)
+            Add(Poly("Puddle", Poly2D.Transform(pts, p.Pos, p.AngleDeg), 0.07f, puddleMat), 0, YardSynthSpec.ClsStorageFree, rgbOnly: true);
         }
 
-        // 블록
+        // 블록: 바닥과 밝기 차이가 너무 작으면 바닥 반대쪽으로 밝기를 민다 (설명서: 블록·바닥 밝기 차 최솟값)
+        float groundLum = MeanLum(f.Ground) * (groundWet ? 0.62f : 1f), blockTexLum = MeanLum("block");
         foreach (var b in f.Blocks)
         {
             Color paint = Color.Lerp(b.Paint, new Color(0.42f, 0.24f, 0.12f), b.Rust);
+            float lum = paint.grayscale * blockTexLum;
+            if (Mathf.Abs(lum - groundLum) < YardSynthSpec.BlockContrastMin + 0.02f)
+            {
+                float target = groundLum > 0.45f ? groundLum - YardSynthSpec.BlockContrastMin - 0.04f : groundLum + YardSynthSpec.BlockContrastMin + 0.04f;
+                float k = Mathf.Max(0.05f, target) / Mathf.Max(0.02f, lum);
+                paint = new Color(Mathf.Clamp01(paint.r * k), Mathf.Clamp01(paint.g * k), Mathf.Clamp01(paint.b * k));
+            }
             var m = Mat(paint, YardTextures.Get("block"), YardTextures.TileMeters("block"), rng.U(0.15f, 0.4f) + wet * 0.5f, rng.U(0.1f, 0.35f), rng);
             var go = Mesh($"Block_{b.InstanceId:000}_{b.Shape.Type}", YardMeshes.Block(b.Shape.Layers, b.Shape.LayerHeights), m);
             go.transform.SetPositionAndRotation(new Vector3(b.Pos.x, 0.02f, b.Pos.y), Rot(b.AngleDeg));
@@ -125,6 +159,7 @@ public class YardSceneBuilder
             "rain" => (0.45f, 0.3f, new Color(0.5f, 0.52f, 0.56f)),
             _ => (1.9f, 0.92f, new Color(0.42f, 0.46f, 0.53f)),
         };
+        if (f.Dark) { intensity *= 0.3f; amb *= 0.35f; }   // 극단 조건: 아주 어두운 장면 (해 질 녘·궂은 날)
         sun.intensity = intensity;
         sun.shadowStrength = shadow;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -161,6 +196,11 @@ public class YardSceneBuilder
                 boom.rotation = Quaternion.Euler(0f, -e.BoomYawDeg, 0f) * Quaternion.Euler(0f, 0f, e.BoomPitchDeg);
                 Box(boom, new Vector3(e.BoomLength / 2f, 0f, 0f), new Vector3(e.BoomLength, 1.1f, 1.1f), main);
                 break;
+            case EquipKind.Truck:         // 트럭: 운전석 + 빈 적재함
+                Box(g, new Vector3(-e.Size.x * 0.1f, 0.9f, 0f), new Vector3(e.Size.x * 0.8f, 0.5f, e.Size.y), dark);
+                Box(g, new Vector3(-e.Size.x * 0.1f, 1.3f, 0f), new Vector3(e.Size.x * 0.78f, 0.3f, e.Size.y * 0.98f), Mat(new Color(0.45f, 0.45f, 0.46f), null, 1f, 0.3f, 0.4f));
+                Box(g, new Vector3(e.Size.x * 0.4f, 1.6f, 0f), new Vector3(e.Size.x * 0.2f, 2.4f, e.Size.y), main);
+                break;
             case EquipKind.Person:
                 Prim(PrimitiveType.Capsule, g, new Vector3(0f, 0.85f, 0f), new Vector3(0.5f, 0.85f, 0.5f), main);
                 break;
@@ -187,6 +227,29 @@ public class YardSceneBuilder
     }
 
     // ───────────── 도우미 ─────────────
+
+    static readonly Dictionary<string, float> lumCache = new();
+
+    /// <summary>바닥·블록 텍스처의 평균 밝기 (가장 작은 밉맵 1픽셀)</summary>
+    static float MeanLum(string kind)
+    {
+        if (lumCache.TryGetValue(kind, out float v)) return v;
+        var tex = YardTextures.Get(kind);
+        v = tex.GetPixels(tex.mipmapCount - 1)[0].grayscale;
+        lumCache[kind] = v;
+        return v;
+    }
+
+    /// <summary>사각형 안 45° 빗금 (간격 step m)</summary>
+    static void Hatch(Rect q, float step, List<(Vector2, Vector2)> segs)
+    {
+        // 직선 y = x − c 가 사각형 안에 있는 x 범위
+        for (float c = q.xMin - q.yMax + step; c < q.xMax - q.yMin; c += step)
+        {
+            float x0 = Mathf.Max(q.xMin, q.yMin + c), x1 = Mathf.Min(q.xMax, q.yMax + c);
+            if (x1 - x0 > 0.3f) segs.Add((new Vector2(x0, x0 - c), new Vector2(x1, x1 - c)));
+        }
+    }
 
     void Add(GameObject go, int id, byte cls, bool rgbOnly = false)
     {
