@@ -8,12 +8,14 @@ using UnityEngine.InputSystem;
 ///  - 왼쪽 버튼 / 숫자키: 0 전체 보기, 1 ~ 3 공정으로 이동 (오빗이면 날아가고, 1인칭이면 그 공정 앞으로 순간이동)
 ///  - 오른쪽 패널: 고른 공정(1인칭이면 지금 서 있는 공정)의 설명·입력·출력과 공정 흐름
 ///  - 지붕: 1인칭에서는 보이고, 오빗에서는 숨겨 공장 안이 보이게 (R로 바꿈)
+///  - 위 가운데: 시뮬레이션 시각·속도(Space 멈춤, [ ] 느리게·빠르게)·흐름 숫자. 가까운 블록 위에 블록 번호
 /// </summary>
 public class ShipyardSiteHud : MonoBehaviour
 {
     [SerializeField] OrbitCamera orbit;
     [SerializeField] CameraModeSwitcher switcher;
     [SerializeField] CharacterController player;
+    [SerializeField] ShipyardSim sim;   // 비우면 같은 오브젝트에서 찾음
     [SerializeField] float flyDuration = 2f;
 
     [Header("전체 보기 (남쪽 위에서 북쪽 바다를 보며)")]
@@ -28,16 +30,21 @@ public class ShipyardSiteHud : MonoBehaviour
     [Header("이름표")]
     [Tooltip("공장 안 구역 이름표를 보여 줄 카메라 거리 (m)")]
     [SerializeField] float subLabelDistance = 280f;
+    [Tooltip("블록 번호를 보여 줄 카메라 거리 (m)")]
+    [SerializeField] float blockLabelDistance = 110f;
+
+    static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f };
 
     SiteStation selected;
     bool roofsInOrbit;
     int roofLayer = -1;
     Camera cam;
-    GUIStyle title, body, label, subLabel, button, small, panelBox;
+    GUIStyle title, body, label, subLabel, button, small, panelBox, blockLabel, speedButton;
 
     void Start()
     {
         roofLayer = LayerMask.NameToLayer(ShipyardSiteBuilder.RoofLayerName);
+        if (sim == null) sim = GetComponent<ShipyardSim>();
         StartCoroutine(ShowOverviewNextFrame());
     }
 
@@ -56,6 +63,13 @@ public class ShipyardSiteHud : MonoBehaviour
         for (int i = 0; i < ShipyardSiteLayout.Stations.Length && i < 9; i++)
             if (kb[Key.Digit1 + i].wasPressedThisFrame) Go(ShipyardSiteLayout.Stations[i]);
         if (kb.rKey.wasPressedThisFrame) roofsInOrbit = !roofsInOrbit;
+        if (sim != null)
+        {
+            // 1인칭에서 Space는 점프라서 멈춤은 오빗에서만
+            if (kb.spaceKey.wasPressedThisFrame && !IsFirstPerson) TogglePause();
+            if (kb.leftBracketKey.wasPressedThisFrame) StepSpeed(-1);
+            if (kb.rightBracketKey.wasPressedThisFrame) StepSpeed(+1);
+        }
     }
 
     void LateUpdate()
@@ -65,6 +79,21 @@ public class ShipyardSiteHud : MonoBehaviour
         bool show = IsFirstPerson || roofsInOrbit;
         int bit = 1 << roofLayer;
         cam.cullingMask = show ? cam.cullingMask | bit : cam.cullingMask & ~bit;
+    }
+
+    float lastSpeed = 5f;
+
+    void TogglePause()
+    {
+        if (sim.Speed > 0f) { lastSpeed = sim.Speed; sim.Speed = 0f; }
+        else sim.Speed = lastSpeed;
+    }
+
+    void StepSpeed(int dir)
+    {
+        int i = System.Array.IndexOf(Speeds, sim.Speed);
+        if (i < 0) i = 2;
+        sim.Speed = Speeds[Mathf.Clamp(i + dir, 0, Speeds.Length - 1)];
     }
 
     bool IsFirstPerson => switcher != null && switcher.Current == CameraModeSwitcher.Mode.FirstPerson;
@@ -122,10 +151,11 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.EndArea();
 
         if (panel != null) DrawPanel(panel);
+        if (sim != null) DrawSimBar();
 
         string help = IsFirstPerson
             ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 3 공정으로 순간이동"
-            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동";
+            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도";
         GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
     }
 
@@ -139,6 +169,9 @@ public class ShipyardSiteHud : MonoBehaviour
             foreach (var sub in s.SubAreas)
                 Tag(new Vector3(sub.At.x, 4f, sub.At.y), sub.Name, subLabel, subLabelDistance);
         }
+        if (sim != null)
+            foreach (var b in sim.Blocks)
+                if (b.Go != null) Tag(b.T.position + Vector3.up * (b.Height + 2.5f), b.Id, blockLabel, blockLabelDistance);
     }
 
     /// <summary>월드 점을 화면에 투영해 이름표를 그린다. 카메라 뒤이거나 maxDistance보다 멀면 안 그림</summary>
@@ -173,6 +206,12 @@ public class ShipyardSiteHud : MonoBehaviour
             for (int i = 0; i < names.Length; i++) names[i] = s.SubAreas[i].Name;
             GUILayout.Label("안 구역  " + string.Join(" → ", names), body);
         }
+        if (sim != null)
+        {
+            GUILayout.Space(8);
+            GUILayout.Label("<b>지금</b>", body);
+            foreach (var line in sim.StationStatus(s.No)) GUILayout.Label(line, small);
+        }
         GUILayout.Space(8);
         // 공정 흐름: 지금 공정은 굵게 표시
         var sb = new System.Text.StringBuilder();
@@ -186,6 +225,29 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.EndArea();
     }
 
+    /// <summary>위 가운데: 시각 · 속도 버튼 · 흐름 숫자</summary>
+    void DrawSimBar()
+    {
+        // 왼쪽 버튼(190)과 오른쪽 패널(최대 360) 사이에 둔다. 좁은 화면이면 아래쪽 도움말 위로
+        float left = 214f, right = Mathf.Min(360f, Screen.width * 0.35f) + 24f;
+        float w = Mathf.Min(560f, Screen.width - left - right);
+        Rect area = w >= 380f ? new Rect(left, 10, w, 80) : new Rect(12, Screen.height - 120, Mathf.Min(560f, Screen.width - 24f), 80);
+        GUILayout.BeginArea(area);
+        GUILayout.BeginVertical(panelBox);
+        GUILayout.BeginHorizontal();
+        GUILayout.Label($"<b>{sim.Clock}</b>", body, GUILayout.Width(120));
+        foreach (float sp in Speeds)
+        {
+            string text = sp == 0f ? "정지" : $"{sp:0}×";
+            bool on = Mathf.Approximately(sim.Speed, sp);
+            if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(44)) && !on) sim.Speed = sp;
+        }
+        GUILayout.EndHorizontal();
+        GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/3", small);
+        GUILayout.EndVertical();
+        GUILayout.EndArea();
+    }
+
     void MakeStyles()
     {
         title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, wordWrap = true };
@@ -193,6 +255,7 @@ public class ShipyardSiteHud : MonoBehaviour
         body = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true, richText = true };
         body.normal.textColor = new Color(0.92f, 0.92f, 0.9f);
         small = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true, richText = true };
+        small.normal.textColor = new Color(0.88f, 0.88f, 0.86f);
         button = new GUIStyle(GUI.skin.button) { fontSize = 14, alignment = TextAnchor.MiddleLeft, fixedHeight = 30, padding = new RectOffset(10, 6, 4, 4) };
 
         var bg = new Texture2D(1, 1);
@@ -205,5 +268,8 @@ public class ShipyardSiteHud : MonoBehaviour
         subLabel.normal.textColor = Color.white;
         panelBox = new GUIStyle(GUI.skin.box) { padding = new RectOffset(14, 14, 10, 12) };
         panelBox.normal.background = bg;
+        blockLabel = new GUIStyle(subLabel) { fontSize = 12, padding = new RectOffset(5, 5, 2, 2) };
+        blockLabel.normal.textColor = new Color(0.85f, 0.95f, 1f);
+        speedButton = new GUIStyle(GUI.skin.button) { fontSize = 13, fixedHeight = 24 };
     }
 }

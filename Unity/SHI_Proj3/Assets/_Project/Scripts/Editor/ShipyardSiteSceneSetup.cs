@@ -75,12 +75,14 @@ public static class ShipyardSiteSceneSetup
 
         var site = new GameObject("ShipyardSite");
         site.AddComponent<ShipyardSiteBuilder>();
+        var sim = site.AddComponent<ShipyardSim>();
         var hud = site.AddComponent<ShipyardSiteHud>();
         Set(hud, so =>
         {
             so.FindProperty("orbit").objectReferenceValue = orbit;
             so.FindProperty("switcher").objectReferenceValue = switcher;
             so.FindProperty("player").objectReferenceValue = cc;
+            so.FindProperty("sim").objectReferenceValue = sim;
         });
 
         EditorSceneManager.SaveScene(scene, ScenePath);
