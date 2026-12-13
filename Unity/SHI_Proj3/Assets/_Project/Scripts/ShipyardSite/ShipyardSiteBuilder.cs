@@ -21,6 +21,20 @@ public class ShipyardSiteBuilder : MonoBehaviour
 {
     [SerializeField] int seed = 20261211;
 
+    // 공정 장비 모델 (2026-12-13, 삼성중공업 장비 목록 yard_fleet): 메뉴 SHI/Shipyard Fleet/Use SHI Equipment In Site가 채운다. 비어 있으면 회색 상자
+    [Header("트랜스포터: shi_tp_400 (차대·데크로 나눈 메시)")]
+    [SerializeField] Mesh tpChassisMesh;
+    [SerializeField] Mesh tpDeckMesh;
+    [SerializeField] Material[] tpMaterials;
+    [Tooltip("모델 데크 윗면 높이 m (yard_fleet deck_h)")]
+    [SerializeField] float tpDeckHeight = 1.8f;
+    [Header("받침대: shi_support_set에서 잘라 낸 서포트 기둥 하나 (반목 포함)")]
+    [SerializeField] Mesh supportMesh;
+    [SerializeField] Material[] supportMaterials;
+    [Header("지게차: 강재 = shi_forklift_42 (대형 42톤급), 부재·패널 = shi_forklift_25")]
+    [SerializeField] GameObject forkliftSteelModel;
+    [SerializeField] GameObject forkliftPartsModel;
+
     Transform root, dyn;
     System.Random rng;
 
@@ -30,6 +44,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
     {
         public BridgeCrane Crane;
         public List<SiteTransporter> Transporters = new();
+        public List<SiteForklift> Forklifts = new();
         public Renderer[] CellLamps = new Renderer[4];
         public Transform Dynamic;
         public Material BlockPrimer, BlockPainted;   // 새 블록은 프라이머, 처음부터 적치장에 있던 블록은 도장색 (색 변화는 MaterialPropertyBlock)
@@ -80,7 +95,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         root.SetParent(transform, false);
         dyn = new GameObject("Dynamic").transform;
         dyn.SetParent(transform, false);
-        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(SiteBlock.Primer), BlockPainted = Mat(SiteBlock.Painted) };
+        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(Primer), BlockPainted = Mat(Painted) };
         rng = new System.Random(seed);
         roofLayer = LayerMask.NameToLayer(RoofLayerName);
         if (roofLayer < 0) roofLayer = 0;
@@ -107,7 +122,33 @@ public class ShipyardSiteBuilder : MonoBehaviour
             t.Home = SiteRoutes.Parking[i];
             Rig.Transporters.Add(t);
         }
+        MakeForklifts(dyn);
         if (Application.isPlaying) StaticBatchingUtility.Combine(root.gameObject);
+    }
+
+    // ───────────────────────── 지게차 ─────────────────────────
+
+    void MakeForklifts(Transform g)
+    {
+        if (forkliftSteelModel != null)
+            rig.Forklifts.Add(Forklift(g, "F1", forkliftSteelModel, SiteForkRoutes.SteelHome, 180f, SiteForkRoutes.SteelReach, SiteForkRoutes.SteelForkY));
+        if (forkliftPartsModel != null)
+            rig.Forklifts.Add(Forklift(g, "F2", forkliftPartsModel, SiteForkRoutes.PartsHome, -90f, SiteForkRoutes.PartsReach, SiteForkRoutes.PartsForkY));
+    }
+
+    static SiteForklift Forklift(Transform g, string name, GameObject model, Vector2 at, float yaw, float reach, float forkY)
+    {
+        var t = new GameObject($"Forklift {name}").transform;
+        t.SetParent(g, false);
+        t.SetPositionAndRotation(new Vector3(at.x, 0f, at.y), Quaternion.Euler(0f, yaw, 0f));
+#if UNITY_EDITOR
+        var m = Application.isPlaying ? Instantiate(model, t) : (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(model, t);
+#else
+        var m = Instantiate(model, t);
+#endif
+        m.name = model.name;
+        m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f));   // 모델의 −x(포크) → 앞 +z
+        return new SiteForklift { Name = name, Root = t, Reach = reach, ForkY = forkY };
     }
 
     public const string RoofLayerName = "Roof";
@@ -305,11 +346,87 @@ public class ShipyardSiteBuilder : MonoBehaviour
         Quaternion q = Quaternion.Euler(0f, s.Yaw, 0f);
         foreach (float side in new[] { -1f, 1f })
         {
+            if (supportMesh != null) { SupportPosts(g, s.Pos + q * new Vector3(side * SiteRoutes.SupportOffset, 0f, 0f), q); continue; }
             var b = Box(g, "Support", s.Pos + q * new Vector3(side * SiteRoutes.SupportOffset, SiteRoutes.StandTop / 2, 0f),
                 new Vector3(1f, SiteRoutes.StandTop, 6f), Ink);
             b.transform.rotation = q;
         }
     }
+
+    /// <summary>받침대 한 줄 = 서포트 기둥 2개 (줄 방향 ±2 m). 윗면(반목 위)이 StandTop이 되게 높이만 맞춘다</summary>
+    void SupportPosts(Transform g, Vector3 groundCenter, Quaternion q)
+    {
+        float top = supportMesh.bounds.max.y;
+        foreach (float dz in new[] { -2f, 2f })
+        {
+            var p = ModelPart(g, "Support", supportMesh, supportMaterials);
+            p.transform.SetPositionAndRotation(groundCenter + q * new Vector3(0f, 0f, dz), q);
+            p.transform.localScale = new Vector3(1f, SiteRoutes.StandTop / top, 1f);
+            AddBoxCollider(p);
+        }
+    }
+
+    /// <summary>트랜스포터 모델: 차대(바퀴·서스펜션)는 Root에 고정, 데크(상판·운전실)는 Deck에 붙어 오르내린다. 모델 길이 방향(x)을 차 진행 방향(z)으로 돌림</summary>
+    void TransporterModel(Transform root, Transform deck)
+    {
+        var ch = ModelPart(root, "Chassis", tpChassisMesh, tpMaterials);
+        ch.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+        var dk = ModelPart(deck, "DeckModel", tpDeckMesh, tpMaterials);
+        dk.transform.SetLocalPositionAndRotation(new Vector3(0f, SiteRoutes.DeckLow - tpDeckHeight, 0f), Quaternion.Euler(0f, 90f, 0f));
+    }
+
+    static GameObject ModelPart(Transform parent, string name, Mesh mesh, Material[] materials)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterials = materials;
+        return go;
+    }
+
+#if UNITY_EDITOR
+    /// <summary>
+    /// 구운 장면에서 장비만 모델로 바꾼다 (전체 다시 굽기 없이): 트랜스포터 3대의 회색 상자 → 차대·데크 모델,
+    /// 받침대 회색 상자(이름 Support, 1 × 1.6 × 6 m) → 서포트 기둥 2개. 바꾼 수 (트랜스포터, 받침대 줄)
+    /// </summary>
+    public (int transporters, int supportRows) ApplyEquipmentModels()
+    {
+        int nt = 0, ns = 0;
+        if (tpChassisMesh != null)
+            foreach (var t in rig.Transporters)
+            {
+                for (int i = t.Root.childCount - 1; i >= 0; i--) if (t.Root.GetChild(i) != t.Deck) DestroyImmediate(t.Root.GetChild(i).gameObject);
+                for (int i = t.Deck.childCount - 1; i >= 0; i--) DestroyImmediate(t.Deck.GetChild(i).gameObject);
+                TransporterModel(t.Root, t.Deck);
+                nt++;
+            }
+        var built = transform.Find("Built");
+        if (supportMesh != null && built != null)
+        {
+            var olds = new List<Transform>();
+            foreach (var x in built.GetComponentsInChildren<MeshFilter>(true))
+                if (x.name == "Support" && x.sharedMesh != null && x.sharedMesh.name == "Cube") olds.Add(x.transform);
+            foreach (var o in olds)
+            {
+                var ground = new Vector3(o.position.x, 0f, o.position.z);
+                SupportPosts(o.parent, ground, o.rotation);
+                DestroyImmediate(o.gameObject);
+                ns++;
+            }
+        }
+        return (nt, ns);
+    }
+
+    /// <summary>구운 장면의 지게차를 지우고 다시 만든다. 만든 대수</summary>
+    public int ApplyForklifts()
+    {
+        rig.Forklifts ??= new List<SiteForklift>();
+        foreach (var f in rig.Forklifts) if (f.Root != null) DestroyImmediate(f.Root.gameObject);
+        rig.Forklifts.Clear();
+        MakeForklifts(rig.Dynamic);
+        return rig.Forklifts.Count;
+    }
+#endif
 
     // ───────────────────────── 1 블록 생산 ─────────────────────────
 
@@ -399,8 +516,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
             Box(g, "WeldLeg", new Vector3(x, 2.25f, z - 6.5f), new Vector3(0.8f, 4.5f, 0.8f), Yellow);
             Box(g, "WeldLeg", new Vector3(x, 2.25f, z + 6.5f), new Vector3(0.8f, 4.5f, 0.8f), Yellow);
         }
-        PlaceBlock(g, new Vector3(a.center.x - 12f, 0.6f, a.yMax - 22f), 0f, "flat", Primer, 0.55f, true);
-        PlaceBlock(g, new Vector3(a.center.x + 12f, 0.6f, a.yMax - 22f), 0f, "curved", Primer, 0.55f, true);
+        // 장식용 회색 평·곡블록 2개는 뺐다 (2026-12-13): 블록은 Blender 실사 블록만 쓴다
     }
 
     /// <summary>대조립 베이: 조립 칸 2개 (받침대) + 비계 + 반출대</summary>
@@ -451,9 +567,9 @@ public class ShipyardSiteBuilder : MonoBehaviour
     {
         Rect a = s.Area;
         Slab(g, "Pad", a, 0f, 0.03f, new Color(0.6f, 0.58f, 0.53f), collider: false);
-        // 구역 선과 칸 받침대 (SiteRoutes: 구역 4열 × 2줄, 구역마다 3열 × 2줄 = 48칸). 블록은 ShipyardSim이 놓는다
-        foreach (var z in SiteRoutes.YardZones) Outline(g, z, ZoneLine);
-        foreach (var slot in SiteRoutes.YardSlots) Supports(g, slot);
+        // 적치장 하나 (구역 나눔 없음, 2026-12-13): 바깥 테두리 선만. 칸은 SiteRoutes가 정한 48칸 (통로 사이 4열 × 2줄 묶음, 묶음마다 3열 × 2줄).
+        // 칸에는 받침대가 없다: 블록은 바닥에 바로 놓인다 (ShipyardSim)
+        Outline(g, new Rect(a.xMin + 1f, a.yMin + 1f, a.width - 2f, a.height - 2f), ZoneLine);
     }
 
     /// <summary>
@@ -468,6 +584,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         var deck = new GameObject("Deck").transform;
         deck.SetParent(t, false);
         float top = SiteRoutes.DeckLow;
+        if (tpChassisMesh != null) { TransporterModel(t, deck); return new SiteTransporter { Root = t, Deck = deck }; }
         Box(deck, "DeckPlate", new Vector3(0f, top - 0.4f, 0f), new Vector3(6.5f, 0.8f, 22f), Yellow, local: true, collider: false);
         Box(deck, "Cab", new Vector3(-2.2f, top + 0.8f, 10f), new Vector3(1.8f, 1.6f, 2f), new Color(0.2f, 0.4f, 0.7f), local: true, collider: false);
         Box(deck, "Stripe", new Vector3(0f, top - 0.4f, -11.05f), new Vector3(6.5f, 0.5f, 0.1f), Ink, local: true, collider: false);

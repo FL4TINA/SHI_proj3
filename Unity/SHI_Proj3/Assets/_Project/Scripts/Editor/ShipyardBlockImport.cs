@@ -101,6 +101,82 @@ public class ShipyardBlockImport : AssetPostprocessor
         Debug.Log($"BlockShowcase: 블록 {placed}종 배치, {SiteScenePath} 저장");
     }
 
+    /// <summary>
+    /// ShipyardSite 적치장 정리 (2026-12-13): 구역 선 8개를 지우고 바깥 테두리 하나로, 처음 적치장 블록을
+    /// Blender 실사 블록 14종(하나씩)으로 바꾼다. ShipyardSim.blockModels를 채우고 SpawnInitialYard로 놓은 뒤 장면 저장.
+    /// 전체 다시 굽기(Tools/Shipyard Site/Bake Scene) 없이 적치장 부분만 고친다 (메시 에셋을 새로 만들지 않음).
+    /// </summary>
+    [MenuItem("SHI/Shipyard Blocks/Put Blocks In Stockyard")]
+    public static void PutBlocksInStockyard()
+    {
+        if (EditorApplication.isPlaying) { Debug.LogError("Play 중에는 안 됨"); return; }
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        var scene = EditorSceneManager.OpenScene(SiteScenePath, OpenSceneMode.Single);
+        var builder = Object.FindAnyObjectByType<ShipyardSiteBuilder>();
+        var sim = builder != null ? builder.GetComponent<ShipyardSim>() : null;
+        if (sim == null) { Debug.LogError("ShipyardSim이 없는 장면"); return; }
+
+        // 1) 구역 선 → 바깥 테두리 하나 (빌더 BlockYard와 같은 선)
+        Transform yardGroup = builder.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("03_"));
+        int removedLines = 0;
+        if (yardGroup != null)
+        {
+            var lines = yardGroup.Cast<Transform>().Where(t => t.name == "ZoneLine").ToList();
+            var template = lines.FirstOrDefault();
+            if (template != null)
+            {
+                var a = ShipyardSiteLayout.Stations.First(s => s.No == 3).Area;
+                var r = new Rect(a.xMin + 1f, a.yMin + 1f, a.width - 2f, a.height - 2f);
+                float y = template.position.y, w = 0.4f, h = template.localScale.y;
+                var specs = new[]
+                {
+                    (new Vector3(r.center.x, y, r.yMin), new Vector3(r.width, h, w)), (new Vector3(r.center.x, y, r.yMax), new Vector3(r.width, h, w)),
+                    (new Vector3(r.xMin, y, r.center.y), new Vector3(w, h, r.height)), (new Vector3(r.xMax, y, r.center.y), new Vector3(w, h, r.height)),
+                };
+                foreach (var (pos, size) in specs)
+                {
+                    var n = Object.Instantiate(template.gameObject, yardGroup);
+                    n.name = "ZoneLine";
+                    n.transform.SetPositionAndRotation(pos, Quaternion.identity);
+                    n.transform.localScale = size;
+                }
+                foreach (var l in lines) { Object.DestroyImmediate(l.gameObject); removedLines++; }
+            }
+        }
+
+        // 1-2) 빌더가 지었던 장식용 회색 평·곡블록(이름 "Block", 조립 공장 안)과 그 밑 받침목 지우기
+        int removedProps = 0;
+        var props = builder.GetComponentsInChildren<Transform>(true)
+            .Where(t => t.name == "Block" && t.GetComponent<MeshFilter>() != null && t.GetComponentInParent<SiteBlockInfo>() == null).ToList();
+        foreach (var p in props)
+        {
+            var pb = p.GetComponent<Renderer>().bounds;
+            pb.Expand(new Vector3(2f, 4f, 2f));
+            foreach (var s in p.parent.Cast<Transform>().Where(t => t.name == "Support" && pb.Contains(t.position)).ToList())
+            { Object.DestroyImmediate(s.gameObject); removedProps++; }
+            Object.DestroyImmediate(p.gameObject);
+            removedProps++;
+        }
+
+        // 2) 처음 적치장 블록 → 실사 블록 14종
+        var models = AssetDatabase.FindAssets("t:Model", new[] { ModelFolder.TrimEnd('/') })
+            .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<GameObject>).ToArray();
+        var so = new SerializedObject(sim);
+        var prop = so.FindProperty("blockModels");
+        prop.arraySize = models.Length;
+        for (int i = 0; i < models.Length; i++) prop.GetArrayElementAtIndex(i).objectReferenceValue = models[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+        int removedBlocks = 0;
+        foreach (var info in builder.Rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>(true)) { Object.DestroyImmediate(info.gameObject); removedBlocks++; }
+        sim.SpawnInitialYard(builder.Rig);
+        int placed = builder.Rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>(true).Length;
+
+        EditorUtility.SetDirty(sim);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"Stockyard: 장식 회색 블록·받침 {removedProps}개 지움, 구역 선 {removedLines}개 → 테두리 4개, 처음 블록 {removedBlocks}개 지움 → 실사 블록 {placed}개, {SiteScenePath} 저장");
+    }
+
     /// <summary>바닥에 눕힌 글자 (Pretendard). height = 글자 높이 m</summary>
     static void Label(string text, Vector3 pos, float height, Transform parent, TextAnchor anchor)
     {

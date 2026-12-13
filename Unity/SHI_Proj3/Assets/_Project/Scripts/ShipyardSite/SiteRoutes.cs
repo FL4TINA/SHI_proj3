@@ -12,6 +12,10 @@ public class SiteStand
     public Vector3 Pos;      // 블록 가운데 바닥 지점 (y = 0)
     public float Yaw;        // 트랜스포터가 여기 설 때 바라보는 방향 = 블록 방향 (블록 길이가 차 옆으로 가로놓임)
     public int Zone = -1;    // 적치장 구역 번호 (적치장 칸만)
+    /// <summary>받침대 없이 바닥에 바로 놓는 자리 (적치장 칸, 2026-12-13). 트랜스포터가 받침대 높이에서 블록을 떼고 빠진 뒤 블록을 바닥까지 내린다</summary>
+    public bool OnGround;
+    /// <summary>놓인 블록 바닥 높이</summary>
+    public float Top => OnGround ? 0f : SiteRoutes.StandTop;
 }
 
 /// <summary>트랜스포터가 다니는 길 그래프: 노드 = 교차점·받침대, 간선 = 직선 도로. 받침대 노드는 끝점으로만 쓰고 지나가지 않는다</summary>
@@ -94,7 +98,6 @@ public static class SiteRoutes
     public const float DeckLow = 1.4f;         // 트랜스포터 짐칸 윗면 (내림) — 받침대보다 낮아 밑으로 들어갈 수 있음
     public const float DeckHigh = 2.0f;        // 짐칸 윗면 (올림) — 블록을 받침대에서 0.4 m 띄움
     public const float SupportOffset = 4.5f;   // 받침대 두 줄이 차 가운데에서 옆으로 떨어진 거리 (짐칸 폭 6.5 m 밖)
-    public const float BlockScale = 0.75f;     // 움직이는 블록 크기 배율 (길이 9 ~ 15 m): 트랜스포터에 가로로 실어 통로를 지나도록
 
     public static readonly SiteGraph Graph = new();
     public static readonly List<SiteStand> Assembly = new(), PaintCells = new(), YardSlots = new();
@@ -204,7 +207,8 @@ public static class SiteRoutes
                         var slot = new SiteStand
                         {
                             Name = $"{(char)('A' + zone)}-{k + 1}{(south ? "S" : "N")}", Node = $"Y{zone}_{k}_{(south ? "S" : "N")}",
-                            Pos = new Vector3(x, 0f, z), Yaw = south ? 0f : 180f, Zone = zone,
+                            // 구역은 하나로 통합 (2026-12-13): Zone = 0. 칸 이름(A-1S …)은 계획 파일과 맞추려고 그대로 둔다
+                            Pos = new Vector3(x, 0f, z), Yaw = south ? 0f : 180f, Zone = 0, OnGround = true,
                         };
                         YardSlots.Add(slot);
                         g.Node(slot.Node, x, z, endpointOnly: true);

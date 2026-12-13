@@ -42,7 +42,9 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float hoistSpeed = 0.4f;
 
     [Header("적치장")]
-    [SerializeField, Range(0f, 1f)] float initialYardFill = 0.45f;
+    [Tooltip("블록 모델: Blender 실사 블록 FBX 14종 (Art/ShipyardBlocks/Models). 새 블록은 여기서 고르게 뽑고, 처음 적치장에는 종류마다 하나씩. 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard가 채운다")]
+    [UnityEngine.Serialization.FormerlySerializedAs("yardModels")]
+    [SerializeField] GameObject[] blockModels;
     [Tooltip("계획이 없을 때만: 적치율이 이 값을 넘으면 가장 오래 둔 블록을 반출")]
     [SerializeField, Range(0f, 1f)] float shipOutAbove = 0.6f;
 
@@ -82,12 +84,17 @@ public class ShipyardSim : MonoBehaviour
     public float Speed = 5f;
     public float SimTime { get; private set; }
     public int Made, PaintedCount, ShippedOut;
+    /// <summary>비·눈 오는 날은 공정 정지 (2026-12-13): 시계·납기는 흐르고, 조립·도장·크레인·트랜스포터·지게차는 그 자리에서 멈춘다</summary>
+    public bool WorkStop => weather != null && SiteWeather.StopsWork(weather.Current);
+    public float WorkStopTime { get; private set; }   // 날씨로 멈춘 시뮬레이션 초 누계
+    SiteWeather weather;
     public readonly List<SiteBlock> Blocks = new();
 
     float dt;
     System.Random rng;
     ShipyardSiteBuilder.SiteRig rig;
     BridgeCrane crane;
+    SiteForkliftRunner forklifts;
     int nextId = 1;
 
     // 자리마다 놓인 블록과 예약 상태
@@ -158,6 +165,7 @@ public class ShipyardSim : MonoBehaviour
         {
             if (info.Slot < 0 || info.Slot >= ny || slotBlock[info.Slot] != null) continue;
             var b = SiteBlock.From(info);
+            b.SetPaint(1f);   // 처음부터 적치장에 있는 블록은 도장 끝 (색은 장면에 저장되지 않아 Play 때 다시 칠함)
             if (planById.TryGetValue(info.Id, out var pb)) b.Due = pb.ship_out_min * 60f;
             b.YardTime = -(float)rng.NextDouble() * 7200f;
             b.State = $"적치 {SiteRoutes.YardSlots[info.Slot].Name}";
@@ -167,6 +175,8 @@ public class ShipyardSim : MonoBehaviour
         }
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
         StartCoroutine(CraneLoop());
+        forklifts = new SiteForkliftRunner(rig.Forklifts, () => dt);   // 강재·부재 운반 (지게차 2대)
+        foreach (var r in forklifts.Routines()) StartCoroutine(r);
         Ready = true;
     }
 
@@ -188,34 +198,45 @@ public class ShipyardSim : MonoBehaviour
     }
 
     /// <summary>
-    /// 적치장에 처음부터 있는 블록 (도장 끝, 칸의 initialYardFill 비율). 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨.
-    /// 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다
+    /// 적치장에 처음부터 있는 블록: Blender 실사 블록(blockModels) 종류마다 하나씩, 칸 48개에 고르게 흩어 놓는다.
+    /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
+    /// 처음 블록도 다른 블록처럼 반출된다
     /// </summary>
     public void SpawnInitialYard(ShipyardSiteBuilder.SiteRig r)
     {
-        var rnd = new System.Random(seed);
         int id = 1;
-        for (int i = 0; i < SiteRoutes.YardSlots.Count; i++)
+        int ny = SiteRoutes.YardSlots.Count;
+        var used = new HashSet<int>();
+        int nm = blockModels != null ? blockModels.Length : 0;
+        for (int k = 0; k < nm; k++)
         {
-            if (rnd.NextDouble() > initialYardFill) continue;
+            if (blockModels[k] == null) continue;
+            int i = Mathf.Min(ny - 1, Mathf.RoundToInt((k + 0.5f) * ny / nm));
+            while (used.Contains(i)) i = (i + 1) % ny;
+            used.Add(i);
             var st = SiteRoutes.YardSlots[i];
-            var b = SiteBlock.Create(r.Dynamic, $"B-{id++:000}", rnd, r.BlockPainted);
-            b.T.SetPositionAndRotation(st.Pos + Vector3.up * SiteRoutes.StandTop, Quaternion.Euler(0f, st.Yaw, 0f));
+            var b = SiteBlock.Create(r.Dynamic, $"B-{id++:000}", blockModels[k]);
+            b.SetPaint(1f);
+            b.T.SetPositionAndRotation(st.Pos + Vector3.up * st.Top, Quaternion.Euler(0f, st.Yaw, 0f));
             b.Go.GetComponent<SiteBlockInfo>().Slot = i;
         }
     }
 
-    /// <summary>새 블록 (조립 칸에서 프라이머색으로 시작). 계획이 있으면 번호·반출 시각·지정 칸을 계획에서</summary>
+    /// <summary>
+    /// 새 블록 (조립 칸에서 시작): Blender 실사 블록 14종 중 하나를 고르게 뽑는다 (평·곡블록 생성기는 쓰지 않음).
+    /// 계획이 있으면 번호·반출 시각·지정 칸을 계획에서
+    /// </summary>
     SiteBlock NewBlock(SiteStand at, SitePlanBlockDto pb)
     {
         string id = pb != null && !string.IsNullOrEmpty(pb.block_id) ? pb.block_id : $"B-{nextId++:000}";
-        var b = SiteBlock.Create(rig.Dynamic, id, rng, rig.BlockPrimer);
+        var b = SiteBlock.Create(rig.Dynamic, id, blockModels[rng.Next(blockModels.Length)]);
         if (pb != null)
         {
             b.Due = pb.ship_out_min * 60f;
             b.PlanSlot = string.IsNullOrEmpty(pb.yard_slot) ? null : pb.yard_slot;
         }
         b.T.SetPositionAndRotation(at.Pos + Vector3.up * SiteRoutes.StandTop, Quaternion.Euler(0f, at.Yaw, 0f));
+        b.SetPaint(0f);   // 조립 중: 강재(철판) 색
         b.BornTime = SimTime;
         Blocks.Add(b);
         return b;
@@ -224,8 +245,17 @@ public class ShipyardSim : MonoBehaviour
     void Update()
     {
         if (!Ready) return;
-        dt = Time.deltaTime * Speed;
-        SimTime += dt;
+        if (Metrics == null)   // Play 중 스크립트가 다시 컴파일되면 직렬화 안 되는 상태가 지워짐 → 오류를 쏟지 않고 멈춤
+        {
+            Ready = false;
+            Debug.LogWarning("ShipyardSim: Play 중 스크립트가 다시 컴파일되어 시뮬레이션 상태가 지워졌습니다. Play를 다시 시작하세요.");
+            return;
+        }
+        if (weather == null) weather = GetComponent<SiteWeather>();
+        float step = Time.deltaTime * Speed;
+        SimTime += step;
+        dt = WorkStop ? 0f : step;   // 공정은 dt로만 움직이므로 0이면 모두 멈춤
+        if (WorkStop) WorkStopTime += step;
         for (int i = 0; i < rig.Transporters.Count; i++)
             if (onTask.Contains(rig.Transporters[i])) Metrics.TaskTime[i] += dt;
         Metrics.Sample(SimTime, YardCount / (float)slotBlock.Length);
@@ -333,7 +363,7 @@ public class ShipyardSim : MonoBehaviour
             if (cellProgress[i] < 1f)
             {
                 cellProgress[i] = Mathf.Min(1f, cellProgress[i] + dt / paintTime);
-                b.SetColor(Color.Lerp(SiteBlock.Primer, SiteBlock.Painted, cellProgress[i]));
+                b.SetPaint(cellProgress[i]);
                 b.State = $"도장 중 {cellProgress[i]:P0}";
                 SetLamp(i, LampWork);
                 if (cellProgress[i] >= 1f) { PaintedCount++; b.WaitSince = SimTime; }
@@ -536,18 +566,34 @@ public class ShipyardSim : MonoBehaviour
         onTask.Add(t);
         string dest = task.To != null ? task.To.Name : "안벽 (탑재)";
         t.State = $"{task.Block.Id} 가지러 {task.From.Name}";
-        yield return Drive(t, SiteRoutes.Graph.Path(t.Node, task.From.Node));
+        var toFrom = SiteRoutes.Graph.Path(t.Node, task.From.Node);
+        if (task.From.OnGround && toFrom != null && toFrom.Count >= 2)
+        {
+            // 바닥에 놓인 블록: 칸 앞 통로까지 가는 동안 블록을 받침대 높이로 올리고, 다 올라가면 밑으로 들어간다
+            var raise = MoveBlockY(task.Block, SiteRoutes.StandTop);
+            yield return Drive(t, toFrom.GetRange(0, toFrom.Count - 1));
+            yield return raise;
+            yield return Drive(t, toFrom.GetRange(toFrom.Count - 2, 2));
+        }
+        else yield return Drive(t, toFrom);
         t.State = $"{task.Block.Id} 싣는 중";
         yield return Deck(t, up: true, task.Block);
         task.OnPicked?.Invoke();
         task.Block.State = $"운반 중 → {dest}";
         t.State = $"{task.Block.Id} → {dest}";
         string to = task.To != null ? task.To.Node : SiteRoutes.OutNode;
-        yield return Drive(t, SiteRoutes.Graph.Path(t.Node, to));
+        var toDest = SiteRoutes.Graph.Path(t.Node, to);
+        yield return Drive(t, toDest);
         if (task.To != null)
         {
             t.State = $"{task.Block.Id} 내리는 중";
             yield return Deck(t, up: false, task.Block);
+            if (task.To.OnGround && toDest != null && toDest.Count >= 2)
+            {
+                // 받침대 없는 칸: 통로로 빠져나온 뒤 블록을 바닥까지 내린다
+                yield return Drive(t, SiteRoutes.Graph.Path(t.Node, toDest[toDest.Count - 2]));
+                MoveBlockY(task.Block, task.To.Top);
+            }
         }
         else
         {
@@ -568,6 +614,29 @@ public class ShipyardSim : MonoBehaviour
         yield return Drive(t, SiteRoutes.Graph.Path(t.Node, t.Home));
         t.State = "대기";
         t.Busy = false;
+    }
+
+    readonly Dictionary<SiteBlock, Coroutine> blockMoves = new();
+    const float GroundLiftSpeed = 0.4f;   // 바닥 칸에서 블록이 오르내리는 속도 m/s (시뮬레이션 시간)
+
+    /// <summary>블록 바닥을 높이 y까지 천천히 옮긴다 (바닥 칸 놓기·들기). 같은 블록에 먼저 걸린 이동은 멈춘다</summary>
+    Coroutine MoveBlockY(SiteBlock b, float y)
+    {
+        if (blockMoves.TryGetValue(b, out var old) && old != null) StopCoroutine(old);
+        var c = StartCoroutine(BlockY(b, y));
+        blockMoves[b] = c;
+        return c;
+    }
+
+    IEnumerator BlockY(SiteBlock b, float y)
+    {
+        while (b.Go != null && !Mathf.Approximately(b.T.position.y, y))
+        {
+            var p = b.T.position;
+            b.T.position = new Vector3(p.x, Mathf.MoveTowards(p.y, y, GroundLiftSpeed * dt), p.z);
+            yield return null;
+        }
+        blockMoves.Remove(b);
     }
 
     /// <summary>
@@ -684,6 +753,10 @@ public class ShipyardSim : MonoBehaviour
                 lines.Add($"천장 크레인: {crane.State}");
                 lines.Add("반출대: " + (transferBlock != null ? $"{transferBlock.Id} {transferBlock.State}" : transferIncoming ? "블록 들어오는 중" : "비어 있음"));
                 lines.Add($"조립 시작 누계 {Made}");
+                if (rig.Forklifts != null)
+                    foreach (var f in rig.Forklifts) lines.Add($"지게차 {f.Name}: {f.State}");
+                if (forklifts != null)
+                    lines.Add($"강판 {forklifts.SteelDelivered} · 부재 {forklifts.PartsDelivered} · 패널 {forklifts.PanelsDelivered}회 운반");
                 break;
             case 2:
                 for (int i = 0; i < cellBlock.Length; i++)

@@ -8,6 +8,8 @@ using UnityEngine.InputSystem;
 ///  - 왼쪽 버튼 / 숫자키: 0 전체 보기, 1 ~ 3 공정으로 이동 (오빗이면 날아가고, 1인칭이면 그 공정 앞으로 순간이동)
 ///  - 오른쪽 패널: 고른 공정(1인칭이면 지금 서 있는 공정)의 설명·입력·출력과 공정 흐름
 ///  - 지붕: 1인칭에서는 보이고, 오빗에서는 숨겨 공장 안이 보이게 (R로 바꿈)
+///  - 날씨 버튼 (W로 차례로 바꿈): 맑음·흐림·비·안개·눈, 달력 = 날짜마다 거제 실제 기록 (SiteWeather). 비·눈이면 공정 정지
+///  - 위 달력 (C로 켜고 끔): 이번 달 날짜마다 날씨 색, 오늘 테두리, 계절(장마·태풍철·겨울)
 ///  - 위 가운데: 시뮬레이션 시각·속도(Space 멈춤, [ ] 느리게·빠르게)·흐름 숫자. 가까운 블록 위에 블록 번호
 ///  - 왼쪽 아래 지표 패널 (M으로 켜고 끔): 적치율 그래프, 트랜스포터 거리·가동률, 대기·리드타임·반출 지연,
 ///    칸 고르기 규칙 버튼(누르면 처음부터 다시) + 규칙별 비교 표. 값은 모두 SiteMetrics에서
@@ -37,18 +39,22 @@ public class ShipyardSiteHud : MonoBehaviour
 
     static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f, 300f };
     static bool showMetrics = true;   // 다시 시작해도 유지
+    static bool showCalendar = true;
     float buttonsBottom = 300f;       // 왼쪽 버튼 아래 끝 (지표 패널을 그 밑에서 시작)
 
     SiteStation selected;
     bool roofsInOrbit;
     int roofLayer = -1;
     Camera cam;
-    GUIStyle title, body, label, subLabel, button, small, panelBox, blockLabel, speedButton;
+    SiteWeather weather;
+    GUIStyle title, body, label, subLabel, button, small, panelBox, blockLabel, speedButton, calendarDay;
 
     void Start()
     {
         roofLayer = LayerMask.NameToLayer(ShipyardSiteBuilder.RoofLayerName);
         if (sim == null) sim = GetComponent<ShipyardSim>();
+        weather = GetComponent<SiteWeather>();
+        if (weather == null) weather = gameObject.AddComponent<SiteWeather>();
         StartCoroutine(ShowOverviewNextFrame());
     }
 
@@ -68,6 +74,13 @@ public class ShipyardSiteHud : MonoBehaviour
             if (kb[Key.Digit1 + i].wasPressedThisFrame) Go(ShipyardSiteLayout.Stations[i]);
         if (kb.rKey.wasPressedThisFrame) roofsInOrbit = !roofsInOrbit;
         if (kb.mKey.wasPressedThisFrame) showMetrics = !showMetrics;
+        if (kb.cKey.wasPressedThisFrame) showCalendar = !showCalendar;
+        if (kb.wKey.wasPressedThisFrame && !IsFirstPerson && weather != null)   // 1인칭에서는 W가 걷기
+        {
+            if (weather.Calendar) weather.Set(SiteWeather.Kind.Clear);
+            else if (weather.Current == SiteWeather.Kind.Snow) weather.SetCalendar();
+            else weather.Set(weather.Current + 1);
+        }
         if (sim != null)
         {
             // 1인칭에서 Space는 점프라서 멈춤은 오빗에서만
@@ -154,6 +167,7 @@ public class ShipyardSiteHud : MonoBehaviour
         if (GUILayout.Button(IsFirstPerson ? "오빗 보기 (Tab)" : "1인칭 걷기 (Tab)", button)) switcher.Toggle();
         if (!IsFirstPerson && GUILayout.Button(roofsInOrbit ? "지붕 숨기기 (R)" : "지붕 보이기 (R)", button)) roofsInOrbit = !roofsInOrbit;
         if (sim != null && GUILayout.Button(showMetrics ? "지표 숨기기 (M)" : "지표 보기 (M)", button)) showMetrics = !showMetrics;
+        if (weather != null) DrawWeatherButtons();
         if (Event.current.type == EventType.Repaint) buttonsBottom = 12f + GUILayoutUtility.GetLastRect().yMax;
         GUILayout.EndArea();
 
@@ -168,6 +182,84 @@ public class ShipyardSiteHud : MonoBehaviour
             ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 3 공정으로 순간이동"
             : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표";
         GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
+    }
+
+    /// <summary>날씨 버튼: 맑음 흐림 / 비 안개 / 눈 + 달력(실제 기록)</summary>
+    void DrawWeatherButtons()
+    {
+        GUILayout.Space(6);
+        GUILayout.BeginVertical(panelBox);
+        GUILayout.Label($"<b>날씨: {SiteWeather.Names[(int)weather.Current]}" + (weather.Calendar ? " (달력)" : "") + (IsFirstPerson ? "" : "  · W") + "</b>", small);
+        for (int row = 0; row < 3; row++)
+        {
+            GUILayout.BeginHorizontal();
+            for (int i = row * 2; i < row * 2 + 2 && i < SiteWeather.Names.Length; i++)
+            {
+                bool on = !weather.Calendar && (int)weather.Current == i;
+                if (GUILayout.Toggle(on, SiteWeather.Names[i], speedButton) && !on) weather.Set((SiteWeather.Kind)i);
+            }
+            if (row == 2 && GUILayout.Toggle(weather.Calendar, "달력", speedButton) && !weather.Calendar) weather.SetCalendar();
+            GUILayout.EndHorizontal();
+        }
+        GUILayout.Label("<color=#BBBBBB>비·눈 = 공정 정지 · 달력 = 거제 실제 기록</color>", small);
+        GUILayout.EndVertical();
+    }
+
+    // 달력 칸 색: 맑음·흐림·비·안개·눈
+    static readonly Color[] WeatherColors =
+    {
+        new(0.95f, 0.78f, 0.25f), new(0.6f, 0.63f, 0.67f), new(0.27f, 0.52f, 0.85f), new(0.82f, 0.83f, 0.85f), new(0.93f, 0.96f, 1f),
+    };
+    static readonly string[] WeekDays = { "일", "월", "화", "수", "목", "금", "토" };
+
+    /// <summary>위 달력: 시간 막대 아래. 이번 달 날짜마다 날씨 색, 오늘은 흰 테두리, 지난 날은 흐리게. 제목에 날짜·계절</summary>
+    void DrawCalendar(Rect simBar)
+    {
+        var today = weather.Today;
+        var first = new System.DateTime(today.Year, today.Month, 1);
+        int days = System.DateTime.DaysInMonth(today.Year, today.Month);
+        int lead = (int)first.DayOfWeek;
+        int rows = (lead + days + 6) / 7;
+        const float cw = 30f, ch = 20f;
+        float w = cw * 7 + 16f, h = 46f + 18f + rows * (ch + 2f) + 20f;
+        float x = simBar.x, y = simBar.yMax + 6f;
+        if (x + w > Screen.width - 12f) x = Screen.width - 12f - w;
+        GUI.Box(new Rect(x, y, w, h), GUIContent.none, panelBox);
+        string season = SiteWeather.Season(today);
+        GUI.Label(new Rect(x + 8, y + 4, w - 16, 22), $"<b>{today:yyyy-MM-dd} ({WeekDays[(int)today.DayOfWeek]})</b>  {season}", small);
+        var kind = SiteWeather.DayWeather(today);
+        GUI.Label(new Rect(x + 8, y + 24, w - 16, 20),
+            $"오늘 {SiteWeather.Names[(int)weather.Current]}" + (weather.Calendar ? "" : $" (기록 {SiteWeather.Names[(int)kind]})") +
+            (SiteWeather.StopsWork(weather.Current) ? " · <color=#FFB74D>공정 정지</color>" : ""), small);
+        float gy = y + 46f;
+        for (int i = 0; i < 7; i++)
+            GUI.Label(new Rect(x + 8 + i * cw, gy, cw, 18), $"<color={(i == 0 ? "#FF8A80" : "#BBBBBB")}>{WeekDays[i]}</color>", small);
+        gy += 18f;
+        var old = GUI.color;
+        for (int d = 1; d <= days; d++)
+        {
+            int cell = lead + d - 1;
+            var r = new Rect(x + 8 + (cell % 7) * cw, gy + (cell / 7) * (ch + 2f), cw - 2f, ch);
+            var date = new System.DateTime(today.Year, today.Month, d);
+            var c = WeatherColors[(int)SiteWeather.DayWeather(date)];
+            if (date < today.Date) c = Color.Lerp(c, new Color(0.2f, 0.2f, 0.2f), 0.55f);
+            GUI.color = c;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            if (date == today.Date)
+            {
+                GUI.color = Color.white;
+                GUI.DrawTexture(new Rect(r.x - 2, r.y - 2, r.width + 4, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(r.x - 2, r.yMax, r.width + 4, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(r.x - 2, r.y, 2, r.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(r.xMax, r.y, 2, r.height), Texture2D.whiteTexture);
+            }
+            GUI.color = old;
+            bool dark = c.grayscale > 0.6f;
+            GUI.Label(r, $"<color={(dark ? "#222222" : "#FFFFFF")}>{(SiteWeather.IsRecorded(date) ? "" : "*")}{d}</color>", calendarDay);
+        }
+        GUI.color = old;
+        float ly = gy + rows * (ch + 2f) + 2f;
+        GUI.Label(new Rect(x + 8, ly, w - 16, 18), "<color=#F2C640>■</color>맑음 <color=#9AA1AB>■</color>흐림 <color=#4585D9>■</color>비 <color=#EEF5FF>■</color>눈 · C", small);
     }
 
     void DrawLabels()
@@ -242,7 +334,8 @@ public class ShipyardSiteHud : MonoBehaviour
         // 왼쪽 버튼(190)과 오른쪽 패널(최대 360) 사이에 둔다. 좁은 화면이면 아래쪽 도움말 위로
         float left = 214f, right = Mathf.Min(360f, Screen.width * 0.35f) + 24f;
         float w = Mathf.Min(560f, Screen.width - left - right);
-        Rect area = w >= 380f ? new Rect(left, 10, w, 80) : new Rect(12, Screen.height - 120, Mathf.Min(560f, Screen.width - 24f), 80);
+        float h = sim.WorkStop ? 100f : 80f;
+        Rect area = w >= 380f ? new Rect(left, 10, w, h) : new Rect(12, Screen.height - 40 - h, Mathf.Min(560f, Screen.width - 24f), h);
         GUILayout.BeginArea(area);
         GUILayout.BeginVertical(panelBox);
         GUILayout.BeginHorizontal();
@@ -254,9 +347,11 @@ public class ShipyardSiteHud : MonoBehaviour
             if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(sp >= 100f ? 50 : 44)) && !on) sim.Speed = sp;
         }
         GUILayout.EndHorizontal();
+        if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 공정 정지 중</b></color> (멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
         GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/3", small);
         GUILayout.EndVertical();
         GUILayout.EndArea();
+        if (showCalendar && weather != null) DrawCalendar(area);
     }
 
     /// <summary>왼쪽 아래 지표 패널: 계획·규칙·지표·적치율 그래프·비교 표</summary>
@@ -354,5 +449,6 @@ public class ShipyardSiteHud : MonoBehaviour
         blockLabel = new GUIStyle(subLabel) { fontSize = 12, padding = new RectOffset(5, 5, 2, 2) };
         blockLabel.normal.textColor = new Color(0.85f, 0.95f, 1f);
         speedButton = new GUIStyle(GUI.skin.button) { fontSize = 13, fixedHeight = 24 };
+        calendarDay = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, fontSize = 11, wordWrap = false };
     }
 }
