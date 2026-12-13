@@ -207,32 +207,36 @@ public class ShipyardSim : MonoBehaviour
 #endif
     }
 
+    /// <summary>모양 번호(1 ~ 14) → Blender 모델 (이름 Blk_01_… 순)</summary>
+    GameObject ModelOf(int shapeId)
+    {
+        string prefix = $"Blk_{shapeId:00}_";
+        foreach (var m in blockModels) if (m != null && m.name.StartsWith(prefix)) return m;
+        return null;
+    }
+
     /// <summary>
-    /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸 75개를 모두 Blender 실사 블록(blockModels 14종)으로 채운다.
-    /// 14종을 돌아가며 쓰되 섞어서 놓아(seed 고정) 이웃 칸이 같은 종류로 몰리지 않게 한다 → 종류마다 5 ~ 6개.
+    /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸을 모두 채운다. 크기·모양은 팀 크기 카탈로그(BlockCatalog)대로.
+    /// 앞 14칸(섞은 순서)은 모양 14종을 하나씩 (크기 코드는 그 모양에 허용된 것 중에서), 나머지는 카탈로그 비율대로 뽑는다. 시드 고정.
     /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
     /// 처음 블록도 다른 블록처럼 반출된다 (꽉 찬 동안 새 블록은 반출로 칸이 빌 때까지 기다림)
     /// </summary>
     public void SpawnInitialYard(ShipyardSiteBuilder.SiteRig r)
     {
-        var models = new List<GameObject>();
-        if (blockModels != null) foreach (var m in blockModels) if (m != null) models.Add(m);
-        if (models.Count == 0) return;
+        if (blockModels == null || blockModels.Length == 0) return;
         int ny = SiteRoutes.YardSlots.Count;
-        // 종류 순서: 14종을 한 바퀴씩 섞어 이어 붙임 → 어느 종류도 다른 종류보다 2개 이상 많지 않음
-        var order = new List<GameObject>(ny);
         var pick = new System.Random(seed + 101);
-        while (order.Count < ny)
+        var slots = new List<int>();
+        for (int i = 0; i < ny; i++) slots.Add(i);
+        for (int k = slots.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (slots[k], slots[x]) = (slots[x], slots[k]); }
+        for (int n = 0; n < ny; n++)
         {
-            var round = new List<GameObject>(models);
-            for (int k = round.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (round[k], round[x]) = (round[x], round[k]); }
-            if (order.Count > 0 && round[0] == order[order.Count - 1]) (round[0], round[round.Count - 1]) = (round[round.Count - 1], round[0]);
-            order.AddRange(round);
-        }
-        for (int i = 0; i < ny; i++)
-        {
+            int i = slots[n];
+            var p = n < BlockCatalog.Shapes.Length ? BlockCatalog.SampleForShape(BlockCatalog.Shapes[n].Id, pick) : BlockCatalog.Sample(pick);
+            var model = ModelOf(p.Shape.Id);
+            if (model == null) continue;
             var st = SiteRoutes.YardSlots[i];
-            var b = SiteBlock.Create(r.Dynamic, $"B-{i + 1:000}", order[i]);
+            var b = SiteBlock.Create(r.Dynamic, $"B-{i + 1:000}", model, p);
             b.SetPaint(1f);
             b.T.SetPositionAndRotation(st.Pos + Vector3.up * st.Top, Quaternion.Euler(0f, st.Yaw, 0f));
             b.Go.GetComponent<SiteBlockInfo>().Slot = i;
@@ -240,13 +244,14 @@ public class ShipyardSim : MonoBehaviour
     }
 
     /// <summary>
-    /// 새 블록 (조립 칸에서 시작): Blender 실사 블록 14종 중 하나를 고르게 뽑는다 (평·곡블록 생성기는 쓰지 않음).
+    /// 새 블록 (조립 칸에서 시작): 팀 크기 카탈로그(BlockCatalog)로 크기 코드·모양을 뽑아 Blender 모델을 그 크기로 늘인다 (평·곡블록 생성기는 쓰지 않음).
     /// 계획이 있으면 번호·반출 시각·지정 칸을 계획에서
     /// </summary>
     SiteBlock NewBlock(SiteStand at, SitePlanBlockDto pb)
     {
         string id = pb != null && !string.IsNullOrEmpty(pb.block_id) ? pb.block_id : $"B-{nextId++:000}";
-        var b = SiteBlock.Create(rig.Dynamic, id, blockModels[rng.Next(blockModels.Length)]);
+        var p = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
+        var b = SiteBlock.Create(rig.Dynamic, id, ModelOf(p.Shape.Id) ?? blockModels[0], p);
         if (pb != null)
         {
             b.Due = pb.ship_out_min * 60f;

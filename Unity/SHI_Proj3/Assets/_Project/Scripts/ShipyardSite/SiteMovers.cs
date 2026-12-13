@@ -1,8 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// 움직이는 블록 하나 (2026-12-13부터 Blender 실사 블록만: Art/ShipyardBlocks/Models의 FBX 14종, 실제 크기).
-/// 오브젝트 구조: 블록 이름(B-001)에 SiteBlockInfo, 그 밑에 FBX 모델 (길이 방향이 트랜스포터 진행 방향 = 로컬 z가 되도록 90° 돌림).
+/// 움직이는 블록 하나 (2026-12-13부터 Blender 실사 블록만: Art/ShipyardBlocks/Models의 FBX 14종 = 모양).
+/// 크기는 팀 크기 카탈로그(BlockCatalog, 7종)에서 뽑아 모델을 늘인다 (Create 참고).
+/// 오브젝트 구조: 블록 이름(B-001)에 SiteBlockInfo → Size → FBX 모델 (길이 방향이 트랜스포터 진행 방향 = 로컬 z).
 /// 색: 도장 재질 슬롯(BK_Paint_*)은 조립 때 강재(철판) 색으로 시작해, 도장이 끝나면 Blender 모델의 원래 색이 된다 (MaterialPropertyBlock).
 /// 용접·마킹 재질은 처음부터 원래 색
 /// </summary>
@@ -23,25 +24,76 @@ public class SiteBlock
 
     public static readonly Color Steel = new(0.33f, 0.35f, 0.37f);   // 도장 전 강재 색: 흑피(밀스케일) 철판의 어두운 회청색
 
-    /// <summary>모델(FBX 프리팹) 하나로 블록을 만든다. 편집 모드(굽기)에서는 프리팹 연결을 유지한다</summary>
-    public static SiteBlock Create(Transform parent, string id, GameObject model)
+    /// <summary>
+    /// 눕혀 놓는 모양 (2026-12-13): 곡면이 큰 선수(11)·선미(12)는 세우지 않고 옆으로 눕힌다 (모델 길이 축 x를 중심으로 90°).
+    /// 방향은 옆으로 눕힌 두 자세 중 무게중심이 낮은 쪽 (선수 −90°: 6.8 m, 선미 +90°: 6.7 m)
+    /// </summary>
+    public static Quaternion Lie(int shapeId) => shapeId switch
+    {
+        11 => Quaternion.Euler(-90f, 0f, 0f),
+        12 => Quaternion.Euler(90f, 0f, 0f),
+        _ => Quaternion.identity,
+    };
+
+    /// <summary>
+    /// 블록 하나 만들기: 모델(FBX 프리팹)을 크기 카탈로그 값(pick)에 맞춰 늘인다. 편집 모드(굽기)에서는 프리팹 연결을 유지한다.
+    /// 구조: 블록(B-001, SiteBlockInfo) → Size (크기 맞춤 배율, 회전 없음) → 모델 (길이 방향이 로컬 z가 되게 90° + 눕히기).
+    /// 길이(긴 변) L → 로컬 z (트랜스포터 진행 방향), 폭 B → 로컬 x, 높이 → y. 바닥 가운데가 블록 원점
+    /// </summary>
+    public static SiteBlock Create(Transform parent, string id, GameObject model, BlockCatalog.Pick pick)
     {
         var go = new GameObject(id);
         go.transform.SetParent(parent, false);
+        var size = new GameObject("Size").transform;
+        size.SetParent(go.transform, false);
 #if UNITY_EDITOR
-        var m = Application.isPlaying ? Object.Instantiate(model, go.transform)
-            : (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(model, go.transform);
+        var m = Application.isPlaying ? Object.Instantiate(model, size)
+            : (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(model, size);
 #else
-        var m = Object.Instantiate(model, go.transform);
+        var m = Object.Instantiate(model, size);
 #endif
         m.name = model.name;
-        m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f));
-        float top = 0f;
-        foreach (var r in m.GetComponentsInChildren<Renderer>()) top = Mathf.Max(top, r.bounds.max.y);
+        m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f) * Lie(pick.Shape.Id));
+
+        // 원래 크기 (블록 로컬 축 기준) → 배율
+        var nat = LocalBounds(go.transform);
+        size.localScale = new Vector3(pick.Type.B / nat.size.x, pick.Height / nat.size.y, pick.Type.L / nat.size.z);
+        var fit = LocalBounds(go.transform);
+        size.localPosition = new Vector3(-fit.center.x, -fit.min.y, -fit.center.z);   // 바닥 가운데를 원점으로
+
         var info = go.AddComponent<SiteBlockInfo>();
         info.Id = id;
-        info.Height = top - go.transform.position.y;
+        info.Height = pick.Height;
+        info.SizeCode = pick.Type.Code;
+        info.ShapeId = pick.Shape.Id;
+        info.ShapeName = pick.Shape.Name;
+        info.Curved = pick.Shape.Curved;
+        info.LengthM = pick.Type.L;
+        info.WidthM = pick.Type.B;
+        info.HeightM = pick.Height;
+        info.WeightT = pick.WeightT;
         return From(info);
+    }
+
+    /// <summary>블록 로컬 좌표로 본 렌더러 전체 상자 (블록 회전·배율과 무관하게 정확: 메시 꼭짓점 8개씩 변환)</summary>
+    static Bounds LocalBounds(Transform root)
+    {
+        var toLocal = root.worldToLocalMatrix;
+        bool first = true;
+        var b = new Bounds();
+        foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            var mb = mf.sharedMesh.bounds;
+            var m = toLocal * mf.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                var c = new Vector3((i & 1) == 0 ? mb.min.x : mb.max.x, (i & 2) == 0 ? mb.min.y : mb.max.y, (i & 4) == 0 ? mb.min.z : mb.max.z);
+                var w = m.MultiplyPoint3x4(c);
+                if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w);
+            }
+        }
+        return b;
     }
 
     /// <summary>장면에 있는 블록 오브젝트(구운 것 포함)를 감싼다</summary>

@@ -87,7 +87,7 @@ public class SiteGraph
 /// <summary>
 /// 블록이 오가는 자리와 길 (ShipyardSiteLayout 좌표에 맞춤). 빌더는 여기 받침대 위치에 받침대를 짓고, 시뮬레이션은 이 그래프로 길을 찾는다.
 ///
-///   조립 칸 2 (대조립 베이, 크레인 전용) → 반출대 TR (생산 공장 동문 안) → 도장 셀 C1 ~ C4 → 적치장 칸 75 → 안벽 OUT (탑재로 반출)
+///   조립 칸 2 (대조립 베이, 크레인 전용) → 반출대 TR (생산 공장 동문 안) → 도장 셀 C1 ~ C4 → 적치장 칸 52 → 안벽 OUT (탑재로 반출)
 ///   트랜스포터 대기 자리 P1 ~ P3 (남쪽 외곽 도로 밖)
 ///
 /// 도로 노드: 생산·도장 사이 길 x −2.5, 도장 동쪽 길 x 86, 큰길 z 131, 남쪽 도로 z −1, 안벽 도로 z 285,
@@ -154,14 +154,19 @@ public static class SiteRoutes
         }
 
         // 적치장 (2026-12-13): 울타리 출입구는 남·북 각각 양끝 세로 통로 2개뿐 → 모든 칸을 울타리 안 통로에서 들어간다.
-        //  z (남 → 북): 1줄 | 통로 A | 2줄 3줄 | 통로 B | 4줄 5줄 | 통로 C   (등 맞댄 두 줄 사이 1 m, 위아래 남는 폭은 반씩)
-        //  x: 양끝 세로 통로 2개(큰길 ↔ 통로 A·B·C ↔ 안벽 도로) 사이에 15열, 칸 간격 16 m (가장 넓은 블록 15 m)
-        //  블록 길이(z)는 가장 긴 것 18 m → 줄 깊이 18 m. 5줄 × 15열 = 75칸 (130 m 폭에 통로에서 다 들어갈 수 있는 최대)
-        const float rowDepth = 18f, backGap = 1f, laneW = 10f, pitch = 16f;
-        const int yardCols = 15;
+        // 칸 크기는 팀 크기 카탈로그(BlockCatalog)의 가장 큰 블록 + 사방 여유 1 m: 깊이 20 + 2 = 22 m(길이, z) × 폭 16 + 2 = 18 m(x).
+        // 통로 폭 8 m (트랜스포터 차폭 5 ~ 6 m + 양옆 1 m, 팀 가정).
+        //  z (남 → 북): 1줄 | 통로 A | 2줄 3줄 | 통로 B | 4줄   (4줄 × 22 + 통로 2 × 8 = 104 m, 남는 폭은 위아래 반씩)
+        //   5줄은 통로가 하나 더 필요해 130 m에 들어가지 않는다 (5 × 22 + 3 × 8 = 134 m)
+        //  x: 양끝 세로 통로 2개(큰길 ↔ 통로 A·B ↔ 안벽 도로) 사이에 13열, 칸 간격 18 m → 4줄 × 13열 = 52칸
+        // 칸이 가장 큰 블록에 맞춰져 있어 작은 블록이 놓이면 칸 안에 빈 땅이 남는다 (크기별 빈칸 채우기는 팀 적치 최적화의 몫)
+        float margin = BlockCatalog.MarginDefault;
+        float rowDepth = BlockCatalog.MaxLength + 2f * margin, laneW = BlockCatalog.LaneWidth, pitch = BlockCatalog.MaxWidth + 2f * margin;
+        const float backGap = 0f;   // 여유가 칸 깊이에 들어 있어 등 맞댄 두 줄 사이는 0
+        int yardCols = Mathf.FloorToInt((yard.width - 2f * laneW) / pitch);
         YardZones.Add(yard);
-        // 남 → 북 순서: 'R' 줄, 'L' 통로, 'G' 등 맞댄 틈
-        const string seq = "RLRGRLRGRL";
+        // 남 → 북 순서: 'R' 줄, 'L' 통로
+        const string seq = "RLRRLR";
         float used = 0f;
         foreach (char ch in seq) used += ch == 'R' ? rowDepth : ch == 'L' ? laneW : backGap;
         float zCur = yard.yMin + (yard.height - used) / 2f;

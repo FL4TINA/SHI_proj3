@@ -178,7 +178,7 @@ public class ShipyardBlockImport : AssetPostprocessor
     }
 
     /// <summary>
-    /// 처음 적치장 블록만 다시 놓기 (2026-12-13): 장면에 저장된 적치장 블록을 지우고 SpawnInitialYard로 모든 칸(지금 75개)을 Blender 블록으로 채운 뒤 장면 저장.
+    /// 처음 적치장 블록만 다시 놓기 (2026-12-13): 장면에 저장된 적치장 블록을 지우고 SpawnInitialYard로 모든 칸(지금 52개)을 Blender 블록으로 채운 뒤 장면 저장.
     /// 구역 선·장비는 건드리지 않는다
     /// </summary>
     [MenuItem("SHI/Shipyard Blocks/Refill Stockyard")]
@@ -194,8 +194,8 @@ public class ShipyardBlockImport : AssetPostprocessor
         foreach (var info in builder.Rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>(true)) { Object.DestroyImmediate(info.gameObject); removed++; }
         sim.SpawnInitialYard(builder.Rig);
         var placed = builder.Rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>(true);
-        var kinds = placed.Select(i => i.GetComponentsInChildren<Transform>(true).Skip(1).FirstOrDefault()?.name ?? "?").GroupBy(n => n)
-            .OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}");
+        var kinds = placed.GroupBy(i => $"{i.ShapeId:00} {i.ShapeName}").OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")
+            .Concat(new[] { "\n크기: " + string.Join(", ", placed.GroupBy(i => i.SizeCode).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) });
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log($"Stockyard refill: 블록 {removed}개 지움 → {placed.Length}개 놓음, {SiteScenePath} 저장\n" + string.Join(", ", kinds));
