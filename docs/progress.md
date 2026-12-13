@@ -1,94 +1,72 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-10
+마지막 갱신: 2026-12-14
+
+**지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
+CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기준이고, 조선소 쪽 기준은 이 문서와 코드 안의 표(`ShipyardSiteLayout`, `SiteRoutes`, `Core/BlockCatalog`)다.
+물류센터 작업 기록은 아래 「이전 기록: 물류센터」에 그대로 둔다.
+
+문서 순서: 1 가상 조선소 (D 최신 → A ~ C · 합성 데이터) → 2 환경 · Git · 작업 방식 → 3 이전 기록: 물류센터
 
 ---
 
-## 지금 상태와 다음 할 일 (2026-12-08)
+## 1. 가상 조선소 (지금 작업)
 
-### 12-05 ~ 12-08에 한 것 (모두 `P10_Demo`, 브랜치 `setup/unity-project`)
+단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → **D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
 
-| 커밋 | 내용 |
-|---|---|
-| e248932 | 팀 설정서 규격: 1020×1020 양면 5단 선반, Geek+ P500R AGV |
-| 1676dc1 | 보관 구역 레인만 1인칭 보행, 사람 근처 AGV 정지 |
-| c501a37, 54a8901 | Blender 로봇팔 6마디(`SK_RobotArm`), 컨베이어·펜스·검수 아치 모델 |
-| cf028d6 ~ 8bc0529 | 컨베이어 ↔ 입고·피킹 스테이션 연결, 스테이션 작업자(토트 ↔ 선반 칸) |
-| 437bc3f | AGV 충돌 해결: 일방통행 레인망(`LaneNetwork`) + 앞 2.4 m 예약 |
-| e4efc5d | **입고 흐름**: 도크 → 컨베이어 → 검수 아치(확신도 경고) → 토트 → AGV가 선반 호출 → 칸에 넣음 (`InboundFeeder`, `ConveyorLine`) |
-| 1351fac | **출고 흐름**: 주문 피킹 → 토트 → 포장 → 출고 확인 → 로봇팔 적재 (`OutboundFlow`, `IParcelFeed`, mock `packing.json`·`loading_RC-10.json`) |
-| c97cd82 | 처리량 약 3배: 스테이션 대기 칸 3개, AGV 8대, 작업 연속 배정. 16.5분(4배속) 측정: 포장 16건, 피킹 41, 입고 17, 겹침 0, 강제 통과 0 |
+### D — 블렌더 블록·장비·날씨·적치장 (2026-12-13)
 
-- **GitHub에 안 올린 커밋 5개** (437bc3f ~ c97cd82). 웹 데모(p10)도 그 전 상태. 새 흐름의 WebGL 프레임은 아직 확인 안 함
-- Play 테스트 요령: Play 들어간 뒤 `Application.runInBackground = true`(창이 포커스 없으면 멈춤), `Time.timeScale = 4`
+장면 `Assets/_Project/Scenes/ShipyardSite.unity`. 코드 `Scripts/ShipyardSite/`, 에디터 메뉴 `Scripts/Editor/`. 이 날 커밋 순서: `4a7377f` → `43a1247` → `7e48d7d` → `954f812` → `fa8e5a7` → `83206fa` → `5a853dc` (푸시 안 함)
 
-### 팀 자료 (12-08)
+#### 한 것
+1. **장비 전시 (FleetPark)**: 조선 3사 장비 FBX 39종(HD현대 12 · 삼성 17 · 한화 10, Blender `yard_fleet.py` 출력) → `Art/ShipyardFleet/Models/`, 메뉴 `SHI/Shipyard Fleet/Place In Shipyard Site`. **Play 때는 숨김** (`ShipyardSim.hideInPlay` = `FleetPark`, 에디터에서는 보임). 이미지 5,000장 만들 때 조선소 현장만 나오게 하려는 것
+2. **블록 = Blender 모델 14종만** (`Art/ShipyardBlocks/Models/Blk_01 ~ 14`). 예전 회색 평·곡블록 생성과 장식 블록은 없앰. 적치장 옆 `BlockShowcase`에 14종 견본(이름표) — 전시용
+   - 색: 조립 중에는 강재색(`SiteBlock.Steel`), 도장 진행에 따라 모델 원래 색으로 (`BK_Paint_*` 슬롯만, MaterialPropertyBlock)
+3. **공정 장비를 삼성중공업 모델로**: 트랜스포터 `shi_tp_400`(차대·데크 나눔, 데크만 오르내림), 받침대 = `shi_support_set` 기둥. 크레인·갠트리는 모델이 없어 그대로. 목록·근거 [shipyard-equipment-swap.md](shipyard-equipment-swap.md), 메뉴 `SHI/Shipyard Fleet/Use SHI Equipment In Site`
+4. **대형 지게차 2대** (`SiteForklifts.cs`): F1 `shi_forklift_42` 강재 야적 → 절단 베이, F2 `shi_forklift_25` 부재 → 소조립 → 대조립. 연출이라 지표에 영향 없음
+5. **날씨** (`SiteWeather.cs`, HUD 왼쪽 버튼, W 키): 맑음·흐림·비·안개·눈 + **달력** 모드(기본)
+   - 달력: 시간 막대 아래 이번 달 달력(C 키), 날짜마다 거제 실제 기록 — 기상청 ASOS 거제(294) 1,838일을 하루 한 글자(C/O/R/S)로 `SiteWeatherRecord.cs`에 넣음. 기록 밖 날짜는 그 달 비율로 뽑음. 1일차 = **2024-06-18** (6/22부터 장마 비). 계절 이름(장마 6/19 ~ 7/26 등)은 평년 기준 가정 `TODO(팀 확정)`
+   - **비·눈 = 공정 정지** (`ShipyardSim.WorkStop`): 시계·납기는 흐르고 장비는 그 자리에서 멈춤 → 비 오는 날만큼 반출이 늦어짐. 실내 공정(조립·도장·지게차)도 같이 멈춤
+   - 안개는 관측 기록이 없어 달력에는 안 나옴 (버튼으로만). 사용자가 날씨 자료를 다시 조사 중
+   - 기록 만드는 스크립트: 저장소 [`tools/weather/`](../tools/weather/README.md) (`weather_daily_kma.py` → `make_site_weather_record.py`, 원본 `Downloads/거제 장평동 5년치 날씨 통계 (1).html`은 저장소에 없음, 읽기만). 다시 만들면 `SiteWeatherRecord.cs`만 교체
+6. **크기 카탈로그** (`Core/BlockCatalog.cs`): 팀 문서 「테트리스 블록 7종 · 야적장 배치 최적화용 블록 크기 정의」 v1.0 (`Downloads/테트리스_블록_크기_정의.html`, `block_catalog.json`)
+   - 블록 = 크기 코드 7종(B12x10 ~ B20x16, 2 m 배수, 비율 17/6/7/18/12/12/28 %) + 모양 14종(= 모델 번호, 코드별 허용 목록). 높이 기준 ± 0.3 m, 곡면 + 1 m, 2 ~ 5 m. 중량 = 면적 × 0.576 ~ 0.633 t/m²
+   - `SiteBlock.Create(parent, id, model, pick)`: 블록 → `Size`(배율) → 모델. 길이 L → 로컬 z(트랜스포터 진행 방향), 폭 B → x. `SiteBlockInfo`에 코드·모양·치수·중량 기록 (영상 정답용)
+   - 20만 번 뽑아 문서 비율과 일치 확인, 장면 블록 52개 치수 오차 0 cm
+   - **선수(11)·선미(12)는 옆으로 눕힘** (`SiteBlock.Lie`, 사용자 선택). 높이 상한 5 m 때문에 꽤 납작해짐. 눕히면 위에서 본 비율이 바뀌어 문서의 허용 코드(세운 모델 기준)와 12 % 넘게 차이 나는 코드가 있음 → 팀에 알릴 것
+7. **적치장 배치** (`SiteRoutes.cs`): 48 → 90 → 75 → **52칸**으로 바뀜. 지금: 칸 = 가장 큰 블록 + 사방 여유 1 m = 22(z) × 18(x) m, 통로 8 m. z: 1줄 | 통로 A | 2·3줄 | 통로 B | 4줄 (5줄은 134 m 필요, 적치장 깊이 130 m), x: 양끝 세로 통로 사이 13열. 모든 칸이 울타리 안 통로에서 바로 들어감. 칸 이름 `A-01` ~ `D-13`
+   - 처음 적치장은 **꽉 채움**: 14종을 하나씩 + 나머지는 카탈로그 비율 (시드 고정). 메뉴 `SHI/Shipyard Blocks/Refill Stockyard`
+   - 작은 블록이 놓이면 칸 안에 빈 땅이 남음 (크기별 빈칸 채우기는 팀 적치 최적화의 몫)
+8. **적치장 울타리** (`Editor/ShipyardYardFence.cs`, 메뉴 `SHI/Shipyard Site/Fence Stockyard`): 높이 2 m 철창(기둥·가로대 메시 + 창살 알파 텍스처), 출입구는 남·북 각각 양끝 세로 통로 2개(폭 9 m)만. 막힌 구간 BoxCollider → 1인칭으로 못 넘음
+9. Play 중 스크립트가 다시 컴파일되면 시뮬레이션이 오류를 쏟지 않고 멈추고 경고 한 줄 ("Play를 다시 시작")
 
-- 팀 「시뮬레이션 환경 설정」 https://claude.ai/artifact/Nc5Am9A3XmJSf2xXgiXNkf — 텍스트로 받으면 「운영 규칙」「AI·평가」 본문이 빠진다. **브라우저로 화면을 직접 볼 것**
-- 모델 보고서 PDF 「물류공간 예측 프로젝트 — 전처리부터 산출물까지」: 입고 중분류 80%·대분류 89%, 치수 MAPE 긴 변 4% / 중간 5% / 두께 18.5% / 부피 22%. 출고는 분류 불가, 치수는 규격 상자 109종 반복
-- 질문 문서 「대시보드 ↔ 모델·배치 엔진 연결 질문」 https://claude.ai/artifact/VTbTW2bSSyVXLMkp4KnGL9 (Q1~Q13)
-- **팀 답변 zip** `C:\Users\samsung\Downloads\dashboard_handoff_2026-12-08.zip` — JSON은 저장소 `data/team/2026-12-08/`에 넣음 (xlsx·사진 제외). Q1~Q8 답 + 데이터:
-  - `items_inbound.json` 1,014개 / `items_outbound.json` 1,034개 예측 (물품 JSON, 필드 추가만: `category_minor`, `category_name`, `dims_spread_cm`, `n_images`, `name`, `item_folder`, 정답 `dims_true_cm`·`category_true`·`category_minor_true`)
-  - `category` = 폴더 번호 1~11(04 없음). 출고는 `category`·`confidence`·`category_minor`·`category_name`이 `null`, `item_id` = 바코드
-  - `box_sizes.json` 규격 상자 109종 B001~B109 (12×11×5.3 ~ 70×50×50 cm), 분류 이름 표, 샘플 사진 20개, 물품 단위 xlsx 2개
-  - 확신도 기준 0.6 유지 (경고 25%, 경고 물품 정확도 42% vs 통과 92%)
-  - 치수 90% 분위 배수: 긴 변 ×1.056, 중간 ×1.074, 짧은 ×1.16. 진열은 설정서 여유(간격 2.5 cm, 위 8 cm)만으로 약 90% 들어맞음. 포장 상자 고르기는 세 변 모두 여유 필요 (×1.1·×1.15·×1.3 → 89%)
-  - Q9~Q13(배치 엔진)은 아직 답 없음
+#### 칸 배치·블록을 바꾼 뒤 다시 실행할 메뉴 (순서대로)
+1. `SHI/Shipyard Blocks/Refill Stockyard` — 적치장 블록 다시 채우기
+2. `SHI/Shipyard Site/Fence Stockyard` — 울타리 (통로 위치를 따라감)
+- 장면 전체 다시 굽기(`Tools ▸ Shipyard Site ▸ Bake Scene`)를 하면 울타리·장비 교체·블록이 지워지므로 그 뒤에 `Use SHI Equipment In Site` → 위 두 메뉴를 다시
 
-### 냉동 구역 (2026-12-09, 팀 PDF 「냉동 구역 Unity 구현 가이드」)
+#### 확인 결과 (Play, 300×, 08:00 → 약 11:50)
+- 52칸 100 %에서 시작해 반출 17개, 빈 칸은 도장 끝난 블록이 다시 채움, 겹침 0, 모든 칸 도달 가능, 경로가 울타리를 가로지르지 않음, 오류 0
+- 콘솔의 "PlayerLoop internal function has been called recursively"는 MCP 스크린샷 도구(`ScreenshotUtility.cs`)에서 나는 것 (프로젝트 코드 아님)
 
-| 커밋 | 내용 |
-|---|---|
-| 85ade40 | 구역별 `GridZone`(상온 360칸, 냉동 24칸), 구역마다 레인·`StorageController` |
-| 4eeab25 | mock: 냉동 SKU 8종 F- 선반에, 주문을 상온·보냉 택배로 나눔(보냉 상자 F1~F6), 15주문·17택배(보냉 7)·적재율 46.6 % |
-| (이번) | 장면: 냉동실·전실·창구 벽·보냉 포장대·냉동 컨베이어, 냉동 AGV 2대·작업자 2명. 흐름: 냉동 입고(창구 토트로 바로), 보냉 택배 피킹 → 포장 → 출고 컨베이어 합류(계획 순서 유지) |
+#### 다음 할 일 / 정할 것
+1. **블록 생산일정 생성기** (사용자가 정리 요청, 아직 안 만듦): 탑재일에서 거꾸로 일정 짜기 → 일정 규칙 → 적치 우선순위. 기본값으로 만들지 사용자 결정 대기
+2. 이미지 5,000장 생성: Play 화면(현장만)에서 찍기. 카메라 범위를 사용자가 표시한 영역(생산·도장 공장 + 적치장)에 맞추기, 영상 정답에 `SiteBlockInfo`의 크기 코드·모양 쓰기. 문서: 해치 코밍 구멍도 블록 마스크로 칠함, `footprint_area_m2`는 실제 윤곽
+3. 팀에 확인: 데크하우스(14) 학습용 / test_ood 전용 (`BlockCatalog` TODO), 눕힌 선수·선미의 허용 크기 코드
+4. 날씨 자료 다시 조사 후 `SiteWeatherRecord.cs` 다시 만들기 (안개 포함 여부). 방법은 [tools/weather/README.md](../tools/weather/README.md)
+5. 계획 JSON(`site_plan.json`)의 블록 번호(B-0xx)가 처음 적치장 블록 번호(B-001 ~ B-052)와 겹칠 수 있음 → 번호 체계 정리
+6. 트랜스포터가 8 m 통로에서 제자리 회전할 때 화면상 옆 블록과 겹쳐 보임 (시뮬레이션은 충돌 검사 없음)
 
-- Play 4배속 약 11분: 검수 40, 입고 34, 피킹 16, 포장 10, 출고 확인 9, 보냉 택배 7개 롤테이너 적재, 구역 이탈 0, 오류 0
-- 대시보드: 카드 6번 「구역 이탈」(구역 밖 AGV·선반 수, `StorageController.OutOfZoneCount`), 단계 8 「냉동 창구·보냉 포장」(냉동 AGV 상태, 보냉 택배 목록), 관제(7) 줄에 이탈 경고
-- 냉동 입고 도크: 처음엔 오른쪽 벽(x 32, fc13660, `setup/unity-project`). 브랜치 `feature/cold-dock-front`에서 **앞벽 맨 오른쪽(x 30.8)으로 옮김** → 도크가 모두 앞벽 한 줄(U자 유지), 냉동품은 로봇셀 옆 통로의 냉동 입고 컨베이어(스캐너 아치에서 검수)로 전실까지 약 15 m. 입고 창구가 오른쪽(29.4), 피킹 창구가 포장대 쪽(26.4)
-- **B안** (브랜치 `feature/cold-center`): 냉동 도크를 없애고 **입고 도크를 같이 씀**. 냉동실·전실을 입고·출고 사이 앞벽 가운데(x −9.4 ~ 9.4, z 0 ~ 13.5)로 옮김. 냉동품은 같은 검수 아치를 지나 입고 컨베이어 z 11.5에서 분기 컨베이어로 갈라져 전실 입고 창구(왼쪽)로 가고, 보냉 택배는 피킹 창구(오른쪽) → 보냉 포장대 → 냉동 컨베이어로 출고 컨베이어 시작에 일자로 합류. 창구가 보관 구역 +z 쪽이라 `GridZone`에 방향 `Dir`(−1 = z로 뒤집힘)을 추가 (레인 방향·랙 180°·작업자 자리·불빛 막대가 따라감). 세 안(오른쪽 벽 / 앞벽 맨 오른쪽 / 가운데) 중 하나를 골라 합칠 예정
-- **2층안** (브랜치 `feature/cold-upstairs`, B안에서 갈라짐, 피드백 "냉동창고는 2층처럼 다른 곳에 따로"): B안 냉동실·전실을 그대로 2층(바닥 4.5 m)으로 올림. `GridZone.FloorY`(실행 중 칸·경로·정차 칸·주차 높이), 화물 리프트 2대(`CargoLift`, 입고 1층→2층 / 출고 2층→1층, 한 번에 하나 4 s), 1층 기둥·계단(25단)·전실 바닥 구멍. AGV 사람 감지는 다른 층(높이 차 2.5 m 초과)을 무시. 1인칭에 Space 점프(1 m) 추가
-- **2층 전용 층안** (브랜치 `feature/cold-floor2`, 2층안에서 갈라짐, 피드백 "리프트로 올리지 말고 층 하나를 냉동 전용으로"): 리프트·분기·합류 없음. 2층(바닥 6 m) 전체가 냉동 전용으로 1층과 같은 x, z에 입고 컨베이어 → 검수 → 냉동실(창구 (∓8, 17.6), `Dir` +1) → 피킹 → 보냉 포장 → 출고 확인 → 로봇팔 `arm-2` → 롤테이너 `RC-10-F` → 2층 출고 도크. 트럭은 오른쪽 램프로 2층 데크(앞벽 밖)에 붙는다. `InboundFeeder`·`OutboundFlow`는 층마다 하나(`floorY`, 토트 이름), mock은 적재 계획을 둘로(`loading_RC-10-F.json`, 보냉 10개 적재율 37.9 %). 2층 것은 레이어 `Floor2` + `FloorView`(보는 층이 1층이면 2층을 안 그림, 오빗 F 키로 층 이동, 1인칭은 발 높이로). 사람 계단은 왼쪽 벽 안쪽 32단. AGV 예약은 다른 층 AGV를 무시
-  - Play 4배속 약 8분: 두 롤테이너 각자 적재(RC-10 6/11, RC-10-F 6/10 진행 중), 교착 0, 구역 이탈 0, 오류 0. 계단으로 2층(y 6.08)까지 걸어 올라감 확인
-- 월드 라벨은 보는 층 것만 (2층 작업장 이름표 6개 추가, `CenterLayout.Floor2Labels`)
-- UI 피드백 반영 (12-09): 조작 패널 "보기" 줄로 상단·왼쪽 패널·미니맵 켜고 끔, 배치 결과 패널 제목 줄에 "접기", 문제 카드(배치 실패·구역 이탈, Level.Bad) 빨간 깜빡임 경고등(상단을 끄면 "상단" 버튼이 깜빡임), 입고 검수 카드 클릭 → 확신도 경고 목록(낮은 순) 펼침, 미니맵 "크게"(화면 가운데 큰 창), 넘치는 글자는 줄바꿈(SKU 이름·안내 글·카드 제목 등), 1인칭에서 마우스 휠 버튼 = 커서 보이기
-- 경고 예시 (12-09, `ScenarioPanel`, 조작 패널 "경고 예시"): 배치 실패 3종 = 예시 롤테이너 `RollContainer_EX` (4, 0, 6)가 `loading_EX-1 ~ 3.json` 재생 (겹침 10 cm / 90° 회전으로 깊이 20 cm 밖 / 4층 180 cm 높이 초과), 그동안 카드가 예시 롤테이너를 따라감(`Dashboard.SetLoading`), 걸린 상자는 빨갛게. 구역 이탈 3종 = `StorageController.SpawnStray`가 빨간 경고등 단 고장 AGV를 구역 밖으로 몰고 감 (상온 레인 이탈 1건 / 선반 든 채 2건 / 냉동 AGV 냉동실 밖 1건), `OutOfZoneCount`가 그대로 셈. "정상으로"로 모두 치움
-- 남은 것: 웹 빌드 프레임 확인, 냉동 안 중 하나로 정해 브랜치 합치기, 대시보드 단계 8 문구·카드가 2층 흐름을 다 보여 주는지 확인
+#### 커밋하지 않는 것 (조선소 작업 기준)
+- `Assets/_Project/Art/ShipyardSite/Materials/Site_*.mat` 변경(우리가 안 바꿈), `Models/*.blend`, `Assets/Settings/Build Profiles/Web1.asset`, `Unity/SHI_Proj3/Captures/`, `Assets/_Recovery/`, `data/yard_synth_v2.zip`, `warehouse_priority_datasets/`, `docs/*.png`, 외부 에셋 폴더
+- 데이터 폴더 `D:\삼성중공업 가상 블럭 야적장 배치 프로젝트 가상 데이터\`는 읽기만 (우리 출력은 `yard_synth_v2_assets\`만). Downloads 파일은 `python -I` 스크립트로 데이터로만 읽음
 
-### 실사 느낌 1단계: 조명 굽기 + 반질한 바닥 (2026-12-10, 브랜치 `feature/realistic-look`)
+### A ~ C와 합성 데이터 (2026-12-10 ~ 12-11)
 
-- 바닥 `M_FloorDark` → 새 텍스처 `T_FloorPolished` (색) / `_N` (노멀) / `_MS` (매끄러움 = 알파). 파이썬으로 만든 이음매 없는 16 m 한 장(2048 px): 얼룩, 타이어 자국, 4 m 줄눈. 매끄러움 평균 0.75 (얼룩·줄눈은 덜 반질)
-- `CenterGraybox.BuildLighting()`: 1층 천장(슬래브 밑) 선형 LED 판 10 × 7개 + 판마다 Rect area light(Baked 전용, 실행 비용 0), 라이트 프로브 704개(층마다 높이 0.6·2.4 m, 4 m 간격), 반사 프로브 층마다 하나(상자 투영)
-- `TiledBoxUv`가 라이트맵용 UV2도 만듦(면 6개를 실제 크기 비율로 펼침). FBX(컨베이어·롤러·펜스·코너·검수 아치)는 임포트 설정 Generate Lightmap UVs 켬
-- 조명 설정 `P10_Demo_Lighting.lighting`: Baked GI만, GPU 라이트매퍼, 2 texel/m, 2048, 방향성 없음, AO 1.5 m
-- `FloorView`: 카메라가 1층 천장(5.7 m)보다 낮으면 Floor2(슬래브·윗벽)를 그려서 하늘 대신 천장이 보이고, 해 밝기를 20 %로 낮춤. 위에서 보는 오빗은 예전 그대로
-- **그레이박스를 다시 지으면(Build Graybox) 조명도 다시 굽는다** (Lighting 창 ▸ Generate Lighting, 약 2~3분)
+D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), 블록은 회색 평·곡블록 → Blender 모델 14종 + 크기 코드 7종, 받침대·트랜스포터는 삼성 모델. 아래는 그때 기록 그대로
 
-### 실사 느낌 2단계: PBR 머티리얼 (2026-12-10)
-
-- 텍스처는 모두 코드로 만든다: `Editor/ProceduralTextures.cs` 메뉴 **Tools/Art/Generate PBR Textures (실사)** (시드 고정, 다시 돌리면 같은 그림). 세트마다 색 / `_N` 노멀 / `_MS` (R 금속성, A 매끄러움)
-  - `FloorPolished` 16 m (1단계 파이썬 버전을 C#으로 옮김), `WallSheet` 6 m (골 1 m, 밑동 70 cm 때, 세로 물때. 세로 6 m = 층 높이), `PaintedMetal` 2 m (오렌지 필·흠집·때), `Belt` 1 m (고무 오돌토돌·먼지), `Parcel_N/_MS` (T_Parcel에 맞춘 골판지 결, 라벨은 덜 거칠게)
-- 머티리얼 적용: `Editor/RealisticMaterials.cs` 메뉴 **Tools/Art/Apply Realistic Materials** (표 하나에 머티리얼별 텍스처 세트·한 장 크기·매끄러움). 칠한 강철은 MS 맵(금속성 0), 맨 금속(롤테이너·선반 프레임·리프트)은 색·노멀만
-- `Editor/BoxUvPostprocessor.cs`: UV 없이 내보낸 FBX(선반, AGV, 로봇팔 마디 등)에 임포트할 때 상자 투영 UV(1 UV = 1 m)를 만든다. UV가 이미 있는 메시는 그대로
-- 머티리얼을 바꾸면 조명을 다시 굽는다
-
-### 실사 느낌 3단계: 후처리 색감 (2026-12-10)
-
-- 장면의 전역 Volume `PostFX` → 프로필 `Art/Rendering/VP_Center.asset`. 값은 `Editor/PostFxPreset.cs` 메뉴 **Tools/Art/Apply Post FX (실사)** 한 곳에서 정한다
-- 톤매핑 Neutral → **ACES** (밝은 곳을 부드럽게 눌러 사진 같은 대비), 노출 +0.3, 대비 15, 채도 −6, 화이트밸런스 +2, 그림자 아주 옅게 푸르고 어둡게
-- 블룸 문턱 0.8, 세기 0.8: 천장 LED 패널(발광 4)에만 빛번짐. 하얀 바닥·벽은 문턱 아래라 번지지 않는다. 비네트 0.24
-- 색 항목(톤매핑·색 조정·화이트밸런스·그림자/밝은 부분)은 색보정 LUT 하나로 합쳐져 비용이 같다. 화면 패스를 더하는 건 블룸·비네트뿐 (WebGL 프레임은 아직 확인 안 함)
-
-### 냉동 2층 제거 (2026-12-10, main)
-
-- 사용자 결정: 냉동 2층 전용 층을 통째로 뺀다. 위 「냉동 구역」 기록은 지난 경과로 남겨 둔다 (이전 구현은 `9f4d0da`, 브랜치 `feature/cold-floor2`)
-- 지운 것: 냉동실·2층 도크·트럭 데크·램프·계단, `StorageGrid.Freezer`, `ColdPackSpec`, 냉동 머티리얼 6개·`SM_GtpRack_Freezer`, `loading_RC-10-F.json`, 장면의 2층 오브젝트 7개(냉동 AGV 컨트롤러, 작업자 2, `arm-2`, `RC-10-F`, 2층 입고·출고 흐름), 대시보드 단계 8, 경고 예시 「냉동 AGV 냉동실 밖」(→ 「주차 자리 지나침」으로 교체)
-- 남긴 것: 2층 슬래브는 1층 천장이자 조명 굽기의 지붕이라 **지붕**으로 남김 (`CenterLayout.RoofY` 6, `CeilingY` 5.7). 레이어 `Floor2` → `Roof`, `FloorView` → `RoofView` (F 키·층 판정 없이, 카메라가 천장보다 높으면 지붕을 숨김). `GridZone`(구역 계산)과 「구역 이탈」 카드는 상온 구역 하나로 그대로
-- mock 다시 생성: 냉동품은 진열·주문에서 뺌 (`cold` 필드는 팀 형식이라 유지). SKU 80 · 선반 17 · 주문 10 · RC-10 적재율 14.3 %
-- 조명 다시 구움 (지붕 계단 구멍이 메워지고 2층 물체가 빠짐)
-
-### 조선소 블록 배치 시험 (2026-12-10, 브랜치 `feature/shipyard-blocks`)
+#### 조선소 블록 배치 시험 (2026-12-10, 브랜치 `feature/shipyard-blocks`)
 - 주제 후보: 물류 대신 조선소 블록 데이터. 데이터는 저장소 안 `warehouse_priority_datasets/`(커밋 안 함): OGC 2026 대회(작업장 bay에 다각형 층 블록 배치 + 일정), 상하이 이송 일정, Mendeley 실제 블록 치수
 - `Scripts/Shipyard/`: `ShipyardDto`(대회 JSON 그대로, Newtonsoft로 읽음), `ShipyardData`(StreamingAssets/shipyard 로딩), `BlockGeometry`(층 다각형 → 귀 자르기 삼각 분할 → 층 쌓은 메시, 층 높이 3 m 가정), `BaySchedule`(배치 결과 + 대회 목적함수 지연·불균형·선호 손실 + 외접 사각형 겹침 검사 + 대회 풀이 형식으로 내보내기), `GreedyBaySolver`(EDD 순, 들어올 수 있는 날부터 하루씩 늦추며 아래 왼쪽 자리), `ShipyardPlayer`(날짜 재생, 크레인처럼 내려오고 올라감, 색: 작업 중 적갈색·반출 대기 노랑·지연 빨강)
 - 장면 `_Project/Scenes/Shipyard.unity`, 문제 `StreamingAssets/shipyard/example_B2_b10.json`(대회 예제, 블록 10개)
@@ -96,7 +74,7 @@
 - 12-11: 대회 예선 시험 문제 3개 추가(`pre_test_1~3`, 블록 100/150/200개, 1~4층, 압축 JSON). 숫자 키 1~4로 문제 바꾸기(앞 장면·메시 정리), 화면에 층 수 분포·방향 수 표시, 작업 중 블록 색 밝기를 블록마다 조금씩 다르게
 - 단순화: 블록 전체 외접 사각형으로만 겹침을 봐서 층 끼워 맞추기는 안 함(늘 규칙은 지키지만 자리 덜 씀). 단위(1 = 1 m), 층 높이는 `TODO(팀 확정)`
 
-### 가상 적치장 합성 데이터 (2026-12-11, 브랜치 `feature/yard-synth`)
+#### 가상 적치장 합성 데이터 (2026-12-11, 브랜치 `feature/yard-synth`)
 - 팀 「가상 조선소 블록 적치장 … 데이터 설명서 v0.3」 형식으로 위에서 본 적치장 이미지 + 정답 라벨 생성. 장면 `_Project/Scenes/YardSynth.unity`, 코드 `Scripts/YardSynth/`, 셰이더 `_Project/Shaders/YardId.shader`, 변환 `tools/yard_synth/to_coco.py`
 - **Perception 패키지 대신 직접 만든 마스크 렌더**: Perception은 지원 중단 + Unity 6 미지원. 설명서 3장 대안대로 블록마다 id를 칠하는 셰이더를 커맨드 버퍼로 실수 텍스처에 그림 → 최종 형식(16bit 인스턴스, 8bit 의미 분할)을 바로 저장, raw_solo 없음
   - 역방향 Z(D3D): 커맨드 버퍼 직접 그리기는 깊이 지우기 0 + ZTest GEqual이어야 함 (Unity가 안 뒤집어 줌)
@@ -107,7 +85,7 @@
 - 검사(`to_coco.py`): 의미 분할 값 0~4, 마스크 id ↔ blocks.csv, 픽셀 수·박스 일치, 인스턴스↔의미 분할 블록 픽셀 일치, 구역 폴리곤 위치 ↔ 마스크(위아래 뒤집힘 검출), 가림 없는 블록 면적 오차(표본 20장: 평균 0.7%, 최대 7% — 카메라 기울기로 옆면이 보임)
 - 실행: YardSynth 장면 Play → `YardSynthRunner.StartRun(시작 번호, 장수)` (0부터면 표 새로, 아니면 이어 붙임). 장당 약 1초
 
-### 가상 적치장 v2 — 설명서 v0.4, 5,000장 (2026-12-11)
+#### 가상 적치장 v2 — 설명서 v0.4, 5,000장 (2026-12-11)
 - 출력 `data/yard_synth_v2/` (v1 3,000장은 그대로). 나눔 train 3182 · val 682 · test 682 · test_ood 454 (설명서 3500:750:750:500은 합이 5,500이라 비율만 맞춤)
 - v0.4 반영: 의미 분할 5 aisle · 6 no_storage (빈 공간에서 제외), 블록 종류 flat·curved × 윤곽 rect·l_shape·chamfered·arc (12~20 × 10~16 × 2~5 m), 적치장 좌표(원점 = 적치장 바닥 왼쪽 아래)와 카메라 중심·회전, 기준 적치장 REF_A·REF_B (train 20 %, val·test 전부), `transport_log.csv` (위치 오차 1 m, 누락 2 %), 장비 0~4개 트랜스포터 위주(크레인 장면 약 4 %), 극단 조건 약 8 %, 블록·바닥 밝기 차 최솟값
 - `cam_yaw_deg` = 이미지 위쪽이 +y에서 반시계로 돈 각도 = (360 − Unity 카메라 Y 회전) mod 360. 카메라 중심은 화면 가운데 광선이 바닥에 닿는 점(기울기 반영). 설명서 식으로 픽셀 → m 바꾸면 구역 꼭짓점 오차 평균 0.02 m
@@ -115,14 +93,14 @@
 - 반복문마다 횟수 상한(`Guard`)을 둠: 줄 채우기에서 통로 건너뛰기가 부동소수 반올림으로 무한 반복해 편집기가 멈춘 적 있음 (+0.01 m로 해결)
 - 5,000장 완료 (이미지·의미 마스크·인스턴스 마스크 각 3182/682/682/454, 23 GB). 검사 문제 0건: 면적 오차 평균 0.50 % (최대 2.64 %), 좌표 식 평균 0.02 m, 블록 위치 평균 0.045 m, 운반 기록 오차 평균 1.25 m · 누락 2.0 %, 크레인 장면 3.9 %, 극단 조건 8.1 %
 
-### 가상 조선소 그레이박스 A (2026-12-11, 장면 `ShipyardSite`)
+#### 가상 조선소 그레이박스 A (2026-12-11, 장면 `ShipyardSite`)
 - 공정 3단계: **1 블록 생산 공장**(안에 베이 3개: 절단·가공 → 소·중조립 → 대조립, 천장 크레인 3대, 서쪽 바깥 강재 야적 + 갠트리) → **2 블록 도장 공장**(셀 4개) → 큰길 건너 **3 블록 적치장**(구역 8개, 트랜스포터). 북쪽 끝 안벽 너머 바다·배는 배경
 - 코드: `Scripts/ShipyardSite/` — `ShipyardSiteLayout`(배치·설명 표, 가상 배치라 `TODO(팀 확정)`), `ShipyardSiteBuilder`(Play 때 코드로 지음, 블록은 `YardBlockShape`·`YardMeshes` 재사용), `ShipyardSiteHud`(이름표·버튼·설명 패널). 장면은 `Tools ▸ Shipyard Site ▸ Create Scene`으로 다시 만듦
 - 조작: 0 전체 보기, 1 ~ 3 공정으로 (오빗은 날아가고 1인칭은 순간이동), Tab 1인칭 ↔ 오빗, R 지붕. 오빗에서는 지붕과 벽 6 m 위(레이어 Roof)를 숨겨 안이 보임. 지붕·벽은 그림자를 안 드리움(공장 안이 어두워져서)
 - 1인칭 달리기 20 m/s (물류센터 7.5보다 빠름, 조선소가 수백 m라서)
 - Cesium for Unity(구글 실사 3D 타일)는 검토만: WebGL 빌드 미지원으로 알고 있음, 메시가 한 덩어리라 움직이거나 클릭할 수 없음, 구글 약관(측정·저장) 확인 필요 → 실제 조선소는 치수 참고용으로만
 
-### 가상 조선소 B — 블록이 움직이는 장면 (2026-12-11)
+#### 가상 조선소 B — 블록이 움직이는 장면 (2026-12-11)
 - 흐름: 대조립 칸 2개에서 블록이 자람(10분) → 천장 크레인이 동문 안 반출대로 → 트랜스포터가 빈 도장 셀로 → 도장(15분, 프라이머 → 회청색, 표시등 회색·파랑·주황·초록) → 가장 가까운 빈 적치장 칸(48칸) → 적치율 60 % 넘으면 가장 오래 둔 블록을 안벽(OUT)으로 반출
 - 코드: `SiteRoutes`(받침대 자리 + 트랜스포터 길 그래프, 다익스트라), `SiteMovers`(SiteBlock·BridgeCrane·SiteTransporter), `ShipyardSim`(시계·일감·코루틴). 빌더는 움직이는 것(크레인 1·트랜스포터 3·표시등)을 `Dynamic` 아래 따로 만들고 정적 배칭에서 뺌
 - 받침대 윗면 1.6 m, 짐칸 1.4 ~ 2.0 m: 차가 받침대 사이로 들어가 짐칸을 올려 블록을 들고, 내리면 받침대에 남김. 블록은 차에 가로로 실림 (배율 0.75, 길이 9 ~ 15 m)
@@ -130,14 +108,14 @@
 - 화면: 위 가운데 시각·속도(정지·1·5·20·60×, Space·[ ]), 흐름 숫자, 공정 패널에 실시간 상태, 110 m 안 블록 번호
 - 칸 고르기 `ShipyardSim.NearestFreeSlot`에 `TODO(팀 확정)`: C 단계에서 적치 최적화 결과로 바꿀 자리
 
-### 가상 조선소 굽기 (2026-12-11)
+#### 가상 조선소 굽기 (2026-12-11)
 - 장면 오브젝트를 Play 때 만들지 않고 장면에 저장: `Tools ▸ Shipyard Site ▸ Bake Scene` (Create Scene도 끝에 굽기). 편집 모드에서 다 보이고 손으로 고칠 수 있음
 - 저장되는 것: `Built`(움직이지 않는 것, Batching Static) · `Dynamic`(크레인·트랜스포터·표시등·처음 적치장 블록). 코드로 만든 메시는 `Art/ShipyardSite/SiteMeshes.asset`, 머티리얼은 `Art/ShipyardSite/Materials/Site_RRGGBB.mat`
 - 빌더의 `SiteRig`(크레인·트랜스포터·표시등 참조)를 직렬화해 시뮬레이션이 장면의 오브젝트를 찾음. 처음 적치장 블록은 `SiteBlockInfo.Slot`으로 칸을 알아봄. 굽지 않은 장면이면 예전처럼 Awake에서 지음
 - 배치 표(`ShipyardSiteLayout`, `SiteRoutes`)를 고치면 다시 구워야 하고, 그때 장면에서 손으로 고친 것은 덮어써짐. 조립 칸에서 생기는 새 블록은 시뮬레이션 중에 만들어짐(흐름 자체)
 - MonoBehaviour는 파일 이름과 클래스 이름이 같아야 장면에 저장됨 (`SiteBlockInfo.cs` 따로 둔 이유)
 
-### 가상 조선소 C — 계획 JSON·지표·칸 고르기 규칙 비교 (2026-12-11)
+#### 가상 조선소 C — 계획 JSON·지표·칸 고르기 규칙 비교 (2026-12-11)
 - 계획 JSON `StreamingAssets/shipyard/site_plan.json` (`Core/Dto/SitePlanDto`, 형식은 우리 mock 제안 → `TODO(팀 확정)`): 블록마다 `block_id`, `in_yard_at_start`, `release_min`(조립 시작 가능), `ship_out_min`(반출 납기), `yard_slot`(최적화가 정한 칸, 비우면 규칙). 시각은 시작부터 분
   - mock: `Tools ▸ Shipyard Site ▸ Generate Mock Plan` (구운 처음 블록 17 + 새 블록 200, 5.5분마다, 적치 1~5시간, 시드 고정)
   - 계획이 있으면 반출은 납기 순(동시 2개), 없으면 B처럼 적치율 60 % 기준. 파일이 없으면 경고 한 줄 후 계획 없이
@@ -157,7 +135,135 @@
   - 빈 차 비율 63 %: 블록 하나가 반출대 → 셀 → 칸 → 안벽을 세 번 나눠 가고, 차는 매번 빈 채로 다음 출발지까지 감. 규칙보다 일감 배정(가까운 빈 차, 돌아오는 길에 다음 일감)이 더 큰 효과일 것
   - 규칙 차이를 보려면 적치장을 더 꽉 차게(계획의 적치 기간을 늘리거나 칸 수를 줄여) 하거나, 칸 사이 가림(뒷줄은 앞줄을 치워야 나감)을 넣어야 함
 
-### 다음 할 일 (우선순위 순)
+---
+
+## 2. 환경 · Git · 작업 방식
+
+### 환경 메모
+
+- Unity 6000.6.11f1 (URP), 설치 `D:\proj3\tools\Unity\6000.6.11f1`, 모듈 WebGL + Windows
+- 프로젝트 `Unity/SHI_Proj3/`. **Hub 목록에서 사라지면** Add project from disk로 이 폴더 다시 추가
+  - 대안 바로가기: `"D:\proj3\tools\Unity\6000.6.11f1\Editor\Unity.exe" -projectPath "D:\git\SHI_proj3\Unity\SHI_Proj3"`
+- 이 PC는 **UAC 꺼짐** → Unity 시작 시 관리자 권한 경고는 매번 "Ignore Warning" (해결 불가, IT 문의 사항)
+- 입력: **새 Input System 전용** (`Keyboard.current`, `Mouse.current`). `Input.GetAxis` 금지
+- WebGL IMGUI(OnGUI)에 한글 폰트 없음 → 버튼 라벨 영어. 한글 UI는 P8에서 폰트 에셋으로
+- Build Profiles: `Web - Desktop - Development`(연습용, 압축 무시), `Web1`(=Release, Brotli + Decompression Fallback, Pages용)
+- 빌드 출력: `D:\git\SHI_proj3\Unity\Build\<이름>` (`.gitignore` 제외)
+- 로컬 서버: 빌드 폴더에서 `python -m http.server 8000`
+
+#### Blender MCP · Unity MCP 연결 (완료, 2026-12-04 설정 · 이후 계속 사용)
+
+- Blender MCP: **설정 완료** (2026-12-04). Blender 5.3 `D:\proj3\tools\blender\blender.exe`, 애드온 "MCP for Blender" v2.1 설치·연결(포트 9876), 저장소 루트 `.mcp.json` = `uvx mcp-for-blender`. 새 세션에서 MCP 승인 필요. 작업 전 Blender에서 N → BlenderMCP 탭 → Connect
+- Unity MCP: **패키지·설정 추가** (2026-12-04). CoplayDev "MCP for Unity" `com.coplaydev.unity-mcp` v10.3.0을 `Packages/manifest.json`에 git URL(`#v10.3.0` 고정)로 추가. `.mcp.json`의 `unityMCP` = HTTP `http://localhost:8080/mcp`. Unity에서 Window → MCP for Unity → 서버 시작(전송 방식 HTTP)해야 연결됨. 상태 "Connected" 확인. 클라이언트 자동 설정(Configure)은 저장소 `.mcp.json`이 있으니 안 눌러도 됨
+- 필요한 것: Blender 설치, `uv` 설치, Blender 쪽 blender-mcp 애드온, Unity 쪽 MCP 패키지 (에셋은 FBX로 통일, glTFast는 안 씀)
+- **CLAUDE.md 규칙: MCP로 장면·에셋을 크게 바꾸기 전에 git 커밋** → P4 코드는 fdd77dd로 커밋·push 완료
+- Blender는 원래 P9(랙 모델링)부터 쓰는 계획. 상자는 Blender에서 1×1×1 m 하나만 만들고 Unity에서 `dims_cm`으로 스케일
+- Blender MCP로 에셋을 만들면 `docs/asset-log.jsonl`에 한 줄씩 기록
+
+### Git / 배포
+
+- 본 저장소 `FL4TINA/SHI_proj3` (비공개)
+- 브랜치: **`feature/yard-synth` = 지금 작업(가상 조선소·적치장 합성 데이터)**, main 위에서 갈라짐, PR 없음. 물류센터 작업은 `setup/unity-project`, `feature/realistic-look`, `feature/cold-floor2`(냉동 2층 옛 구현). 조선소 블록 배치 시험은 `feature/shipyard-blocks`. main 마지막은 `2db7ea5` 냉동 2층 제거
+- `gh` CLI 로그인 완료 (FL4TINA)
+- 데모 저장소 `FL4TINA/SHI_proj3-demo` (공개, 로컬 `D:\git\SHI_proj3-demo`) → https://fl4tina.github.io/SHI_proj3-demo/
+  - 과제별 폴더(`p02/`, `p03/`)에 Release 빌드 통째로 복사 + 루트 `index.html`에 링크 추가 → 커밋/push → 1~2분 뒤 반영
+
+### 작업 방식 (사용자 선호)
+
+- 처음엔 "직접 짜고 리뷰" 방식이었으나, **P3부터는 "코드를 짜 주고 기능별로 설명"을 선호** (시간 절약)
+- 설명은 한국어, 기능별로 왜 그렇게 했는지 + 완료까지 확인 체크리스트
+- 빌드는 사용자가 Unity에서 직접 (에디터가 프로젝트를 열고 있어 명령줄 빌드 불가), 업로드·Pages는 Claude
+
+---
+
+## 3. 이전 기록: 물류센터 (2026-12-04 ~ 12-10)
+
+물류센터 디지털 트윈(`P10_Demo`, 브랜치 `setup/unity-project`·`main`) 작업 기록. 지금은 조선소 작업 중이라 손대지 않음. 다시 물류센터로 돌아갈 때 여기부터
+
+### 물류센터 상태와 다음 할 일 (2026-12-08 기준, 주제를 조선소로 옮기기 전)
+
+#### 12-05 ~ 12-08에 한 것 (모두 `P10_Demo`, 브랜치 `setup/unity-project`)
+
+| 커밋 | 내용 |
+|---|---|
+| e248932 | 팀 설정서 규격: 1020×1020 양면 5단 선반, Geek+ P500R AGV |
+| 1676dc1 | 보관 구역 레인만 1인칭 보행, 사람 근처 AGV 정지 |
+| c501a37, 54a8901 | Blender 로봇팔 6마디(`SK_RobotArm`), 컨베이어·펜스·검수 아치 모델 |
+| cf028d6 ~ 8bc0529 | 컨베이어 ↔ 입고·피킹 스테이션 연결, 스테이션 작업자(토트 ↔ 선반 칸) |
+| 437bc3f | AGV 충돌 해결: 일방통행 레인망(`LaneNetwork`) + 앞 2.4 m 예약 |
+| e4efc5d | **입고 흐름**: 도크 → 컨베이어 → 검수 아치(확신도 경고) → 토트 → AGV가 선반 호출 → 칸에 넣음 (`InboundFeeder`, `ConveyorLine`) |
+| 1351fac | **출고 흐름**: 주문 피킹 → 토트 → 포장 → 출고 확인 → 로봇팔 적재 (`OutboundFlow`, `IParcelFeed`, mock `packing.json`·`loading_RC-10.json`) |
+| c97cd82 | 처리량 약 3배: 스테이션 대기 칸 3개, AGV 8대, 작업 연속 배정. 16.5분(4배속) 측정: 포장 16건, 피킹 41, 입고 17, 겹침 0, 강제 통과 0 |
+
+- **GitHub에 안 올린 커밋 5개** (437bc3f ~ c97cd82). 웹 데모(p10)도 그 전 상태. 새 흐름의 WebGL 프레임은 아직 확인 안 함
+- Play 테스트 요령: Play 들어간 뒤 `Application.runInBackground = true`(창이 포커스 없으면 멈춤), `Time.timeScale = 4`
+
+#### 팀 자료 (12-08)
+
+- 팀 「시뮬레이션 환경 설정」 https://claude.ai/artifact/Nc5Am9A3XmJSf2xXgiXNkf — 텍스트로 받으면 「운영 규칙」「AI·평가」 본문이 빠진다. **브라우저로 화면을 직접 볼 것**
+- 모델 보고서 PDF 「물류공간 예측 프로젝트 — 전처리부터 산출물까지」: 입고 중분류 80%·대분류 89%, 치수 MAPE 긴 변 4% / 중간 5% / 두께 18.5% / 부피 22%. 출고는 분류 불가, 치수는 규격 상자 109종 반복
+- 질문 문서 「대시보드 ↔ 모델·배치 엔진 연결 질문」 https://claude.ai/artifact/VTbTW2bSSyVXLMkp4KnGL9 (Q1~Q13)
+- **팀 답변 zip** `C:\Users\samsung\Downloads\dashboard_handoff_2026-12-08.zip` — JSON은 저장소 `data/team/2026-12-08/`에 넣음 (xlsx·사진 제외). Q1~Q8 답 + 데이터:
+  - `items_inbound.json` 1,014개 / `items_outbound.json` 1,034개 예측 (물품 JSON, 필드 추가만: `category_minor`, `category_name`, `dims_spread_cm`, `n_images`, `name`, `item_folder`, 정답 `dims_true_cm`·`category_true`·`category_minor_true`)
+  - `category` = 폴더 번호 1~11(04 없음). 출고는 `category`·`confidence`·`category_minor`·`category_name`이 `null`, `item_id` = 바코드
+  - `box_sizes.json` 규격 상자 109종 B001~B109 (12×11×5.3 ~ 70×50×50 cm), 분류 이름 표, 샘플 사진 20개, 물품 단위 xlsx 2개
+  - 확신도 기준 0.6 유지 (경고 25%, 경고 물품 정확도 42% vs 통과 92%)
+  - 치수 90% 분위 배수: 긴 변 ×1.056, 중간 ×1.074, 짧은 ×1.16. 진열은 설정서 여유(간격 2.5 cm, 위 8 cm)만으로 약 90% 들어맞음. 포장 상자 고르기는 세 변 모두 여유 필요 (×1.1·×1.15·×1.3 → 89%)
+  - Q9~Q13(배치 엔진)은 아직 답 없음
+
+#### 냉동 구역 (2026-12-09, 팀 PDF 「냉동 구역 Unity 구현 가이드」)
+
+| 커밋 | 내용 |
+|---|---|
+| 85ade40 | 구역별 `GridZone`(상온 360칸, 냉동 24칸), 구역마다 레인·`StorageController` |
+| 4eeab25 | mock: 냉동 SKU 8종 F- 선반에, 주문을 상온·보냉 택배로 나눔(보냉 상자 F1~F6), 15주문·17택배(보냉 7)·적재율 46.6 % |
+| (이번) | 장면: 냉동실·전실·창구 벽·보냉 포장대·냉동 컨베이어, 냉동 AGV 2대·작업자 2명. 흐름: 냉동 입고(창구 토트로 바로), 보냉 택배 피킹 → 포장 → 출고 컨베이어 합류(계획 순서 유지) |
+
+- Play 4배속 약 11분: 검수 40, 입고 34, 피킹 16, 포장 10, 출고 확인 9, 보냉 택배 7개 롤테이너 적재, 구역 이탈 0, 오류 0
+- 대시보드: 카드 6번 「구역 이탈」(구역 밖 AGV·선반 수, `StorageController.OutOfZoneCount`), 단계 8 「냉동 창구·보냉 포장」(냉동 AGV 상태, 보냉 택배 목록), 관제(7) 줄에 이탈 경고
+- 냉동 입고 도크: 처음엔 오른쪽 벽(x 32, fc13660, `setup/unity-project`). 브랜치 `feature/cold-dock-front`에서 **앞벽 맨 오른쪽(x 30.8)으로 옮김** → 도크가 모두 앞벽 한 줄(U자 유지), 냉동품은 로봇셀 옆 통로의 냉동 입고 컨베이어(스캐너 아치에서 검수)로 전실까지 약 15 m. 입고 창구가 오른쪽(29.4), 피킹 창구가 포장대 쪽(26.4)
+- **B안** (브랜치 `feature/cold-center`): 냉동 도크를 없애고 **입고 도크를 같이 씀**. 냉동실·전실을 입고·출고 사이 앞벽 가운데(x −9.4 ~ 9.4, z 0 ~ 13.5)로 옮김. 냉동품은 같은 검수 아치를 지나 입고 컨베이어 z 11.5에서 분기 컨베이어로 갈라져 전실 입고 창구(왼쪽)로 가고, 보냉 택배는 피킹 창구(오른쪽) → 보냉 포장대 → 냉동 컨베이어로 출고 컨베이어 시작에 일자로 합류. 창구가 보관 구역 +z 쪽이라 `GridZone`에 방향 `Dir`(−1 = z로 뒤집힘)을 추가 (레인 방향·랙 180°·작업자 자리·불빛 막대가 따라감). 세 안(오른쪽 벽 / 앞벽 맨 오른쪽 / 가운데) 중 하나를 골라 합칠 예정
+- **2층안** (브랜치 `feature/cold-upstairs`, B안에서 갈라짐, 피드백 "냉동창고는 2층처럼 다른 곳에 따로"): B안 냉동실·전실을 그대로 2층(바닥 4.5 m)으로 올림. `GridZone.FloorY`(실행 중 칸·경로·정차 칸·주차 높이), 화물 리프트 2대(`CargoLift`, 입고 1층→2층 / 출고 2층→1층, 한 번에 하나 4 s), 1층 기둥·계단(25단)·전실 바닥 구멍. AGV 사람 감지는 다른 층(높이 차 2.5 m 초과)을 무시. 1인칭에 Space 점프(1 m) 추가
+- **2층 전용 층안** (브랜치 `feature/cold-floor2`, 2층안에서 갈라짐, 피드백 "리프트로 올리지 말고 층 하나를 냉동 전용으로"): 리프트·분기·합류 없음. 2층(바닥 6 m) 전체가 냉동 전용으로 1층과 같은 x, z에 입고 컨베이어 → 검수 → 냉동실(창구 (∓8, 17.6), `Dir` +1) → 피킹 → 보냉 포장 → 출고 확인 → 로봇팔 `arm-2` → 롤테이너 `RC-10-F` → 2층 출고 도크. 트럭은 오른쪽 램프로 2층 데크(앞벽 밖)에 붙는다. `InboundFeeder`·`OutboundFlow`는 층마다 하나(`floorY`, 토트 이름), mock은 적재 계획을 둘로(`loading_RC-10-F.json`, 보냉 10개 적재율 37.9 %). 2층 것은 레이어 `Floor2` + `FloorView`(보는 층이 1층이면 2층을 안 그림, 오빗 F 키로 층 이동, 1인칭은 발 높이로). 사람 계단은 왼쪽 벽 안쪽 32단. AGV 예약은 다른 층 AGV를 무시
+  - Play 4배속 약 8분: 두 롤테이너 각자 적재(RC-10 6/11, RC-10-F 6/10 진행 중), 교착 0, 구역 이탈 0, 오류 0. 계단으로 2층(y 6.08)까지 걸어 올라감 확인
+- 월드 라벨은 보는 층 것만 (2층 작업장 이름표 6개 추가, `CenterLayout.Floor2Labels`)
+- UI 피드백 반영 (12-09): 조작 패널 "보기" 줄로 상단·왼쪽 패널·미니맵 켜고 끔, 배치 결과 패널 제목 줄에 "접기", 문제 카드(배치 실패·구역 이탈, Level.Bad) 빨간 깜빡임 경고등(상단을 끄면 "상단" 버튼이 깜빡임), 입고 검수 카드 클릭 → 확신도 경고 목록(낮은 순) 펼침, 미니맵 "크게"(화면 가운데 큰 창), 넘치는 글자는 줄바꿈(SKU 이름·안내 글·카드 제목 등), 1인칭에서 마우스 휠 버튼 = 커서 보이기
+- 경고 예시 (12-09, `ScenarioPanel`, 조작 패널 "경고 예시"): 배치 실패 3종 = 예시 롤테이너 `RollContainer_EX` (4, 0, 6)가 `loading_EX-1 ~ 3.json` 재생 (겹침 10 cm / 90° 회전으로 깊이 20 cm 밖 / 4층 180 cm 높이 초과), 그동안 카드가 예시 롤테이너를 따라감(`Dashboard.SetLoading`), 걸린 상자는 빨갛게. 구역 이탈 3종 = `StorageController.SpawnStray`가 빨간 경고등 단 고장 AGV를 구역 밖으로 몰고 감 (상온 레인 이탈 1건 / 선반 든 채 2건 / 냉동 AGV 냉동실 밖 1건), `OutOfZoneCount`가 그대로 셈. "정상으로"로 모두 치움
+- 남은 것: 웹 빌드 프레임 확인, 냉동 안 중 하나로 정해 브랜치 합치기, 대시보드 단계 8 문구·카드가 2층 흐름을 다 보여 주는지 확인
+
+#### 실사 느낌 1단계: 조명 굽기 + 반질한 바닥 (2026-12-10, 브랜치 `feature/realistic-look`)
+
+- 바닥 `M_FloorDark` → 새 텍스처 `T_FloorPolished` (색) / `_N` (노멀) / `_MS` (매끄러움 = 알파). 파이썬으로 만든 이음매 없는 16 m 한 장(2048 px): 얼룩, 타이어 자국, 4 m 줄눈. 매끄러움 평균 0.75 (얼룩·줄눈은 덜 반질)
+- `CenterGraybox.BuildLighting()`: 1층 천장(슬래브 밑) 선형 LED 판 10 × 7개 + 판마다 Rect area light(Baked 전용, 실행 비용 0), 라이트 프로브 704개(층마다 높이 0.6·2.4 m, 4 m 간격), 반사 프로브 층마다 하나(상자 투영)
+- `TiledBoxUv`가 라이트맵용 UV2도 만듦(면 6개를 실제 크기 비율로 펼침). FBX(컨베이어·롤러·펜스·코너·검수 아치)는 임포트 설정 Generate Lightmap UVs 켬
+- 조명 설정 `P10_Demo_Lighting.lighting`: Baked GI만, GPU 라이트매퍼, 2 texel/m, 2048, 방향성 없음, AO 1.5 m
+- `FloorView`: 카메라가 1층 천장(5.7 m)보다 낮으면 Floor2(슬래브·윗벽)를 그려서 하늘 대신 천장이 보이고, 해 밝기를 20 %로 낮춤. 위에서 보는 오빗은 예전 그대로
+- **그레이박스를 다시 지으면(Build Graybox) 조명도 다시 굽는다** (Lighting 창 ▸ Generate Lighting, 약 2~3분)
+
+#### 실사 느낌 2단계: PBR 머티리얼 (2026-12-10)
+
+- 텍스처는 모두 코드로 만든다: `Editor/ProceduralTextures.cs` 메뉴 **Tools/Art/Generate PBR Textures (실사)** (시드 고정, 다시 돌리면 같은 그림). 세트마다 색 / `_N` 노멀 / `_MS` (R 금속성, A 매끄러움)
+  - `FloorPolished` 16 m (1단계 파이썬 버전을 C#으로 옮김), `WallSheet` 6 m (골 1 m, 밑동 70 cm 때, 세로 물때. 세로 6 m = 층 높이), `PaintedMetal` 2 m (오렌지 필·흠집·때), `Belt` 1 m (고무 오돌토돌·먼지), `Parcel_N/_MS` (T_Parcel에 맞춘 골판지 결, 라벨은 덜 거칠게)
+- 머티리얼 적용: `Editor/RealisticMaterials.cs` 메뉴 **Tools/Art/Apply Realistic Materials** (표 하나에 머티리얼별 텍스처 세트·한 장 크기·매끄러움). 칠한 강철은 MS 맵(금속성 0), 맨 금속(롤테이너·선반 프레임·리프트)은 색·노멀만
+- `Editor/BoxUvPostprocessor.cs`: UV 없이 내보낸 FBX(선반, AGV, 로봇팔 마디 등)에 임포트할 때 상자 투영 UV(1 UV = 1 m)를 만든다. UV가 이미 있는 메시는 그대로
+- 머티리얼을 바꾸면 조명을 다시 굽는다
+
+#### 실사 느낌 3단계: 후처리 색감 (2026-12-10)
+
+- 장면의 전역 Volume `PostFX` → 프로필 `Art/Rendering/VP_Center.asset`. 값은 `Editor/PostFxPreset.cs` 메뉴 **Tools/Art/Apply Post FX (실사)** 한 곳에서 정한다
+- 톤매핑 Neutral → **ACES** (밝은 곳을 부드럽게 눌러 사진 같은 대비), 노출 +0.3, 대비 15, 채도 −6, 화이트밸런스 +2, 그림자 아주 옅게 푸르고 어둡게
+- 블룸 문턱 0.8, 세기 0.8: 천장 LED 패널(발광 4)에만 빛번짐. 하얀 바닥·벽은 문턱 아래라 번지지 않는다. 비네트 0.24
+- 색 항목(톤매핑·색 조정·화이트밸런스·그림자/밝은 부분)은 색보정 LUT 하나로 합쳐져 비용이 같다. 화면 패스를 더하는 건 블룸·비네트뿐 (WebGL 프레임은 아직 확인 안 함)
+
+#### 냉동 2층 제거 (2026-12-10, main)
+
+- 사용자 결정: 냉동 2층 전용 층을 통째로 뺀다. 위 「냉동 구역」 기록은 지난 경과로 남겨 둔다 (이전 구현은 `9f4d0da`, 브랜치 `feature/cold-floor2`)
+- 지운 것: 냉동실·2층 도크·트럭 데크·램프·계단, `StorageGrid.Freezer`, `ColdPackSpec`, 냉동 머티리얼 6개·`SM_GtpRack_Freezer`, `loading_RC-10-F.json`, 장면의 2층 오브젝트 7개(냉동 AGV 컨트롤러, 작업자 2, `arm-2`, `RC-10-F`, 2층 입고·출고 흐름), 대시보드 단계 8, 경고 예시 「냉동 AGV 냉동실 밖」(→ 「주차 자리 지나침」으로 교체)
+- 남긴 것: 2층 슬래브는 1층 천장이자 조명 굽기의 지붕이라 **지붕**으로 남김 (`CenterLayout.RoofY` 6, `CeilingY` 5.7). 레이어 `Floor2` → `Roof`, `FloorView` → `RoofView` (F 키·층 판정 없이, 카메라가 천장보다 높으면 지붕을 숨김). `GridZone`(구역 계산)과 「구역 이탈」 카드는 상온 구역 하나로 그대로
+- mock 다시 생성: 냉동품은 진열·주문에서 뺌 (`cold` 필드는 팀 형식이라 유지). SKU 80 · 선반 17 · 주문 10 · RC-10 적재율 14.3 %
+- 조명 다시 구움 (지붕 계단 구멍이 메워지고 2층 물체가 빠짐)
+
+#### 다음 할 일 (우선순위 순)
 
 1. ~~mock을 팀 실제 예측으로 교체~~ **완료 (2026-12-09)**: 팀 JSON은 저장소 `data/team/2026-12-08/`(xlsx·사진 제외), 생성기 `MockSlottingGenerator`(80종) → `MockOrderGenerator`(규격 상자 109종, 12주문). 상세는 practice-log. 남은 것은 아래 검수 패널 줄
    - (처음 계획, 참고용)
@@ -178,14 +284,12 @@
 8. `LaneNetwork`·`ConveyorLine`·`Metrics` 단위 테스트
 9. `FulfillmentCenter.unity`·`_Project`로 옮기기, main PR
 
-### 커밋하지 않는 것
+#### 커밋하지 않는 것
 
 - `Assets/WarehousePack/`, `Assets/UnityWarehouseSceneHDRP/` (사용자 결정: 혼자 개발하므로 필요할 때 올림)
 - `Models/agv_shelf.blend`, `Models/worker.blend`: Claude가 바꾸지 않은 변경. 커밋·수정 금지, 사용자 확인 필요
 
----
-
-## 한눈에 보기
+### 0단계 연습 과제 한눈에 보기 (P1 ~ P11)
 
 | 과제 | 상태 | 씬 / 코드 | 데모 |
 |---|---|---|---|
@@ -200,12 +304,12 @@
 | P9 Blender → Unity (GTP 랙) | ✅ 에디터 확인 (치수 16항목 오차 0, 이후 팀 설정서 기준 1020×1020 양면 5단·Geek+ P500R로 변경, 28항목 오차 0) | `P09_Rack`, `SM_GtpRack.fbx`, `RackSpec.cs`, `RackChecker.cs`, `Models/gtp_rack.blend` | - |
 | P10 | ✅ 1~4단계 완료 (U자형 그레이박스·라벨·흐름선, 선반 클릭·AGV 호출, mock 40 SKU 진열 결과, 컨베이어 → 로봇팔 → 롤테이너 적재) | `P10_Demo`, `CenterGraybox.cs`, `StorageController.cs`, `StorageGrid.cs`, `StoragePanel.cs`, `ShelfContents.cs`, `Editor/MockSlottingGenerator.cs`, `RobotArm.cs`, `ArmBoxPlacer.cs` | https://fl4tina.github.io/SHI_proj3-demo/p10/ |
 
-### 한글 글꼴 (2026-12-07)
+#### 한글 글꼴 (2026-12-07)
 
 - WebGL에서 IMGUI 패널 한글이 안 보이던 문제 → Pretendard(SIL OFL 1.1) 추가. `Resources/Fonts/Pretendard-Regular.otf`를 `UiFont.Apply()`가 불러와 `GUI.skin.font`에 지정. 모든 `OnGUI` 첫 줄에서 호출 (ArmController, LoadingPlayer, PhysicsStackRunner, ViewpointMenu)
 - 다른 굵기는 `_Project/Art/Fonts` (Resources 밖이라 쓰기 전엔 빌드에 안 들어감). 새 OnGUI를 만들면 첫 줄에 `UiFont.Apply();`
 
-### P7 메모 (2026-12-07)
+#### P7 메모 (2026-12-07)
 
 - `Metrics` 추가 (물리 없이 계획만으로): `FindSupports`(받침 관계, 높이 ±0.5 cm), `SupportRatios`, `FindUnsupported`(지지율 < 50 % 또는 무게중심이 받침면 밖), `FindHeavyOnLight`, `FindLoadedFragile`. 한도는 `// TODO(팀 확정)` 상수
 - `StackChecker`(순수): 계획 자세 vs 물리 후 자세 → 2 cm 넘게 밀리거나 5° 넘게 기울면 붕괴
@@ -216,14 +320,14 @@
 - 주의: 새 스크립트가 Unity 컴파일 목록에 안 들어가는 일이 있었음 → 에디터에서 파일 이름 바꿨다 되돌리니 해결
 - 시나리오 버튼 7개(RC-01, 99, 98, 97, 96, 95, 94) + 랜덤(`RandomPlanGenerator`, seed 고정·자동 반복) + 속도 + 예측 vs 물리 누적 통계. `Metrics.FindAtRisk`(연쇄 포함 예측) 추가. 상세는 practice-log P7
 
-### P6 메모 (2026-12-04)
+#### P6 메모 (2026-12-04)
 
 - `TwoLinkIK`(순수 static, `_Project/Scripts/Simulation`): yaw + 코사인 법칙 어깨/팔꿈치(elbow-up 고정) + 손목으로 툴 수직. `ForwardTip`(FK), `ToLocalRotations`(Unity 부호 변환 한 곳), `FloorReach`
 - `ArmController`(`_Practice`): 바닥 클릭 → `LoadingPlayer.DropPath` 경로(들기 → 수평 → 수직 하강)로 명령점을 직선 이동, 매 프레임 IK. yaw만 속도 제한. F = 마우스 따라가기. 컴포넌트 메뉴 `Build Cube Arm`으로 큐브 팔 재생성
 - 기본 치수 어깨 높이 1.2, L1 1.8, L2 1.6, 툴 0.4 → 바닥 도달 반경 3.30 m (P11 롤테이너 먼 모서리 ≈3.2 m 커버)
 - 다음: P10에서 `MoveTipTo` + 상자를 `Tip` 자식으로 붙여 집어서 놓기
 
-### P5 메모 (2026-12-04)
+#### P5 메모 (2026-12-04)
 - `Metrics.FindOverlaps / FindOutOfBounds / FillRatio` (cm, 허용 오차 0.01 cm). 샘플: 겹침 0, 삐져나옴 0, 적재율 45.55 %
 - `LoadingPlayer`: order 순서로 [등장 → 목표 위 → 수직 하강]. 경로는 `DropPath()` 순수 함수 → **P6에서 로봇팔 끝이 이 웨이포인트를 따라가게 할 것**
 - 모델: `SM_Parcel`(1 m, 중심 pivot, `T_Parcel` 아틀라스), `SM_RollContainer`(내부 100×160×80, 바닥판 윗면 0.15 m, 앞 = Unity −z 개방). 프리팹 `Prefabs/Parcels/Parcel`, `Prefabs/Props/RollContainer`(Container 자식 포함). Blender 원본은 `Models/agv_shelf.blend`의 `P5_Props` 컬렉션
@@ -231,7 +335,7 @@
 - 남은 확인: `rot_deg = 90` 상자 (샘플에 없음)
 | (추가) P11 AGV 선반 운반 | ✅ 에디터 + WebGL 확인 | `P11_AgvShelf`, `AgvShelfCarrier.cs` | [p11](https://fl4tina.github.io/SHI_proj3-demo/p11/) |
 
-### P11 AGV 선반 운반 (2026-12-04, 과제 목록 밖 추가 작업)
+#### P11 AGV 선반 운반 (2026-12-04, 과제 목록 밖 추가 작업)
 - Blender MCP로 `SM_ShelfPod`(90×237.5×90 cm, 양면 4열×12단, 다리 35 cm)와 `SM_AGV` + `SM_AGV_Lift`(리프트 pivot = 윗면) 제작 → `Models/agv_shelf.blend`, FBX `_Project/Art/Models/` (Scale 1, 회전 없음 확인, AGV 앞 = Unity +Z)
 - FBX 내보내기 설정: `apply_scale_options=FBX_SCALE_ALL`, `axis_forward=-Z`, `axis_up=Y`, `bake_space_transform=True`. 머티리얼은 Unity URP 머티리얼(`_Project/Art/Materials`)로 이름 기준 remap
 - 프리팹 `Prefabs/Props/ShelfPod`, `Prefabs/Robot/AGV`
@@ -243,41 +347,3 @@
   - `AgvShelfCarrier.shelves` 배열 순서대로 하나씩: 선반 자리 → 남쪽 통로(z -10.8) → 로봇셀 입구(18.6, -9.2) → 내려놓는 자리(21.0, -9.2) → 대기 → 같은 길로 반납
   - **`BoltlessPod` 프리팹은 `Assets/WarehousePack/`(git 미추적) 프리팹을 참조**. 팀원 PC에 이 팩이 없으면 선반 부분이 빠진다 → 팩 커밋 여부(라이선스) 결정 필요
 - 주의: Unity MCP 패키지가 Play 종료 직후 웹소켓 스레드에서 에디터를 크래시시킨 적 있음(1회). 크래시 나면 Unity 재시작 → MCP 자동 재연결
-
----
-
-## 다음 세션 목표: Blender MCP + Unity MCP 연결
-
-- Blender MCP: **설정 완료** (2026-12-04). Blender 5.3 `D:\proj3\tools\blender\blender.exe`, 애드온 "MCP for Blender" v2.1 설치·연결(포트 9876), 저장소 루트 `.mcp.json` = `uvx mcp-for-blender`. 새 세션에서 MCP 승인 필요. 작업 전 Blender에서 N → BlenderMCP 탭 → Connect
-- Unity MCP: **패키지·설정 추가** (2026-12-04). CoplayDev "MCP for Unity" `com.coplaydev.unity-mcp` v10.3.0을 `Packages/manifest.json`에 git URL(`#v10.3.0` 고정)로 추가. `.mcp.json`의 `unityMCP` = HTTP `http://localhost:8080/mcp`. Unity에서 Window → MCP for Unity → 서버 시작(전송 방식 HTTP)해야 연결됨. 상태 "Connected" 확인. 클라이언트 자동 설정(Configure)은 저장소 `.mcp.json`이 있으니 안 눌러도 됨
-- 필요한 것: Blender 설치, `uv` 설치, Blender 쪽 blender-mcp 애드온, Unity 쪽 MCP 패키지, Unity glTFast(GLB 임포트)
-- **CLAUDE.md 규칙: MCP로 장면·에셋을 크게 바꾸기 전에 git 커밋** → P4 코드는 fdd77dd로 커밋·push 완료
-- Blender는 원래 P9(랙 모델링)부터 쓰는 계획. 상자는 Blender에서 1×1×1 m 하나만 만들고 Unity에서 `dims_cm`으로 스케일
-- Blender MCP로 에셋을 만들면 `docs/asset-log.jsonl`에 한 줄씩 기록
-
----
-
-## 환경 메모
-
-- Unity 6000.6.11f1 (URP), 설치 `D:\proj3\tools\Unity\6000.6.11f1`, 모듈 WebGL + Windows
-- 프로젝트 `Unity/SHI_Proj3/`. **Hub 목록에서 사라지면** Add project from disk로 이 폴더 다시 추가
-  - 대안 바로가기: `"D:\proj3\tools\Unity\6000.6.11f1\Editor\Unity.exe" -projectPath "D:\git\SHI_proj3\Unity\SHI_Proj3"`
-- 이 PC는 **UAC 꺼짐** → Unity 시작 시 관리자 권한 경고는 매번 "Ignore Warning" (해결 불가, IT 문의 사항)
-- 입력: **새 Input System 전용** (`Keyboard.current`, `Mouse.current`). `Input.GetAxis` 금지
-- WebGL IMGUI(OnGUI)에 한글 폰트 없음 → 버튼 라벨 영어. 한글 UI는 P8에서 폰트 에셋으로
-- Build Profiles: `Web - Desktop - Development`(연습용, 압축 무시), `Web1`(=Release, Brotli + Decompression Fallback, Pages용)
-- 빌드 출력: `D:\git\SHI_proj3\Unity\Build\<이름>` (`.gitignore` 제외)
-- 로컬 서버: 빌드 폴더에서 `python -m http.server 8000`
-
-## Git / 배포
-
-- 본 저장소 `FL4TINA/SHI_proj3` (비공개), 작업 브랜치 **`setup/unity-project`** (main에 아직 머지 안 함, PR 미생성)
-- `gh` CLI 로그인 완료 (FL4TINA)
-- 데모 저장소 `FL4TINA/SHI_proj3-demo` (공개, 로컬 `D:\git\SHI_proj3-demo`) → https://fl4tina.github.io/SHI_proj3-demo/
-  - 과제별 폴더(`p02/`, `p03/`)에 Release 빌드 통째로 복사 + 루트 `index.html`에 링크 추가 → 커밋/push → 1~2분 뒤 반영
-
-## 작업 방식 (사용자 선호)
-
-- 처음엔 "직접 짜고 리뷰" 방식이었으나, **P3부터는 "코드를 짜 주고 기능별로 설명"을 선호** (시간 절약)
-- 설명은 한국어, 기능별로 왜 그렇게 했는지 + 완료까지 확인 체크리스트
-- 빌드는 사용자가 Unity에서 직접 (에디터가 프로젝트를 열고 있어 명령줄 빌드 불가), 업로드·Pages는 Claude

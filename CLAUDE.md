@@ -9,6 +9,11 @@
 - 참고용 3D 프로토타입(웹): https://claude.ai/artifact/LPgZ14Jsfnrv7Mjra9jovZ
 - **진행 상황·세션 인계는 [docs/progress.md](docs/progress.md)를 먼저 읽는다** (어디까지 했는지, 남은 단계, 환경 메모). 과제별 상세 기록은 `docs/practice-log.md`
 
+> **지금 작업 주제는 가상 조선소 블록 적치장이다 (2026-12-10부터, 브랜치 `feature/yard-synth`).**
+> 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`, 에디터 메뉴 `Scripts/Editor/Shipyard*.cs`, 블록 크기 기준 `Scripts/Core/BlockCatalog.cs`(팀 「테트리스 블록 7종」 문서).
+> 이 문서 아래의 물류센터 설명(장면 레이아웃·JSON 4종·개발 단계)은 앞 주제의 기준이다. 폴더 구조·좌표 단위(Y 위, 1 unit = 1 m)·에셋 규칙·WebGL 제약·작업 규칙은 조선소에도 그대로 적용한다.
+> 조선소 쪽 상세(한 것, 다음 할 일, 커밋하지 않는 파일, 다시 실행할 메뉴)는 progress.md 「1. 가상 조선소」
+
 ---
 
 ## 기술 스택
