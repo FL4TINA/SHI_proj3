@@ -120,6 +120,16 @@ public class ShipyardSim : MonoBehaviour
     static readonly Color LampOff = new(0.35f, 0.35f, 0.35f), LampIncoming = new(0.2f, 0.45f, 0.95f),
         LampWork = new(0.95f, 0.45f, 0.1f), LampDone = new(0.2f, 0.85f, 0.3f);
 
+    [Tooltip("Play 때 숨길 장면 최상위 오브젝트 이름. FleetPark = 조선 3사 장비 견본(크레인·골리앗·트랜스포터 등). 에디터에서는 그대로 보인다")]
+    [SerializeField] string[] hideInPlay = { "FleetPark" };
+
+    void Awake()
+    {
+        // 시뮬레이션·이미지 생성 화면에는 조선소 현장만 나오게 (2026-12-13)
+        foreach (var root in gameObject.scene.GetRootGameObjects())
+            if (System.Array.IndexOf(hideInPlay, root.name) >= 0) root.SetActive(false);
+    }
+
     async void Start()
     {
         if (builder == null) builder = GetComponent<ShipyardSiteBuilder>();
