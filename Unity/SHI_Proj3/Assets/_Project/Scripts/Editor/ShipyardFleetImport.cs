@@ -112,6 +112,146 @@ public class ShipyardFleetImport : AssetPostprocessor
         Debug.Log($"ShipyardFleet: {placed} 장비 배치, 장면 저장 {ScenePath}");
     }
 
+    // ───────── 조선소 장면(ShipyardSite)에 회사별 장비 전시 ─────────
+    const string SiteScenePath = "Assets/_Project/Scenes/ShipyardSite.unity";
+    const string ParkRootName = "FleetPark";
+
+    // 회사마다: 소형 장비 구역(적치장 서쪽 빈 땅, x −225 ~ −65), 구역 바닥 색
+    static readonly (string prefix, string label, float zMin, float zMax, Color pad)[] ParkBands =
+    {
+        ("hd_",  "HD Hyundai Heavy (Ulsan)", 145f, 185f, new Color(0.47f, 0.50f, 0.55f)),   // 2줄
+        ("shi_", "Samsung Heavy (Geoje)",    187f, 237f, new Color(0.45f, 0.53f, 0.50f)),   // 3줄
+        ("hw_",  "Hanwha Ocean (Geoje)",     239f, 275f, new Color(0.55f, 0.51f, 0.46f)),   // 1줄
+    };
+    const float ParkXMin = -225f, ParkXMax = -65f;
+
+    /// <summary>
+    /// ShipyardSite 장면을 열고 장비 39개를 회사별로 둔다 (루트 FleetPark, 다시 누르면 새로 만듦).
+    ///  - 트랜스포터·SPMT·지게차·스키드 로더·받침대: 블록 적치장 서쪽 빈 땅, 회사마다 띠 하나(바닥 색·이름표)
+    ///  - 해상 크레인: 안벽 북쪽 바다, 서쪽으로 회사 순서대로
+    ///  - 골리앗 크레인(폭 약 200 m): 부지 서쪽 바깥 땅, 회사 순서대로
+    /// 시뮬레이션(ShipyardSim)과는 상관없는 전시용 정적 오브젝트다.
+    /// </summary>
+    [MenuItem("SHI/Shipyard Fleet/Place In Shipyard Site")]
+    public static void PlaceInShipyardSite()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        var scene = EditorSceneManager.OpenScene(SiteScenePath, OpenSceneMode.Single);
+        foreach (var r in scene.GetRootGameObjects())
+            if (r.name == ParkRootName) Object.DestroyImmediate(r);
+
+        var models = AssetDatabase.FindAssets("t:Model", new[] { ModelFolder.TrimEnd('/') })
+            .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).ToList();
+        var park = new GameObject(ParkRootName);
+        int placed = 0;
+        float seaX = -30f;                                         // 해상 크레인: 여기서 서쪽(−x)으로
+        float goliathZ = 280f;                                     // 골리앗: 북쪽에서 남쪽(−z)으로
+        const float goliathX = -250f;                              // 골리앗 동쪽 끝 (부지 서쪽 경계 −230 바깥)
+
+        foreach (var (prefix, label, zMin, zMax, pad) in ParkBands)
+        {
+            var root = new GameObject("Fleet_" + prefix.TrimEnd('_')).transform;
+            root.SetParent(park.transform, false);
+            var mine = models.Where(p => Path.GetFileNameWithoutExtension(p).StartsWith(prefix)).ToList();
+
+            // 바닥 띠 + 이름표
+            var padGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            padGo.name = "Pad";
+            padGo.transform.SetParent(root, false);
+            padGo.transform.localScale = new Vector3(ParkXMax - ParkXMin + 6f, 0.06f, zMax - zMin);
+            padGo.transform.position = new Vector3((ParkXMin + ParkXMax) / 2f, 0.03f, (zMin + zMax) / 2f);
+            Object.DestroyImmediate(padGo.GetComponent<Collider>());
+            padGo.GetComponent<Renderer>().sharedMaterial = PadMaterial(prefix, pad);
+            BigLabel(label, new Vector3(ParkXMin + 1f, 0.1f, zMin + 3.5f), 3.2f, root);
+
+            // 소형 장비: 띠 안에서 줄 바꿈 배치 (길이 방향 = x)
+            float x = ParkXMin, rowZ = zMin + 7f, rowDepth = 0f;   // 앞 7 m는 회사 이름표 자리
+            foreach (var path in mine.Where(p => !IsCrane(Path.GetFileNameWithoutExtension(p))))
+            {
+                var go = Spawn(path, root);
+                var b = Bounds(go);
+                if (x + b.size.x > ParkXMax && x > ParkXMin) { x = ParkXMin; rowZ += rowDepth + 5f; rowDepth = 0f; }
+                go.transform.position += new Vector3(x - b.min.x, 0f, rowZ - b.min.z);
+                SmallLabel(go, root);
+                x += b.size.x + 5f;
+                rowDepth = Mathf.Max(rowDepth, b.size.z);
+                placed++;
+                if (rowZ + rowDepth > zMax) Debug.LogWarning($"FleetPark: {Path.GetFileNameWithoutExtension(path)} 이(가) {label} 띠 밖으로 나감");
+            }
+
+            // 크레인
+            foreach (var path in mine.Where(p => IsCrane(Path.GetFileNameWithoutExtension(p))))
+            {
+                var id = Path.GetFileNameWithoutExtension(path);
+                var go = Spawn(path, root);
+                var b = Bounds(go);
+                if (id.Contains("floating"))
+                {
+                    // 바지선 밑면이 수면 아래 4 m (흘수), 안벽에서 25 m 떨어져서
+                    float y = ShipyardSiteLayout.SeaY - 4f;
+                    go.transform.position += new Vector3(seaX - b.max.x, y - b.min.y, ShipyardSiteLayout.QuayZ + 25f - b.min.z);
+                    seaX -= b.size.x + 30f;
+                }
+                else
+                {
+                    go.transform.position += new Vector3(goliathX - b.max.x, -0.1f - b.min.y, goliathZ - b.max.z);
+                    goliathZ -= b.size.z + 25f;
+                }
+                var nb = Bounds(go);
+                BigLabel(label + "  " + id, new Vector3(nb.min.x, nb.min.y + 0.2f, nb.min.z - 9f), 3.2f, root);
+                placed++;
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"FleetPark: {placed} 장비 배치, {SiteScenePath} 저장");
+    }
+
+    static GameObject Spawn(string path, Transform parent)
+    {
+        var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(asset, parent);
+        go.transform.position = Vector3.zero;
+        return go;
+    }
+
+    static void SmallLabel(GameObject target, Transform parent)
+    {
+        var b = Bounds(target);
+        var t = BigLabel(target.name, new Vector3(b.min.x, 0.1f, b.min.z - 0.6f), 1.1f, parent);
+        t.anchor = TextAnchor.UpperLeft;
+    }
+
+    /// <summary>바닥에 눕힌 글자. height = 글자 높이 m (위에서 볼 때 −z 쪽이 아래)</summary>
+    static TextMesh BigLabel(string text, Vector3 pos, float height, Transform parent)
+    {
+        var t = new GameObject("Label_" + text).AddComponent<TextMesh>();
+        t.transform.SetParent(parent, true);
+        t.text = text;
+        t.fontSize = 64;
+        t.characterSize = height / 6.4f;   // fontSize 64 기준, 글자 높이 ≈ characterSize × 6.4 m
+        t.anchor = TextAnchor.LowerLeft;
+        t.color = Color.white;
+        t.transform.SetPositionAndRotation(pos, Quaternion.Euler(90f, 0f, 0f));
+        return t;
+    }
+
+    static Material PadMaterial(string prefix, Color c)
+    {
+        string path = $"Assets/_Project/Art/ShipyardFleet/M_FleetPad_{prefix.TrimEnd('_')}.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(m, path);
+        }
+        m.SetColor("_BaseColor", c);
+        m.SetFloat("_Smoothness", 0.1f);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
     static Bounds Bounds(GameObject go)
     {
         var rs = go.GetComponentsInChildren<Renderer>();
