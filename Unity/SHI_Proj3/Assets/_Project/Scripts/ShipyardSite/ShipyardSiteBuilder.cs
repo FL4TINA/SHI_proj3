@@ -567,7 +567,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
     {
         Rect a = s.Area;
         Slab(g, "Pad", a, 0f, 0.03f, new Color(0.6f, 0.58f, 0.53f), collider: false);
-        // 적치장 하나 (구역 나눔 없음, 2026-12-13): 바깥 테두리 선만. 칸은 SiteRoutes가 정한 48칸 (통로 사이 4열 × 2줄 묶음, 묶음마다 3열 × 2줄).
+        // 적치장 하나 (구역 나눔 없음, 2026-12-13): 바깥 테두리 선만. 칸은 SiteRoutes가 정한 75칸 (5줄 × 15열, 울타리 안 통로 3개에서 들어감). 울타리는 Editor/ShipyardYardFence 메뉴로 침.
         // 칸에는 받침대가 없다: 블록은 바닥에 바로 놓인다 (ShipyardSim)
         Outline(g, new Rect(a.xMin + 1f, a.yMin + 1f, a.width - 2f, a.height - 2f), ZoneLine);
     }

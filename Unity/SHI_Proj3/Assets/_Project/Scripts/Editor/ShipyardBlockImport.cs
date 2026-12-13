@@ -103,7 +103,7 @@ public class ShipyardBlockImport : AssetPostprocessor
 
     /// <summary>
     /// ShipyardSite 적치장 정리 (2026-12-13): 구역 선 8개를 지우고 바깥 테두리 하나로, 처음 적치장 블록을
-    /// Blender 실사 블록 14종(하나씩)으로 바꾼다. ShipyardSim.blockModels를 채우고 SpawnInitialYard로 놓은 뒤 장면 저장.
+    /// Blender 실사 블록 14종으로 바꾼다 (지금은 칸을 모두 채움, SpawnInitialYard). ShipyardSim.blockModels를 채우고 SpawnInitialYard로 놓은 뒤 장면 저장.
     /// 전체 다시 굽기(Tools/Shipyard Site/Bake Scene) 없이 적치장 부분만 고친다 (메시 에셋을 새로 만들지 않음).
     /// </summary>
     [MenuItem("SHI/Shipyard Blocks/Put Blocks In Stockyard")]
@@ -175,6 +175,30 @@ public class ShipyardBlockImport : AssetPostprocessor
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log($"Stockyard: 장식 회색 블록·받침 {removedProps}개 지움, 구역 선 {removedLines}개 → 테두리 4개, 처음 블록 {removedBlocks}개 지움 → 실사 블록 {placed}개, {SiteScenePath} 저장");
+    }
+
+    /// <summary>
+    /// 처음 적치장 블록만 다시 놓기 (2026-12-13): 장면에 저장된 적치장 블록을 지우고 SpawnInitialYard로 모든 칸(지금 75개)을 Blender 블록으로 채운 뒤 장면 저장.
+    /// 구역 선·장비는 건드리지 않는다
+    /// </summary>
+    [MenuItem("SHI/Shipyard Blocks/Refill Stockyard")]
+    public static void RefillStockyard()
+    {
+        if (EditorApplication.isPlaying) { Debug.LogError("Play 중에는 안 됨"); return; }
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        var scene = EditorSceneManager.OpenScene(SiteScenePath, OpenSceneMode.Single);
+        var builder = Object.FindAnyObjectByType<ShipyardSiteBuilder>();
+        var sim = builder != null ? builder.GetComponent<ShipyardSim>() : null;
+        if (sim == null) { Debug.LogError("ShipyardSim이 없는 장면"); return; }
+        int removed = 0;
+        foreach (var info in builder.Rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>(true)) { Object.DestroyImmediate(info.gameObject); removed++; }
+        sim.SpawnInitialYard(builder.Rig);
+        var placed = builder.Rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>(true);
+        var kinds = placed.Select(i => i.GetComponentsInChildren<Transform>(true).Skip(1).FirstOrDefault()?.name ?? "?").GroupBy(n => n)
+            .OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}");
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"Stockyard refill: 블록 {removed}개 지움 → {placed.Length}개 놓음, {SiteScenePath} 저장\n" + string.Join(", ", kinds));
     }
 
     /// <summary>바닥에 눕힌 글자 (Pretendard). height = 글자 높이 m</summary>

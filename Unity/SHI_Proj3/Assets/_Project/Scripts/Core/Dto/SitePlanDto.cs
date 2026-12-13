@@ -12,7 +12,7 @@
 /// - in_yard_at_start: 시작할 때 이미 적치장에 있는 블록 (장면에 구워 둔 블록과 block_id로 맞춤)
 /// - release_min: 대조립을 시작해도 되는 시각 (조립 칸이 비어 있어야 실제로 시작)
 /// - ship_out_min: 탑재하러 적치장에서 나가야 하는 시각 (납기). 늦게 나가면 지연으로 셈
-/// - yard_slot: 적치 최적화가 정한 칸 이름 (예: "C-2S"). 비우면 시뮬레이션의 칸 고르기 규칙을 씀
+/// - yard_slot: 적치 최적화가 정한 칸 이름 (예: "C-07" = 남쪽에서 3줄 7열). 비우면 시뮬레이션의 칸 고르기 규칙을 씀
 /// </summary>
 [System.Serializable]
 public class SitePlanDto

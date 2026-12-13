@@ -208,24 +208,31 @@ public class ShipyardSim : MonoBehaviour
     }
 
     /// <summary>
-    /// 적치장에 처음부터 있는 블록: Blender 실사 블록(blockModels) 종류마다 하나씩, 칸 48개에 고르게 흩어 놓는다.
+    /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸 75개를 모두 Blender 실사 블록(blockModels 14종)으로 채운다.
+    /// 14종을 돌아가며 쓰되 섞어서 놓아(seed 고정) 이웃 칸이 같은 종류로 몰리지 않게 한다 → 종류마다 5 ~ 6개.
     /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
-    /// 처음 블록도 다른 블록처럼 반출된다
+    /// 처음 블록도 다른 블록처럼 반출된다 (꽉 찬 동안 새 블록은 반출로 칸이 빌 때까지 기다림)
     /// </summary>
     public void SpawnInitialYard(ShipyardSiteBuilder.SiteRig r)
     {
-        int id = 1;
+        var models = new List<GameObject>();
+        if (blockModels != null) foreach (var m in blockModels) if (m != null) models.Add(m);
+        if (models.Count == 0) return;
         int ny = SiteRoutes.YardSlots.Count;
-        var used = new HashSet<int>();
-        int nm = blockModels != null ? blockModels.Length : 0;
-        for (int k = 0; k < nm; k++)
+        // 종류 순서: 14종을 한 바퀴씩 섞어 이어 붙임 → 어느 종류도 다른 종류보다 2개 이상 많지 않음
+        var order = new List<GameObject>(ny);
+        var pick = new System.Random(seed + 101);
+        while (order.Count < ny)
         {
-            if (blockModels[k] == null) continue;
-            int i = Mathf.Min(ny - 1, Mathf.RoundToInt((k + 0.5f) * ny / nm));
-            while (used.Contains(i)) i = (i + 1) % ny;
-            used.Add(i);
+            var round = new List<GameObject>(models);
+            for (int k = round.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (round[k], round[x]) = (round[x], round[k]); }
+            if (order.Count > 0 && round[0] == order[order.Count - 1]) (round[0], round[round.Count - 1]) = (round[round.Count - 1], round[0]);
+            order.AddRange(round);
+        }
+        for (int i = 0; i < ny; i++)
+        {
             var st = SiteRoutes.YardSlots[i];
-            var b = SiteBlock.Create(r.Dynamic, $"B-{id++:000}", blockModels[k]);
+            var b = SiteBlock.Create(r.Dynamic, $"B-{i + 1:000}", order[i]);
             b.SetPaint(1f);
             b.T.SetPositionAndRotation(st.Pos + Vector3.up * st.Top, Quaternion.Euler(0f, st.Yaw, 0f));
             b.Go.GetComponent<SiteBlockInfo>().Slot = i;
