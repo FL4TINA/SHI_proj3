@@ -207,6 +207,15 @@ public static class ShipyardSiteLayout
             Input = "야적장 블록 (탑재 순서)", Output = "선체",
             WalkPoint = new Vector3(-40f, 0f, 280f), WalkYaw = -90f,
         },
+        // 2026-12-14 사용자 요청: 큰길 남쪽 빈 땅(예전 블록 견본 · 트랜스포터 대기 자리)을 임시 야적장으로. 정규 야적장 3곳이 꽉 찼을 때만 씀
+        new SiteStation
+        {
+            No = 8, Name = "임시 야적장", Code = TempYardCode, Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-32f, 16f, 64f, 128f),
+            YardSouthRoadZ = SouthZ, YardNorthRoadZ = MainZ,
+            Desc = "넘칠 때만 쓰는 대기장. 서쪽 · 동쪽 야적장이 모두 차면 도장 끝난 블록을 여기에 잠시 둔다. 크기 구분 없음.",
+            Input = "도장된 블록 (정규 야적장이 찼을 때)", Output = "탑재 순서에 맞춘 블록 → 도크",
+            WalkPoint = new Vector3(16f, 0f, 7f), WalkYaw = 0f,
+        },
     };
 
     public static SiteStation StationByCode(string code) => System.Array.Find(Stations, s => s.Code == code);
@@ -219,7 +228,7 @@ public static class ShipyardSiteLayout
             Rect b = default; bool any = false;
             foreach (var s in Stations)
             {
-                if (s.Role != SiteRole.Yard) continue;
+                if (s.Role != SiteRole.Yard || s.Code == TempYardCode) continue;   // 임시 야적장은 드론 촬영 구역에서 뺌
                 b = any ? Rect.MinMaxRect(Mathf.Min(b.xMin, s.Area.xMin), Mathf.Min(b.yMin, s.Area.yMin), Mathf.Max(b.xMax, s.Area.xMax), Mathf.Max(b.yMax, s.Area.yMax)) : s.Area;
                 any = true;
             }
@@ -247,6 +256,9 @@ public static class ShipyardSiteLayout
     /// 「위주로」라서 맞는 야적장이 차 있으면 다른 곳에도 둔다 (ShipyardSim.ChooseSlot 벌점)
     /// </summary>
     public static int YardSizeClass(string yardCode) => yardCode switch { "W" => 2, "E2" => 0, _ => 1 };
+
+    /// <summary>임시 야적장 코드 (넘칠 때만 쓰는 대기장, 크기 구분 없음)</summary>
+    public const string TempYardCode = "T";
 
     /// <summary>칸 이름(W-R01 …)의 야적장 코드</summary>
     public static string YardCodeOfSlot(string slotName) => slotName.Substring(0, slotName.IndexOf('-'));

@@ -243,10 +243,12 @@ public class ShipyardSim : MonoBehaviour
         for (int k = shapes.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (shapes[k], shapes[x]) = (shapes[x], shapes[k]); }
         // 1) 블록 뽑기 (모양을 섞은 순서로 하나씩, 남으면 카탈로그 비율)
         var picks = new List<BlockCatalog.Pick>();
-        for (int n = 0; n < ny; n++) picks.Add(n < shapes.Count ? BlockCatalog.SampleForShape(shapes[n], pick) : BlockCatalog.Sample(pick));
+        int nReg = 0;   // 정규 야적장 칸 수 (임시 야적장은 처음에 비워 둠)
+        foreach (var st0 in SiteRoutes.YardSlots) if (ShipyardSiteLayout.YardCodeOfSlot(st0.Name) != ShipyardSiteLayout.TempYardCode) nReg++;
+        for (int n = 0; n < nReg; n++) picks.Add(n < shapes.Count ? BlockCatalog.SampleForShape(shapes[n], pick) : BlockCatalog.Sample(pick));
         // 2) 칸 정하기: 큰 블록부터, 크기 등급이 맞는 야적장(서쪽 = 큰, 동쪽 2 = 작은)의 빈 칸 → 없으면 등급 차이가 가장 작은 칸
         var order = new List<int>();
-        for (int n = 0; n < ny; n++) order.Add(n);
+        for (int n = 0; n < picks.Count; n++) order.Add(n);
         order.Sort((a, c) => picks[c].Type.Area.CompareTo(picks[a].Type.Area));
         var taken = new bool[ny];
         foreach (int n in order)
@@ -255,7 +257,7 @@ public class ShipyardSim : MonoBehaviour
             int have = BlockCatalog.SizeClass(p.Type), best = -1, bestD = int.MaxValue;
             foreach (int i in slots)   // 섞인 순서
             {
-                if (taken[i]) continue;
+                if (taken[i] || ShipyardSiteLayout.YardCodeOfSlot(SiteRoutes.YardSlots[i].Name) == ShipyardSiteLayout.TempYardCode) continue;   // 임시 야적장은 처음에 비워 둠
                 int d = Mathf.Abs(have - ShipyardSiteLayout.YardSizeClass(ShipyardSiteLayout.YardCodeOfSlot(SiteRoutes.YardSlots[i].Name)));
                 if (d < bestD) { bestD = d; best = i; if (d == 0) break; }
             }
@@ -580,10 +582,14 @@ public class ShipyardSim : MonoBehaviour
 
     [Tooltip("크기 등급이 야적장과 한 단계 안 맞을 때 더하는 거리 벌점 m (큰 블록 → 서쪽, 작은 블록 → 동쪽 2 위주)")]
     [SerializeField] float sizeMismatchPenalty = 1000f;
+    [Tooltip("임시 야적장 칸 벌점 (거리 m). 아주 크게 → 정규 야적장 3곳이 모두 찼을 때만 씀")]
+    [SerializeField] float tempYardPenalty = 100000f;
 
     /// <summary>블록 크기 등급과 칸이 있는 야적장의 등급이 다른 만큼 벌점 (ShipyardSiteLayout.YardSizeClass)</summary>
     float SizePenalty(SiteBlock b, int slot)
     {
+        string yard = ShipyardSiteLayout.YardCodeOfSlot(SiteRoutes.YardSlots[slot].Name);
+        if (yard == ShipyardSiteLayout.TempYardCode) return tempYardPenalty;   // 임시 야적장: 크기 구분 없이, 정규 야적장이 다 찼을 때만
         var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
         if (info == null || string.IsNullOrEmpty(info.SizeCode)) return 0f;
         int have = BlockCatalog.SizeClass(BlockCatalog.TypeOf(info.SizeCode));

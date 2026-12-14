@@ -148,12 +148,12 @@ public static class SiteRoutes
                 RoadNode($"X{i}_{j}", v.At, h.At);
             }
 
-        // 2) 트랜스포터 대기 자리: 큰길 남쪽, 큰길을 바라봄
+        // 2) 트랜스포터 대기 자리: 남쪽 도로 남쪽(z −9), 도로를 바라봄 (2026-12-14: 큰길 남쪽 → 임시 야적장 자리를 비우려고 옮김)
         float[] parkX = { 14f, 28f, 42f, 56f, 70f };
         for (int i = 0; i < parkX.Length; i++)
         {
-            RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.MainZ);
-            g.Node($"P{i + 1}", parkX[i], 133f, endpointOnly: true);
+            RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.SouthZ);
+            g.Node($"P{i + 1}", parkX[i], -9f, endpointOnly: true);
             g.Link($"M_P{i + 1}", $"P{i + 1}");
         }
 

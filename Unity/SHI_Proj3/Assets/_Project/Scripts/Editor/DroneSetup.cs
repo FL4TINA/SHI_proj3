@@ -176,7 +176,7 @@ public static class DroneSetup
     }
 
     /// <summary>적치장 남쪽 울타리(z 145)와 큰길(z 137) 사이 빈 땅, 적치장 걸어 들어가는 곳(70, 141) 옆</summary>
-    public static readonly Vector3 ShipyardDockPos = new(58f, 0f, 141f);
+    public static readonly Vector3 ShipyardDockPos = new(90f, 0f, 141f);   // 2026-12-14: x 58 → 90 (임시 야적장 동쪽 통로 x 60을 비킴)
 
     [MenuItem("SHI/Drone/3 Place In Shipyard Site")]
     public static void PlaceInShipyardSite()
