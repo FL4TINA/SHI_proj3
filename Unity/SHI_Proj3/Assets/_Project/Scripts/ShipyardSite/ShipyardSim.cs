@@ -42,7 +42,7 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float hoistSpeed = 0.4f;
 
     [Header("적치장")]
-    [Tooltip("블록 모델: Blender 실사 블록 FBX 14종 (Art/ShipyardBlocks/Models). 새 블록은 여기서 고르게 뽑고, 처음 적치장에는 종류마다 하나씩. 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard가 채운다")]
+    [Tooltip("블록 모델: 팀 RB 블록 FBX 30종 (Art/ShipyardBlocks/ModelsRB, 2026-12-14). 새 블록은 크기 카탈로그대로 뽑고, 처음 적치장에는 종류마다 하나씩. 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard가 채운다")]
     [UnityEngine.Serialization.FormerlySerializedAs("yardModels")]
     [SerializeField] GameObject[] blockModels;
     [Tooltip("계획이 없을 때만: 적치율이 이 값을 넘으면 가장 오래 둔 블록을 반출")]
@@ -208,17 +208,17 @@ public class ShipyardSim : MonoBehaviour
 #endif
     }
 
-    /// <summary>모양 번호(1 ~ 14) → Blender 모델 (이름 Blk_01_… 순)</summary>
+    /// <summary>모양 번호(1 ~ 30) → Blender 모델 (이름 RB01_… 순)</summary>
     GameObject ModelOf(int shapeId)
     {
-        string prefix = $"Blk_{shapeId:00}_";
+        string prefix = $"RB{shapeId:00}_";
         foreach (var m in blockModels) if (m != null && m.name.StartsWith(prefix)) return m;
         return null;
     }
 
     /// <summary>
     /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸을 모두 채운다. 크기·모양은 팀 크기 카탈로그(BlockCatalog)대로.
-    /// 앞 14칸(섞은 순서)은 모양 14종을 하나씩 (크기 코드는 그 모양에 허용된 것 중에서), 나머지는 카탈로그 비율대로 뽑는다. 시드 고정.
+    /// 앞 30칸(섞은 순서)은 모양 30종을 하나씩 (크기 코드는 그 모양에 허용된 것 중에서), 나머지는 카탈로그 비율대로 뽑는다. 시드 고정.
     /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
     /// 처음 블록도 다른 블록처럼 반출된다 (꽉 찬 동안 새 블록은 반출로 칸이 빌 때까지 기다림)
     /// </summary>

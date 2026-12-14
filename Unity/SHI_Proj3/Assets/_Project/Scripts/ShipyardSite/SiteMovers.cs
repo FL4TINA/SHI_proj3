@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// 움직이는 블록 하나 (2026-12-13부터 Blender 실사 블록만: Art/ShipyardBlocks/Models의 FBX 14종 = 모양).
-/// 크기는 팀 크기 카탈로그(BlockCatalog, 7종)에서 뽑아 모델을 늘인다 (Create 참고).
+/// 움직이는 블록 하나 (2026-12-14부터 팀 RB 블록: Art/ShipyardBlocks/ModelsRB의 FBX 30종 = 모양).
+/// 크기는 팀 크기 카탈로그(BlockCatalog, 15종)에서 뽑아 모델을 늘인다 (Create 참고).
 /// 오브젝트 구조: 블록 이름(B-001)에 SiteBlockInfo → Size → FBX 모델 (길이 방향이 트랜스포터 진행 방향 = 로컬 z).
 /// 색: 도장 재질 슬롯(BK_Paint_*)은 조립 때 강재(철판) 색으로 시작해, 도장이 끝나면 Blender 모델의 원래 색이 된다 (MaterialPropertyBlock).
 /// 용접·마킹 재질은 처음부터 원래 색
@@ -25,17 +25,6 @@ public class SiteBlock
     public static readonly Color Steel = new(0.33f, 0.35f, 0.37f);   // 도장 전 강재 색: 흑피(밀스케일) 철판의 어두운 회청색
 
     /// <summary>
-    /// 눕혀 놓는 모양 (2026-12-13): 곡면이 큰 선수(11)·선미(12)는 세우지 않고 옆으로 눕힌다 (모델 길이 축 x를 중심으로 90°).
-    /// 방향은 옆으로 눕힌 두 자세 중 무게중심이 낮은 쪽 (선수 −90°: 6.8 m, 선미 +90°: 6.7 m)
-    /// </summary>
-    public static Quaternion Lie(int shapeId) => shapeId switch
-    {
-        11 => Quaternion.Euler(-90f, 0f, 0f),
-        12 => Quaternion.Euler(90f, 0f, 0f),
-        _ => Quaternion.identity,
-    };
-
-    /// <summary>
     /// 블록 하나 만들기: 모델(FBX 프리팹)을 크기 카탈로그 값(pick)에 맞춰 늘인다. 편집 모드(굽기)에서는 프리팹 연결을 유지한다.
     /// 구조: 블록(B-001, SiteBlockInfo) → Size (크기 맞춤 배율, 회전 없음) → 모델 (길이 방향이 로컬 z가 되게 90° + 눕히기).
     /// 길이(긴 변) L → 로컬 z (트랜스포터 진행 방향), 폭 B → 로컬 x, 높이 → y. 바닥 가운데가 블록 원점
@@ -53,7 +42,7 @@ public class SiteBlock
         var m = Object.Instantiate(model, size);
 #endif
         m.name = model.name;
-        m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f) * Lie(pick.Shape.Id));
+        m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f));   // RB 모델은 길이가 x, 이미 눕힌 자세 → 90°만 돌려 길이를 z로
 
         // 원래 크기 (블록 로컬 축 기준) → 배율
         var nat = LocalBounds(go.transform);

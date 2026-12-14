@@ -314,24 +314,51 @@ public class ShipyardSiteBuilder : MonoBehaviour
             for (float y = 3f; y < f.Height - 1f; y += 4f)
                 Box(g, "Windows", new Vector3(a.center.x, y, a.yMin - 0.05f), new Vector3(a.width - 4f, 1.4f, 0.1f), new Color(0.25f, 0.32f, 0.4f), collider: false, shadows: false);
         }
-        // 자전거 주차장: 바닥 + 지붕(기둥 위 얇은 판)
+        // 자전거·오토바이 주차장 (2026-12-14): 아스팔트 바닥 + 흰 주차 칸 선, 긴 방향 두 줄 (한쪽 자전거, 한쪽 오토바이) 가운데 통로.
+        // 지붕은 줄마다 회색 캐노피 (하늘색이면 위에서 물처럼 보여서 바꿈). 이름표는 HUD(ShipyardSiteHud)가 띄운다
+        var rnd = new System.Random(77);
+        Color[] motoC = { new(0.7f, 0.12f, 0.1f), new(0.1f, 0.2f, 0.45f), new(0.12f, 0.12f, 0.13f), new(0.85f, 0.85f, 0.82f), new(0.25f, 0.4f, 0.25f) };
         foreach (var b in ShipyardSiteLayout.BikeParking)
         {
-            Slab(g, "BikePad", b, 0f, 0.04f, new Color(0.5f, 0.52f, 0.5f), collider: false);
+            Slab(g, "BikePad", b, 0f, 0.04f, new Color(0.3f, 0.31f, 0.32f), collider: false);
             bool alongX = b.width >= b.height;
             float len = alongX ? b.width : b.height, w = alongX ? b.height : b.width;
-            Vector3 c = new(b.center.x, 2.6f, b.center.y);
-            Box(g, "BikeRoof", c, alongX ? new Vector3(len, 0.15f, w * 0.6f) : new Vector3(w * 0.6f, 0.15f, len), new Color(0.3f, 0.5f, 0.62f), collider: false);
-            for (float t = 2f; t < len; t += 10f)
+            // 긴 방향 좌표 t, 가로 방향 좌표 u(0 = 한쪽 끝) → 월드
+            Vector3 P(float t, float y, float u) => alongX ? new Vector3(b.xMin + t, y, b.yMin + u) : new Vector3(b.xMin + u, y, b.yMin + t);
+            Vector3 S(float sl, float sy, float su) => alongX ? new Vector3(sl, sy, su) : new Vector3(su, sy, sl);
+            float rowD = Mathf.Min(5.5f, w * 0.35f);   // 한 줄 깊이
+            for (int side = 0; side < 2; side++)
             {
-                Vector3 p = alongX ? new Vector3(b.xMin + t, 1.3f, b.center.y) : new Vector3(b.center.x, 1.3f, b.yMin + t);
-                Box(g, "BikePost", p, new Vector3(0.2f, 2.6f, 0.2f), Steel);
+                bool moto = side == 1;
+                float u0 = side == 0 ? 0.5f : w - 0.5f - rowD, uc = u0 + rowD / 2f;
+                float pitch = moto ? 1.6f : 0.9f;
+                // 캐노피 + 기둥
+                Box(g, "BikeRoof", P(len / 2f, 2.7f, uc), S(len - 1f, 0.12f, rowD + 1f), new Color(0.58f, 0.6f, 0.6f), collider: false);
+                for (float t = 1.5f; t < len - 1f; t += 8f)
+                    Box(g, "BikePost", P(t, 1.35f, side == 0 ? u0 + rowD : u0), S(0.15f, 2.7f, 0.15f), Steel);
+                // 칸 선 (오토바이만, 자전거는 거치대 줄)
+                if (moto)
+                    for (float t = 1f; t <= len - 1f; t += pitch)
+                        Box(g, "BayLine", P(t, 0.05f, uc), S(0.1f, 0.02f, rowD), new Color(0.9f, 0.9f, 0.88f), collider: false, shadows: false);
+                else
+                    Box(g, "BikeRack", P(len / 2f, 0.45f, u0 + rowD * 0.7f), S(len - 2f, 0.06f, 0.06f), Steel, collider: false, shadows: false);
+                // 세워 둔 것: 빈 칸도 섞어서
+                for (float t = 1f + pitch / 2f; t < len - 1f; t += pitch)
+                {
+                    if (rnd.NextDouble() < 0.3) continue;
+                    if (moto)
+                    {
+                        var c = motoC[rnd.Next(motoC.Length)];
+                        Box(g, "Motorcycle", P(t, 0.55f, uc), S(0.55f, 0.7f, 1.9f), c, collider: false, shadows: false);
+                        Box(g, "MotoSeat", P(t, 0.98f, uc + (side == 0 ? -0.2f : 0.2f)), S(0.4f, 0.16f, 0.8f), Ink, collider: false, shadows: false);
+                    }
+                    else
+                        Box(g, "Bike", P(t, 0.5f, uc), S(0.08f, 1f, 1.75f), Ink, collider: false, shadows: false);
+                }
             }
-            for (float t = 1f; t < len - 1f; t += 1.2f)   // 자전거 (작은 상자 줄)
-            {
-                Vector3 p = alongX ? new Vector3(b.xMin + t, 0.5f, b.center.y) : new Vector3(b.center.x, 0.5f, b.yMin + t);
-                Box(g, "Bike", p, alongX ? new Vector3(0.15f, 1f, 1.7f) : new Vector3(1.7f, 1f, 0.15f), Ink, collider: false, shadows: false);
-            }
+            // 바닥 글자 대신 통로 가운데 흰 점선 (위에서 주차장으로 읽히게)
+            for (float t = 2f; t < len - 2f; t += 6f)
+                Box(g, "BikeAisleMark", P(t + 1.5f, 0.05f, w / 2f), S(3f, 0.02f, 0.15f), new Color(0.9f, 0.9f, 0.88f), collider: false, shadows: false);
         }
         // 검문소 (정문): 초소 + 차단기
         var gp = ShipyardSiteLayout.GatePos;

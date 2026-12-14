@@ -15,6 +15,23 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
 
+### G — 블록을 팀 RB 30종으로 바꿈 (2026-12-14)
+
+팀 답(2026-12-14): 1 크기 코드 표를 새 블록에 맞춰 넓힘 · 2 야적장 칸 키움 · 3 크기에 따라 보정한 중량 · 4 크기 코드에 맞춰 늘이고 줄임 · 5 새 블록은 RB(SB `Assets/Ship_block30`은 안 씀)
+
+- **모델**: 팀 blend(`data/조선소_블록_RB01-RB30.blend`)를 `Models/ship_blocks_rb30.blend`로 복사 → `Models/tools/export_rb_blocks.py`(Blender CLI)로 `Art/ShipyardBlocks/ModelsRB/RB01_open.fbx` … `RB30_deck.fbx` + `rb_blocks.json`(치수·중량·삼각형 수)
+  - 원점 = 바닥 가운데, 길이 = Unity x. 재질 381개 → 블록마다 역할 4개로 합침(`Paint_Skin`·`Paint_Deck`·`Paint_Frame`·`Weld`, 색은 평균). 이름에 Paint가 든 슬롯만 도장 때 강재색 → 원래 색
+  - 주의: Blender `mesh.materials.clear()`는 면의 재질 번호를 모두 0으로 되돌린다 (스크립트에서 다시 넣음)
+  - 옛 블록 14종(`Art/ShipyardBlocks/Models/Blk_*`)은 더 안 씀 (파일은 남겨 둠). 선수·선미 눕히기(`SiteBlock.Lie`)도 없앰 (RB는 이미 눕힌 자세)
+- **크기 카탈로그 v2.0** (`Core/BlockCatalog.cs`): 크기 코드 15종 B10x6 ~ B28x18 + 긴 패널 B30x6 (B16x16은 맞는 모양이 없어 뺌). 모양마다 허용 코드 = 원래 크기와 가로세로 비율 ±20 %, 면적 0.7 ~ 1.45배 (+ 가장 가까운 코드)
+  - 높이 = 모양 원래 높이 ± 0.3 m (2 ~ 5 m). 중량 = 모양 원래 중량 × (늘인 부피 / 원래 부피) × 0.95 ~ 1.05 → 1만 개 뽑으면 평균 154 t (37 ~ 379 t), 곡블록 14.5 %
+  - TODO(팀 확정): 새 코드 출현 비율, RB15 ~ RB30 기본 가중치 · 곡면 여부는 우리 가정
+- **야적장 칸**: 가장 큰 코드 + 사방 1 m → 32 × 20 m (전 22 × 18 m). 칸 수 54 → **31** (서쪽 8 · 동쪽 1 8 · 동쪽 2 15)
+- **블록 전시**(`BlockShowcase`): 30종을 원래 크기로, 폭 넓은 순서로 줄 채움 6줄 (x −56 ~ 62, z 17 ~ 124)
+- **자전거·오토바이 주차장**: 하늘색 지붕(위에서 물처럼 보임) → 회색 캐노피 두 줄 (한쪽 자전거·거치대, 한쪽 오토바이·흰 칸 선), 아스팔트 바닥, 통로 점선, HUD 이름표 「자전거·오토바이 주차장」
+- 다시 실행: Bake Scene → `SHI/Shipyard Blocks/Put Blocks In Stockyard`(blockModels를 RB로 채움) → Fence Stockyard → Place Showcase → Fleet Place In Shipyard Site
+- 확인 (Play, 300×): 1일차 10:39에 조립 19 · 도장 11 · 반출 10, 적치 30 / 31칸, 콘솔 오류 0. 웹 빌드는 아직 안 함
+
 ### F — 실제 야드 배치도대로 다시 짬 (2026-12-14)
 
 사용자가 실제 야드를 보고 손으로 그린 배치도를 1 px ≈ 0.4 m로 옮김 (전체 약 700 × 460 m, 북쪽이 바다). 기준 표는 `ShipyardSiteLayout.cs` 한 곳. TODO(팀 확정): 축척 없는 그림이라 치수는 모두 추정

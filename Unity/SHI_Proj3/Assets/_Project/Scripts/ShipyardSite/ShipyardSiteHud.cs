@@ -297,8 +297,12 @@ public class ShipyardSiteHud : MonoBehaviour
                 Tag(new Vector3(sub.At.x, 4f, sub.At.y), sub.Name, subLabel, subLabelDistance);
         }
         if (!IsFirstPerson)
+        {
             foreach (var f in ShipyardSiteLayout.Facilities)
                 Tag(new Vector3(f.Area.center.x, f.Height + 6f, f.Area.center.y), f.Name, subLabel, 2000f);
+            foreach (var b in ShipyardSiteLayout.BikeParking)
+                Tag(new Vector3(b.center.x, 6f, b.center.y), "자전거·오토바이 주차장", subLabel, 2000f);
+        }
         if (sim != null)
             foreach (var b in sim.Blocks)
                 if (b.Go != null) Tag(b.T.position + Vector3.up * (b.Height + 2.5f), b.Id, blockLabel, blockLabelDistance);

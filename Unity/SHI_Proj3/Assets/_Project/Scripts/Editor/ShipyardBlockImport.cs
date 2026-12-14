@@ -5,32 +5,21 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 블록 14종 (Blender yard_blocks.py, 갤러리 block_gallery.py → export_gallery_fbx.py로 내보낸 FBX) 임포트 설정과
-/// 조선소 장면(ShipyardSite) 적치장 동쪽 빈 땅에 한 종류씩 전시.
-///   1 ~ 8: v1 평·곡블록 (이중저, 갑판, 해치 코밍, 트렁크 갑판, 이중 선측, 곡블록 2)
-///   9 ~ 14: 입체 블록 (횡격벽, 호퍼·빌지, 선수, 선미, 기관실, 데크하우스)
-/// 원점 = 받침 바닥 가운데. 임포트 규칙은 ShipyardFleetImport와 같다. 시뮬레이션(ShipyardSim)과는 상관없는 전시용이다.
+/// 팀 RB 블록 30종 (2026-12-14, Models/ship_blocks_rb30.blend → Models/tools/export_rb_blocks.py로 내보낸 FBX) 임포트 설정과
+/// 조선소 장면(ShipyardSite) 큰길 남쪽 빈 땅에 한 종류씩 원래 크기로 전시.
+/// 원점 = 바닥 가운데, 길이 = x. 이름 표는 BlockCatalog.Shapes. 옛 블록 14종(Blk_*, Art/ShipyardBlocks/Models)은 더 쓰지 않는다. 임포트 규칙은 ShipyardFleetImport와 같다. 시뮬레이션(ShipyardSim)과는 상관없는 전시용이다.
 /// </summary>
 public class ShipyardBlockImport : AssetPostprocessor
 {
-    public const string ModelFolder = "Assets/_Project/Art/ShipyardBlocks/Models/";
+    public const string ModelFolder = "Assets/_Project/Art/ShipyardBlocks/ModelsRB/";
     const string SiteScenePath = "Assets/_Project/Scenes/ShipyardSite.unity";
     const string RootName = "BlockShowcase";
     const string FontPath = "Assets/_Project/Art/Fonts/Pretendard-SemiBold.otf";
     const string PadMatPath = "Assets/_Project/Art/ShipyardBlocks/M_BlockShowcasePad.mat";
 
-    // 적치장(x −60 ~ 200) 동쪽 빈 땅, 큰길 북쪽 ~ 안벽 도로 남쪽
-    const float XMin = -54f, XMax = 0f, ZMin = 16f, ZMax = 145f;   // 큰길 남쪽, 큰 건물과 트랜스포터 대기 자리 사이 (2026-12-14 배치)
-    const int PerRow = 3;
-
-    static readonly (string kind, string label)[] Labels =
-    {
-        ("double_bottom_open", "이중저 (내저판 전)"), ("double_bottom_closed", "이중저 (내저판 덮음)"),
-        ("deck_inverted", "갑판 (뒤집어 둠)"), ("hatch_coaming", "해치 코밍"), ("trunk_deck", "트렁크 갑판"),
-        ("side_shell", "이중 선측"), ("curved_frames_up", "곡블록 (늑골 위)"), ("curved_shell_up", "곡블록 (외판 위)"),
-        ("bulkhead_corrugated", "횡격벽 (주름)"), ("hopper_bilge", "호퍼·빌지"), ("bow_bulb", "선수 (구상부)"),
-        ("stern", "선미 (스케그·보스)"), ("engine_room", "기관실 플랫"), ("deckhouse", "데크하우스"),
-    };
+    // 큰길 남쪽 빈 땅: 큰 건물(x −58까지)과 식당(x 66부터) 사이, 남쪽 도로(z 14까지)와 트랜스포터 대기 자리(z 130부터) 사이 (2026-12-14)
+    const float XMin = -56f, XMax = 62f, ZMin = 17f, ZMax = 126f;
+    const float Gap = 3f, LabelRow = 4f;   // 블록 사이 m, 줄 앞 이름 칸 m
 
     void OnPreprocessModel()
     {
@@ -49,8 +38,8 @@ public class ShipyardBlockImport : AssetPostprocessor
     }
 
     /// <summary>
-    /// ShipyardSite 장면을 열고 블록 14종을 적치장 동쪽에 하나씩 둔다 (루트 BlockShowcase, 다시 누르면 새로 만듦).
-    /// 블록 길이 방향을 z로 세워(90° 회전) 한 줄에 3개, 번호 순서로 남 → 북.
+    /// ShipyardSite 장면을 열고 RB 블록 30종을 하나씩 둔다 (루트 BlockShowcase, 다시 누르면 새로 만듦).
+    /// 길이 방향 x 그대로, 폭이 넓은 것부터 줄을 채운다 (줄 남은 길이에 들어가면 앞줄에 넣음, 남 → 북).
     /// </summary>
     [MenuItem("SHI/Shipyard Blocks/Place Showcase In Shipyard Site")]
     public static void PlaceShowcase()
@@ -72,27 +61,40 @@ public class ShipyardBlockImport : AssetPostprocessor
         pad.transform.position = new Vector3((XMin + XMax) / 2f, 0.03f, (ZMin + ZMax) / 2f);
         Object.DestroyImmediate(pad.GetComponent<Collider>());
         pad.GetComponent<Renderer>().sharedMaterial = PadMaterial();
-        Label("블록 종류 14 (하나씩)", new Vector3(XMin, 0.1f, ZMin + 0.5f), 3.0f, root, TextAnchor.LowerLeft);
+        Label($"블록 종류 {models.Count} (RB, 원래 크기)", new Vector3(XMin, 0.1f, ZMin + 0.5f), 3.0f, root, TextAnchor.LowerLeft);
 
-        float cellW = (XMax - XMin) / PerRow;
-        float rowZ = ZMin + 6f, rowDepth = 0f;
-        int placed = 0;
-        for (int i = 0; i < models.Count; i++)
+        // 줄 나누기: 폭 큰 순서, 들어가는 첫 줄에
+        var items = models.Select(p => (path: p, go: AssetDatabase.LoadAssetAtPath<GameObject>(p)))
+            .Select(m => (m.path, m.go, b: AssetBounds(m.go))).OrderByDescending(m => m.b.size.z).ThenByDescending(m => m.b.size.x).ToList();
+        var rows = new System.Collections.Generic.List<System.Collections.Generic.List<(string path, GameObject go, Bounds b)>>();
+        var used = new System.Collections.Generic.List<float>();
+        foreach (var m in items)
         {
-            if (i > 0 && i % PerRow == 0) { rowZ += rowDepth + 6.5f; rowDepth = 0f; }
-            var path = models[i];
-            var id = Path.GetFileNameWithoutExtension(path);
-            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            var go = (GameObject)PrefabUtility.InstantiatePrefab(asset, root);
-            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f));
-            var b = Bounds(go);
-            float cx = XMin + cellW * (i % PerRow + 0.5f);
-            go.transform.position = new Vector3(cx - b.center.x, -b.min.y, rowZ - b.min.z);
-            rowDepth = Mathf.Max(rowDepth, b.size.z);
-            var kind = id.Length > 7 ? id.Substring(7) : id;
-            var name = Labels.FirstOrDefault(l => l.kind == kind).label ?? kind;
-            Label($"{i + 1}. {name}", new Vector3(cx, 0.1f, rowZ - 0.6f), 1.5f, root, TextAnchor.UpperCenter);
-            placed++;
+            int r = used.FindIndex(u => u + m.b.size.x <= XMax - XMin);
+            if (r < 0) { rows.Add(new System.Collections.Generic.List<(string, GameObject, Bounds)>()); used.Add(0f); r = rows.Count - 1; }
+            rows[r].Add(m);
+            used[r] += m.b.size.x + Gap;
+        }
+
+        float rowZ = ZMin + LabelRow, rowDepth = 0f;
+        int placed = 0;
+        for (int r = 0; r < rows.Count; r++)
+        {
+            if (r > 0) rowZ += rowDepth + LabelRow;
+            rowDepth = rows[r].Max(m => m.b.size.z);
+            float x = XMin;
+            foreach (var m in rows[r].OrderBy(m => m.path))
+            {
+                var id = Path.GetFileNameWithoutExtension(m.path);
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(m.go, root);
+                go.transform.position = new Vector3(x - m.b.min.x, -m.b.min.y, rowZ - m.b.min.z);
+                float cx = x + m.b.size.x / 2f;
+                int sid = int.TryParse(id.Substring(2, 2), out var n) ? n : 0;
+                var shape = BlockCatalog.Shapes.FirstOrDefault(sh => sh.Id == sid);
+                Label($"RB{sid:00} {(shape != null ? shape.Name : id)}", new Vector3(cx, 0.1f, rowZ - 0.6f), 1.4f, root, TextAnchor.UpperCenter);
+                x += m.b.size.x + Gap;
+                placed++;
+            }
         }
         if (rowZ + rowDepth > ZMax) Debug.LogWarning($"BlockShowcase: 마지막 줄이 구역 밖으로 나감 ({rowZ + rowDepth:F1} > {ZMax})");
 
@@ -207,6 +209,25 @@ public class ShipyardBlockImport : AssetPostprocessor
         m.SetFloat("_Smoothness", 0.1f);
         EditorUtility.SetDirty(m);
         return m;
+    }
+
+    /// <summary>프리팹 에셋(장면에 안 놓인 것)의 메시 상자, 루트 기준 (Renderer.bounds는 장면 밖에서 0)</summary>
+    static Bounds AssetBounds(GameObject root)
+    {
+        bool first = true;
+        var b = new Bounds();
+        foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            var mb = mf.sharedMesh.bounds;
+            var m = root.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                var c = m.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? mb.min.x : mb.max.x, (i & 2) == 0 ? mb.min.y : mb.max.y, (i & 4) == 0 ? mb.min.z : mb.max.z));
+                if (first) { b = new Bounds(c, Vector3.zero); first = false; } else b.Encapsulate(c);
+            }
+        }
+        return b;
     }
 
     static Bounds Bounds(GameObject go)
