@@ -21,6 +21,7 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 - **모델**: 팀 blend(`data/조선소_블록_RB01-RB30.blend`)를 `Models/ship_blocks_rb30.blend`로 복사 → `Models/tools/export_rb_blocks.py`(Blender CLI)로 `Art/ShipyardBlocks/ModelsRB/RB01_open.fbx` … `RB30_deck.fbx` + `rb_blocks.json`(치수·중량·삼각형 수)
   - 원점 = 바닥 가운데, 길이 = Unity x. 재질 381개 → 블록마다 역할 4개로 합침(`Paint_Skin`·`Paint_Deck`·`Paint_Frame`·`Weld`, 색은 평균). 이름에 Paint가 든 슬롯만 도장 때 강재색 → 원래 색
+  - 색: 팀 blend의 Base Color 값을 sRGB로 보고 선형으로 바꿔 넣음 (그대로면 Unity에서 옅게 보임, 사용자 요청으로 진하게). 더 어둡게 하려면 스크립트 `DARKEN`
   - 주의: Blender `mesh.materials.clear()`는 면의 재질 번호를 모두 0으로 되돌린다 (스크립트에서 다시 넣음)
   - 옛 블록 14종(`Art/ShipyardBlocks/Models/Blk_*`)은 더 안 씀 (파일은 남겨 둠). 선수·선미 눕히기(`SiteBlock.Lie`)도 없앰 (RB는 이미 눕힌 자세)
 - **크기 카탈로그 v2.0** (`Core/BlockCatalog.cs`): 크기 코드 15종 B10x6 ~ B28x18 + 긴 패널 B30x6 (B16x16은 맞는 모양이 없어 뺌). 모양마다 허용 코드 = 원래 크기와 가로세로 비율 ±20 %, 면적 0.7 ~ 1.45배 (+ 가장 가까운 코드)

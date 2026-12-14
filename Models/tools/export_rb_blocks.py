@@ -2,7 +2,7 @@
 RB01 ~ RB30 블록(팀 「조선소 블록 30종」 blend)을 Unity용 FBX로 내보낸다 (2026-12-14).
   blender -b Models/ship_blocks_rb30.blend -P Models/tools/export_rb_blocks.py -- <출력 폴더>
 - 블록마다 복사본: 변환 적용, 원점 = 바닥 가운데 (x, y 가운데, z 최소)
-- 재질을 역할 4개로 합침 (색은 합친 재질들의 평균): Paint_Skin(외판 skin_*), Paint_Deck(deck_panel_*),
+- 재질을 역할 4개로 합침 (색은 합친 재질들의 평균을 sRGB로 보고 선형으로 바꿈): Paint_Skin(외판 skin_*), Paint_Deck(deck_panel_*),
   Paint_Frame(늑골·종통재·거더·코밍 등), Weld(weld_joint). 이름에 Paint가 든 슬롯만 도장 때 색이 바뀐다 (SiteBlock)
 - FBX 설정은 CLAUDE.md 「에셋 규칙」 그대로. 길이 = Blender x (→ Unity −x), 폭 = y, 높이 = z
 - 블록 정보(길이·폭·높이·중량·형상 유형)는 rb_blocks.json으로 같이 저장
@@ -12,6 +12,13 @@ from mathutils import Vector
 
 out_dir = sys.argv[sys.argv.index("--") + 1]
 os.makedirs(out_dir, exist_ok=True)
+
+# 색 (2026-12-14): 팀 blend의 Base Color 값을 화면 색(sRGB)으로 보고 선형으로 바꿔 넣는다.
+# 그대로 두면 Unity에서 한 단계 밝게(옅게) 보임. DARKEN은 그 위에 더 어둡게 하는 배율
+DARKEN = 1.0
+
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 def role(name):
     n = name.split(".")[0]
@@ -44,6 +51,7 @@ for src in blocks:
     new_mats = []
     for r in used:
         avg = [sum(c3[i] for c3 in cols[r]) / len(cols[r]) for i in range(3)]
+        avg = [srgb_to_linear(v) * DARKEN for v in avg]
         nm = bpy.data.materials.new(f"{bid}_{r}")
         nm.use_nodes = True
         b = next(n for n in nm.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
