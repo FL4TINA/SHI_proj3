@@ -321,7 +321,7 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.BeginVertical(panelBox);
         GUILayout.BeginHorizontal();
         GUILayout.Label($"{s.No}  {s.Name}", title);
-        if (!IsFirstPerson && GUILayout.Button("✕", GUILayout.Width(28))) selected = null;
+        if (!IsFirstPerson && GUILayout.Button("X", GUILayout.Width(28))) selected = null;
         GUILayout.EndHorizontal();
         GUILayout.Label(s.Desc, body);
         GUILayout.Space(6);

@@ -29,7 +29,7 @@ public class HudPanelMenu : MonoBehaviour
             button = new GUIStyle(GUI.skin.button) { fontSize = 13 };
         }
         var br = new Rect(Screen.width - 92f, 8f, 84f, ButtonHeight);
-        if (GUI.Button(br, open ? $"화면 ▴ ({toggleKey})" : $"화면 ▾ ({toggleKey})", button)) open = !open;
+        if (GUI.Button(br, open ? $"화면 닫기 ({toggleKey})" : $"화면 ({toggleKey})", button)) open = !open;
         if (!open) return;
 
         int groups = 0; string last = null;

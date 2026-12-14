@@ -129,17 +129,21 @@ public class DroneHud : MonoBehaviour
             GUI.Label(sr, status, center);
         }
 
+        bool mosaicOn = survey != null && survey.Configured && HudPanels.On(PMosaic);
+        Rect mbox = mosaicOn ? MosaicBox(w, h, pip) : default;
+        bool mosaicRight = mosaicOn && Overlay && mbox.x > w * 0.5f;   // 좁은 화면: 정사영상이 오른쪽 열(드론 카메라 위)로
+
         // ---- 스캔 로그 ----
         if (scanner != null && HudPanels.On(PLog))
         {
-            int n = Overlay ? Mathf.Min(4, logLines) : logLines;
+            int n = Overlay ? Mathf.Min(mosaicRight ? 1 : 4, logLines) : logLines;
             var recent = scanner.Log.Recent(n);
             float lw = Overlay ? (pip.width > 0f ? pip.width + 8f : 420f) : Mathf.Min(460f, w * 0.42f);
             float lh = 44f + Mathf.Max(1, recent.Count) * 52f;   // 한 대상 = 이름 줄 + 설명 줄
             Rect r;
             if (Overlay)
             {
-                float bottom = pip.width > 0f ? pip.y - 10f : h - 60f;
+                float bottom = mosaicRight ? mbox.y - 8f : pip.width > 0f ? pip.y - 10f : h - 60f;
                 r = new Rect(w - lw - 10f, bottom - lh, lw, lh);
             }
             else r = new Rect(10f, 10f, lw, lh);
@@ -158,7 +162,7 @@ public class DroneHud : MonoBehaviour
             GUILayout.EndArea();
         }
 
-        if (survey != null && survey.Configured && HudPanels.On(PMosaic)) DrawMosaic(w, h);
+        if (mosaicOn) DrawMosaic(mbox);
 
         // ---- 도움말 (드론 시점·시험 장면: 왼쪽 아래) ----
         if (!Overlay && HudPanels.On(PHelp))
@@ -180,14 +184,34 @@ public class DroneHud : MonoBehaviour
     /// 정사영상 패널. 겹쳐 보기 = 아래 가운데, 드론 시점 = 오른쪽 위. 북쪽(+z)이 위, 동쪽(+x)이 오른쪽.
     /// GCP 보정을 켜면 GCP로 추정한 GPS 치우침만큼 모자이크를 되돌려 그린다
     /// </summary>
-    void DrawMosaic(float w, float h)
+    /// <summary>
+    /// 정사영상 패널 자리. 드론 시점 = 오른쪽 위. 겹쳐 보기 = 왼쪽 지표 패널(360)과 오른쪽 드론 카메라 사이 아래쪽,
+    /// 그 사이가 300 px보다 좁으면 오른쪽 열 드론 카메라 위
+    /// </summary>
+    Rect MosaicBox(float w, float h, Rect pip)
     {
         var plan = survey.Plan;
         float aspect = plan.Area.width / Mathf.Max(1f, plan.Area.height);
-        float mw = Overlay ? Mathf.Clamp(w - 420f - 460f, 300f, 520f) : Mathf.Min(520f, w * 0.38f);
-        float mh = mw / aspect;
-        float boxH = mh + 96f;
-        Rect box = Overlay ? new Rect((w - mw) / 2f - 10f, h - boxH - 40f, mw + 20f, boxH) : new Rect(w - mw - 24f, 40f, mw + 20f, boxH);
+        float mw;
+        if (!Overlay) { mw = Mathf.Min(520f, w * 0.38f); return new Rect(w - mw - 24f, 40f, mw + 20f, mw / aspect + 96f); }
+        float left = 360f, right = pip.width > 0f ? pip.width + 34f : 20f;
+        float avail = w - left - right;
+        if (avail >= 300f)
+        {
+            mw = Mathf.Min(520f, avail - 20f);
+            float bh = mw / aspect + 96f;
+            return new Rect(left + (avail - mw - 20f) / 2f, h - bh - 40f, mw + 20f, bh);
+        }
+        mw = pip.width > 0f ? pip.width - 12f : Mathf.Min(420f, w * 0.3f);
+        float boxH = mw / aspect + 96f;
+        float bottom = pip.width > 0f ? pip.y - 12f : h - 60f;
+        return new Rect(w - mw - 30f, bottom - boxH, mw + 20f, boxH);
+    }
+
+    void DrawMosaic(Rect box)
+    {
+        var plan = survey.Plan;
+        float mw = box.width - 20f, mh = box.height - 96f;
         GUI.Box(box, GUIContent.none, this.box);
         var img = new Rect(box.x + 10f, box.y + 30f, mw, mh);
 
