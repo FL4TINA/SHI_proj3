@@ -73,7 +73,7 @@ public class SiteStation
 /// 가상 조선소 배치 (2026-12-14 다시 짬: 사용자가 실제 야드를 보고 그린 배치도). 단위 m, Unity 좌표: x 동쪽, z 북쪽, y 위.
 /// 그림 1 px ≈ 0.4 m로 옮김 (전체 약 700 × 460 m). 북쪽이 바다.
 ///
-///   바다 (z 400 너머): LNG선 3척, 안벽(부두) 하나가 바다 쪽으로 뻗음
+///   바다 (z 400 너머): FLNG선 3척(의장 중), 안벽(부두) 하나가 바다 쪽으로 뻗음
 ///   ── 해안 도로 z 389 ──
 ///   서쪽 구역 (x −280 ~ −166): 야적장(위) · 조립 공장(아래) · 자전거 주차장
 ///   도크 (x −124 ~ −68, 길이 180 m): 양옆 도로(차선 구분선)
@@ -136,9 +136,9 @@ public static class ShipyardSiteLayout
 
     public static readonly Vector3 GatePos = new(376f, 0f, -48f);   // 검문소 (동쪽 도로 남쪽 끝 옆)
 
-    // 바다: 안벽(부두)과 LNG선 3척 (가운데 x, 가운데 z, 길이(z), 폭)
-    public static readonly Rect Jetty = R(108f, 400f, 130f, 575f);
-    public static readonly Vector4[] Ships = { new(-223f, 485f, 150f, 38f), new(160f, 495f, 150f, 38f), new(287f, 495f, 150f, 38f) };
+    // 바다: 안벽(부두)과 FLNG선 3척 (가운데 x, 가운데 z, 길이(z), 폭). 2026-12-14 LNG선 → FLNG선 (더 길고 넓음)
+    public static readonly Rect Jetty = R(108f, 400f, 130f, 615f);
+    public static readonly Vector4[] Ships = { new(-223f, 525f, 210f, 42f), new(162f, 530f, 210f, 42f), new(290f, 530f, 210f, 42f) };
 
     public static readonly SiteStation[] Stations =
     {

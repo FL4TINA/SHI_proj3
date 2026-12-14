@@ -187,33 +187,69 @@ public class ShipyardSiteBuilder : MonoBehaviour
         Railing(g, new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMax));
         for (float z = jetty.yMin + 15f; z < jetty.yMax; z += 25f)
             Cylinder(g, "Bollard", new Vector3(jetty.xMax - 1.5f, 0.5f, z), 0.4f, 1f, Vector3.up, Ink);
-        // LNG선 3척 (배경): 길이 방향 = z. 선체 밑은 물속
-        foreach (var sh in ShipyardSiteLayout.Ships) LngCarrier(g, new Vector3(sh.x, 0f, sh.y), sh.z, sh.w);
+        // FLNG선 3척 (의장 중, 배경): 길이 방향 = z. 선체 밑은 물속
+        foreach (var sh in ShipyardSiteLayout.Ships) Flng(g, new Vector3(sh.x, 0f, sh.y), sh.z, sh.w);
     }
 
-    /// <summary>LNG 운반선 (모스형): 선체 + 둥근 탱크 4개 + 선미 거주구. 위치 = 수면 위 가운데, 길이는 z 방향</summary>
-    void LngCarrier(Transform g, Vector3 at, float L, float B)
+    /// <summary>
+    /// FLNG선 (부유식 LNG 생산·저장·하역 설비, 의장 중 안벽에 묶인 모습): 상자형 선체 + 갑판 위 공정 모듈 두 줄과 파이프 랙,
+    /// 선수 쪽 터렛(계류)과 플레어 타워, 선미 거주구 + 헬기 갑판, 하역 크레인 2기. 위치 = 수면 위 가운데, 길이는 z 방향(선수 = +z)
+    /// </summary>
+    void Flng(Transform g, Vector3 at, float L, float B)
     {
-        float sea = ShipyardSiteLayout.SeaY, freeboard = 9f, draft = 6f;
-        var hull = MeshObject(g, "LngHull", YardMeshes.Block(new[] { HullOutline(L, B) }, new[] { freeboard + draft }), Hull);
+        float sea = ShipyardSiteLayout.SeaY, freeboard = 14f, draft = 8f;
+        var hull = MeshObject(g, "FlngHull", YardMeshes.Block(new[] { HullOutline(L, B) }, new[] { freeboard + draft }), Hull);
         hull.transform.SetPositionAndRotation(new Vector3(at.x, sea - draft, at.z), Quaternion.Euler(0f, -90f, 0f));   // 윤곽 +x(선수) → +z (바다 쪽)
-        float deck = sea + freeboard;
-        Box(g, "LngDeck", new Vector3(at.x, deck + 0.1f, at.z), new Vector3(B * 0.7f, 0.2f, L * 0.8f), new Color(0.5f, 0.52f, 0.5f), collider: false);
-        float tankD = B * 0.8f;
-        for (int i = 0; i < 4; i++)
+        float deck = sea + freeboard, stern = at.z - L / 2f, bow = at.z + L / 2f;
+        Color module = new(0.78f, 0.79f, 0.77f), moduleDark = new(0.55f, 0.57f, 0.58f), deckC = new(0.42f, 0.45f, 0.44f);
+        Box(g, "FlngDeck", new Vector3(at.x, deck + 0.1f, at.z), new Vector3(B * 0.8f, 0.2f, L * 0.82f), deckC, collider: false);
+
+        // 공정 모듈: 선체 가운데 60 %에 두 줄, 높이를 들쭉날쭉하게 (가스 처리·액화 트레인)
+        float z0 = stern + L * 0.22f, z1 = bow - L * 0.2f, mw = B * 0.34f;
+        int n = Mathf.Max(3, Mathf.RoundToInt((z1 - z0) / 16f));
+        float ml = (z1 - z0) / n;
+        for (int k = 0; k < n; k++)
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float h = 10f + (float)rng.NextDouble() * 12f;
+                float z = z0 + (k + 0.5f) * ml, x = at.x + side * B * 0.22f;
+                Box(g, "ProcessModule", new Vector3(x, deck + h / 2f, z), new Vector3(mw, h, ml - 2f), k % 2 == 0 ? module : moduleDark, collider: false);
+                Box(g, "ModuleStair", new Vector3(x + side * mw / 2f, deck + h / 2f, z - ml / 2f + 2f), new Vector3(0.6f, h, 1.8f), Yellow, collider: false, shadows: false);
+                if (k % 3 == 1)   // 냉각기·열교환기 원통
+                    Cylinder(g, "Exchanger", new Vector3(x, deck + h + 2.5f, z), 2f, 5f, Vector3.up, Pipe);
+            }
+        // 가운데 파이프 랙 (길이 방향)
+        Box(g, "PipeRack", new Vector3(at.x, deck + 7f, (z0 + z1) / 2f), new Vector3(3f, 2f, z1 - z0), Steel, collider: false);
+        for (float z = z0; z <= z1; z += 12f)
+            Box(g, "RackLeg", new Vector3(at.x, deck + 3f, z), new Vector3(3f, 6f, 0.6f), Steel, collider: false, shadows: false);
+
+        // 터렛 (선수 쪽, 이 둘레로 배가 돈다) + 그 위 구조물
+        float tz = bow - 22f;
+        Cylinder(g, "Turret", new Vector3(at.x, deck + 4f, tz), 6f, 8f, Vector3.up, moduleDark);
+        Box(g, "TurretGantry", new Vector3(at.x, deck + 13f, tz), new Vector3(10f, 10f, 10f), Yellow, collider: false);
+        // 플레어 타워 (선수 옆, 높이 약 70 m) + 끝 불꽃 받침
+        float fx = at.x + B * 0.3f, fz = bow - 40f, fh = 70f;
+        Box(g, "FlareTower", new Vector3(fx, deck + fh / 2f, fz), new Vector3(2.4f, fh, 2.4f), Steel, collider: false);
+        foreach (float y in new[] { 0.25f, 0.5f, 0.75f })
+            Box(g, "FlareBrace", new Vector3(fx, deck + fh * y, fz), new Vector3(5f, 0.5f, 5f), Steel, collider: false, shadows: false);
+        Box(g, "FlareTip", new Vector3(fx, deck + fh + 1.5f, fz), new Vector3(3f, 3f, 3f), new Color(1f, 0.45f, 0.1f), collider: false, shadows: false);
+
+        // 선미 거주구 + 헬기 갑판
+        float hz = stern + 16f;
+        Box(g, "Accommodation", new Vector3(at.x, deck + 11f, hz), new Vector3(B * 0.7f, 22f, 18f), Pipe, collider: false);
+        for (float y = 3f; y < 21f; y += 3.5f)
+            Box(g, "AccWindows", new Vector3(at.x, deck + y, hz + 9.05f), new Vector3(B * 0.6f, 1f, 0.1f), new Color(0.25f, 0.32f, 0.4f), collider: false, shadows: false);
+        Cylinder(g, "Helideck", new Vector3(at.x, deck + 23f, hz - 4f), 11f, 0.6f, Vector3.up, new Color(0.25f, 0.45f, 0.3f));
+        Box(g, "HelideckMark", new Vector3(at.x, deck + 23.35f, hz - 4f), new Vector3(6f, 0.05f, 1f), Line, collider: false, shadows: false);
+
+        // 하역 크레인 2기 (양현): 받침 기둥 + 비스듬한 붐
+        foreach (float side in new[] { -1f, 1f })
         {
-            float z = at.z - L / 2f + 38f + i * (tankD + 3f);
-            var tank = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            tank.name = "LngTank";
-            tank.transform.SetParent(g, false);
-            tank.transform.position = new Vector3(at.x, deck + tankD * 0.2f, z);
-            tank.transform.localScale = new Vector3(tankD, tankD, tankD);
-            tank.GetComponent<Renderer>().sharedMaterial = Mat(Pipe);
-            DestroyImmediate(tank.GetComponent<Collider>());
-            Box(g, "TankSkirt", new Vector3(at.x, deck + 2f, z), new Vector3(tankD * 0.9f, 4f, tankD * 0.9f), new Color(0.55f, 0.2f, 0.17f), collider: false);
+            float cx = at.x + side * (B * 0.42f), cz = at.z + side * L * 0.08f;
+            Cylinder(g, "CranePedestal", new Vector3(cx, deck + 6f, cz), 1.5f, 12f, Vector3.up, Yellow);
+            var boom = Box(g, "CraneBoom", new Vector3(cx, deck + 20f, cz + 10f), new Vector3(1.2f, 1.2f, 30f), Yellow, collider: false);
+            boom.transform.rotation = Quaternion.Euler(-35f, 0f, 0f);
         }
-        Box(g, "Deckhouse", new Vector3(at.x, deck + 9f, at.z - L / 2f + 14f), new Vector3(B * 0.8f, 18f, 14f), Pipe, collider: false);
-        Box(g, "Funnel", new Vector3(at.x, deck + 21f, at.z - L / 2f + 10f), new Vector3(6f, 8f, 5f), new Color(0.55f, 0.2f, 0.17f), collider: false);
     }
 
     /// <summary>선체 윤곽 (위에서 본, x = 길이 방향, 선미 둥글고 선수 뾰족, 좌우 대칭)</summary>

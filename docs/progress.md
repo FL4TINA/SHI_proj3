@@ -26,7 +26,9 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 - 지게차 자리(`SiteForkRoutes`)는 동쪽 조립 공장 베이 사각형에서 계산. 드론 촬영 구역 = 야적장 3곳을 덮는 사각형(`YardBounds`: 줄 8개, 432장, 5.2 km). 울타리는 야적장마다 (출입구 12개). 블록 전시(`BlockShowcase`)는 큰길 남쪽(x −54 ~ 0), 장비 전시(`FleetPark`)는 남쪽 울타리 밖 · 해상 크레인은 서쪽 LNG선 너머로 옮김
 - 다시 실행한 메뉴 (순서): `Tools/Shipyard Site/Bake Scene` → `SHI/Shipyard Fleet/Use SHI Equipment In Site` → `SHI/Shipyard Blocks/Refill Stockyard` → `SHI/Shipyard Site/Fence Stockyard` → `SHI/Shipyard Blocks/Place Showcase In Shipyard Site` → `SHI/Shipyard Fleet/Place In Shipyard Site`. 그 뒤 장면의 Player 위치 · 카메라 · HUD 전체 보기 값(바라보는 점 (35, 0, 190), 거리 640)을 직접 맞춤
 - 확인 (Play, 300×): 1시간 남짓에 조립 12 · 도장 6 · 반출 2, 두 공장 · 셀 4개 · 야적장 3곳 · 도크까지 모든 길 이어짐(길 없음 0). 처음 적치장이 꽉 차 있어 반출로 칸이 빌 때까지 셀에서 기다리는 것은 전과 같음
-- 웹 빌드는 아직 안 함
+- 웹 빌드 · 데모 배포함 (데모 커밋 `73ef50b`)
+- 같은 날 뒤에 바꿈: 바다 LNG선 3척 → **FLNG선**(길이 210 m, 공정 모듈 두 줄 · 파이프 랙 · 선수 터렛 · 플레어 타워 70 m · 선미 거주구와 헬기 갑판 · 하역 크레인 2기, `ShipyardSiteBuilder.Flng`). 장비 전시의 골리앗 크레인은 부지 동쪽 밖(x 405 ~), 해상 크레인은 동쪽 FLNG선 너머 바다(x 340 ~)로 옮김. 다시 실행: Bake Scene → Refill Stockyard → Fence Stockyard → `SHI/Shipyard Fleet/Place In Shipyard Site`
+- 알려진 문제: `Use SHI Equipment In Site`가 `shi_tp_400` 메시를 못 읽어 실패함 (Read/Write 꺼짐). 빌더에 저장된 차대·데크·받침 메시가 이미 있어서 굽기만 해도 SHI 장비로 나오므로 지금은 안 돌려도 됨
 
 ### E — 적치장 점검 드론 (2026-12-14)
 

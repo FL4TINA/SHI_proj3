@@ -128,8 +128,8 @@ public class ShipyardFleetImport : AssetPostprocessor
     /// <summary>
     /// ShipyardSite 장면을 열고 장비 39개를 회사별로 둔다 (루트 FleetPark, 다시 누르면 새로 만듦).
     ///  - 트랜스포터·SPMT·지게차·스키드 로더·받침대: 조선소 남쪽 울타리 밖, 회사마다 띠 하나(바닥 색·이름표)
-    ///  - 해상 크레인: 안벽 북쪽 바다, 서쪽으로 회사 순서대로
-    ///  - 골리앗 크레인(폭 약 200 m): 부지 서쪽 바깥 땅, 회사 순서대로
+    ///  - 해상 크레인: 안벽 북쪽 바다, 동쪽 FLNG선 너머에서 동쪽으로 회사 순서대로
+    ///  - 골리앗 크레인(폭 약 200 m): 부지 동쪽 바깥 땅, 회사 순서대로 (2026-12-14: 서쪽 → 동쪽)
     /// 시뮬레이션(ShipyardSim)과는 상관없는 전시용 정적 오브젝트다.
     /// </summary>
     [MenuItem("SHI/Shipyard Fleet/Place In Shipyard Site")]
@@ -144,9 +144,9 @@ public class ShipyardFleetImport : AssetPostprocessor
             .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).ToList();
         var park = new GameObject(ParkRootName);
         int placed = 0;
-        float seaX = -260f;                                        // 해상 크레인: 서쪽 LNG선 너머에서 서쪽(−x)으로
+        float seaX = 340f;                                         // 해상 크레인: 동쪽 FLNG선 너머에서 동쪽(+x)으로
         float goliathZ = 380f;                                     // 골리앗: 북쪽에서 남쪽(−z)으로
-        const float goliathX = -330f;                              // 골리앗 동쪽 끝 (부지 서쪽 경계 −310 바깥)
+        const float goliathX = 405f;                               // 골리앗 서쪽 끝 (부지 동쪽 경계 385 바깥)
 
         foreach (var (prefix, label, zMin, zMax, pad) in ParkBands)
         {
@@ -189,12 +189,12 @@ public class ShipyardFleetImport : AssetPostprocessor
                 {
                     // 바지선 밑면이 수면 아래 4 m (흘수), 안벽에서 25 m 떨어져서
                     float y = ShipyardSiteLayout.SeaY - 4f;
-                    go.transform.position += new Vector3(seaX - b.max.x, y - b.min.y, ShipyardSiteLayout.QuayZ + 25f - b.min.z);
-                    seaX -= b.size.x + 30f;
+                    go.transform.position += new Vector3(seaX - b.min.x, y - b.min.y, ShipyardSiteLayout.QuayZ + 25f - b.min.z);
+                    seaX += b.size.x + 30f;
                 }
                 else
                 {
-                    go.transform.position += new Vector3(goliathX - b.max.x, -0.1f - b.min.y, goliathZ - b.max.z);
+                    go.transform.position += new Vector3(goliathX - b.min.x, -0.1f - b.min.y, goliathZ - b.max.z);
                     goliathZ -= b.size.z + 25f;
                 }
                 var nb = Bounds(go);
