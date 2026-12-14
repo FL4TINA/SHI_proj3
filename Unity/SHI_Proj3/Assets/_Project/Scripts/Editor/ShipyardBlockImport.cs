@@ -7,11 +7,12 @@ using UnityEngine;
 /// <summary>
 /// 팀 RB 블록 30종 (2026-12-14, Models/ship_blocks_rb30.blend → Models/tools/export_rb_blocks.py로 내보낸 FBX) 임포트 설정과
 /// 조선소 장면(ShipyardSite) 큰길 남쪽 빈 땅에 한 종류씩 원래 크기로 전시.
-/// 원점 = 바닥 가운데, 길이 = x. 이름 표는 BlockCatalog.Shapes. 옛 블록 14종(Blk_*, Art/ShipyardBlocks/Models)은 더 쓰지 않는다. 임포트 규칙은 ShipyardFleetImport와 같다. 시뮬레이션(ShipyardSim)과는 상관없는 전시용이다.
+/// 원점 = 바닥 가운데, 길이 = x. 이름 표는 BlockCatalog.Shapes. 옛 블록 14종(Blk_*, Art/ShipyardBlocks/Models)도 시뮬레이션에서 같이 쓴다 (전시는 자리가 없어 RB만). 임포트 규칙은 ShipyardFleetImport와 같다. 시뮬레이션(ShipyardSim)과는 상관없는 전시용이다.
 /// </summary>
 public class ShipyardBlockImport : AssetPostprocessor
 {
     public const string ModelFolder = "Assets/_Project/Art/ShipyardBlocks/ModelsRB/";
+    public const string LegacyFolder = "Assets/_Project/Art/ShipyardBlocks/Models/";   // 옛 블록 14종 (Blk_*, 2026-12-14부터 RB와 같이 씀. 전시는 RB만)
     const string SiteScenePath = "Assets/_Project/Scenes/ShipyardSite.unity";
     const string RootName = "BlockShowcase";
     const string FontPath = "Assets/_Project/Art/Fonts/Pretendard-SemiBold.otf";
@@ -23,7 +24,7 @@ public class ShipyardBlockImport : AssetPostprocessor
 
     void OnPreprocessModel()
     {
-        if (!assetPath.StartsWith(ModelFolder)) return;
+        if (!assetPath.StartsWith(ModelFolder) && !assetPath.StartsWith(LegacyFolder)) return;
         var mi = (ModelImporter)assetImporter;
         mi.globalScale = 1f;
         mi.useFileScale = true;
@@ -135,8 +136,8 @@ public class ShipyardBlockImport : AssetPostprocessor
             removedProps++;
         }
 
-        // 2) 처음 적치장 블록 → 실사 블록 14종
-        var models = AssetDatabase.FindAssets("t:Model", new[] { ModelFolder.TrimEnd('/') })
+        // 2) 처음 적치장 블록 → RB 30종 + 옛 14종
+        var models = AssetDatabase.FindAssets("t:Model", new[] { ModelFolder.TrimEnd('/'), LegacyFolder.TrimEnd('/') })
             .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<GameObject>).ToArray();
         var so = new SerializedObject(sim);
         var prop = so.FindProperty("blockModels");

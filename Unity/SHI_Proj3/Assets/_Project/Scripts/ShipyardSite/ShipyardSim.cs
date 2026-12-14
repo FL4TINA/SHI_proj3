@@ -208,17 +208,17 @@ public class ShipyardSim : MonoBehaviour
 #endif
     }
 
-    /// <summary>모양 번호(1 ~ 30) → Blender 모델 (이름 RB01_… 순)</summary>
+    /// <summary>모양 번호 → Blender 모델: 1 ~ 30 = RB01_…, 101 ~ 114 = 옛 블록 Blk_01_…</summary>
     GameObject ModelOf(int shapeId)
     {
-        string prefix = $"RB{shapeId:00}_";
+        string prefix = shapeId > 100 ? $"Blk_{shapeId - 100:00}_" : $"RB{shapeId:00}_";
         foreach (var m in blockModels) if (m != null && m.name.StartsWith(prefix)) return m;
         return null;
     }
 
     /// <summary>
     /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸을 모두 채운다. 크기·모양은 팀 크기 카탈로그(BlockCatalog)대로.
-    /// 앞 30칸(섞은 순서)은 모양 30종을 하나씩 (크기 코드는 그 모양에 허용된 것 중에서), 나머지는 카탈로그 비율대로 뽑는다. 시드 고정.
+    /// 앞 칸들(섞은 순서)은 모양을 섞은 순서로 하나씩 (모양 44종 > 칸 31개라 일부만) (크기 코드는 그 모양에 허용된 것 중에서), 나머지는 카탈로그 비율대로 뽑는다. 시드 고정.
     /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
     /// 처음 블록도 다른 블록처럼 반출된다 (꽉 찬 동안 새 블록은 반출로 칸이 빌 때까지 기다림)
     /// </summary>
@@ -230,10 +230,13 @@ public class ShipyardSim : MonoBehaviour
         var slots = new List<int>();
         for (int i = 0; i < ny; i++) slots.Add(i);
         for (int k = slots.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (slots[k], slots[x]) = (slots[x], slots[k]); }
+        var shapes = new List<int>();
+        foreach (var sh in BlockCatalog.Shapes) shapes.Add(sh.Id);
+        for (int k = shapes.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (shapes[k], shapes[x]) = (shapes[x], shapes[k]); }
         for (int n = 0; n < ny; n++)
         {
             int i = slots[n];
-            var p = n < BlockCatalog.Shapes.Length ? BlockCatalog.SampleForShape(BlockCatalog.Shapes[n].Id, pick) : BlockCatalog.Sample(pick);
+            var p = n < shapes.Count ? BlockCatalog.SampleForShape(shapes[n], pick) : BlockCatalog.Sample(pick);
             var model = ModelOf(p.Shape.Id);
             if (model == null) continue;
             var st = SiteRoutes.YardSlots[i];

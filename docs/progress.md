@@ -32,6 +32,11 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 - **자전거·오토바이 주차장**: 하늘색 지붕(위에서 물처럼 보임) → 회색 캐노피 두 줄 (한쪽 자전거·거치대, 한쪽 오토바이·흰 칸 선), 아스팔트 바닥, 통로 점선, HUD 이름표 「자전거·오토바이 주차장」
 - 다시 실행: Bake Scene → `SHI/Shipyard Blocks/Put Blocks In Stockyard`(blockModels를 RB로 채움) → Fence Stockyard → Place Showcase → Fleet Place In Shipyard Site
 - 확인 (Play, 300×): 1일차 10:39에 조립 19 · 도장 11 · 반출 10, 적치 30 / 31칸, 콘솔 오류 0. 웹 빌드 · 데모 배포함 (데모 커밋 `72d2830`, `4dac1c7`)
+- **옛 블록 14종도 같이 씀** (같은 날 사용자 결정, 옵션 1): 모양 번호 101 ~ 114(`Blk_01 ~ 14`, `Art/ShipyardBlocks/Models`), 옛 기본 가중치 그대로 → 1만 개 뽑으면 옛 블록 34 %, 곡블록 14.4 %, 평균 150 t
+  - 옛 모양은 v1 크기 코드만 (그래서 B16x16 다시 넣음, 비율 6 %: B18x12 14 → 12 %, B20x16 16 → 12 %에서 뺌). 높이 = 코드 기준 높이 ± 0.3 m (곡면 + 1 m), 중량 = 바닥 면적 × 0.576 ~ 0.633 t/m². 선수(111)·선미(112)는 눕힘(`SiteBlock.Lie`)
+  - `Put Blocks In Stockyard`가 두 폴더 모델 44개를 `blockModels`에 넣음. 처음 적치장은 모양을 섞은 순서로 하나씩 (44종 > 31칸이라 일부만). 전시(`BlockShowcase`)는 자리가 없어 RB 30종만
+  - TODO(팀 확정): 옛 블록을 섞어 쓰는 것 자체를 팀에 확인
+  - 확인 (Play, 300×): 0.9 h에 조립 10 · 도장 4 · 반출 2, 블록 39개 중 옛 블록 11, 콘솔 오류 0. 웹 빌드 안 함
 - **배포 주의**: 빌드를 복사하면 `shipyard/index.html`이 Unity 템플릿으로 덮이므로 loader · data · framework · wasm 주소 뒤에 `?v=<시각>`을 매번 다시 붙인다. 안 붙이면 이전 빌드를 캐시한 브라우저(Pages max-age 600)가 옛 파일과 새 파일을 섞어 시작할 때 `memory access out of bounds … callMain`으로 멈춤 (2026-12-14 겪음)
 
 ### F — 실제 야드 배치도대로 다시 짬 (2026-12-14)
