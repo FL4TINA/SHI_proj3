@@ -48,6 +48,8 @@ public class ShipyardSiteBuilder : MonoBehaviour
         public Renderer[] CellLamps = new Renderer[0];
         public Transform Dynamic;
         public Material BlockPrimer, BlockPainted;   // 새 블록은 프라이머, 처음부터 적치장에 있던 블록은 도장색 (색 변화는 MaterialPropertyBlock)
+        public List<PinJig> Jigs = new();            // 곡블록 조립 칸의 핀 지그 (SiteRoutes.Assembly 번호)
+        public Material[] SupportMats;               // 적치장 받침 재질: 콘크리트 · 나무 · 노랑 · 강재 (SiteSupports.M*)
     }
     [SerializeField] SiteRig rig;
     public SiteRig Rig => rig;
@@ -62,7 +64,8 @@ public class ShipyardSiteBuilder : MonoBehaviour
         Yellow = new(1f, 0.77f, 0f), WallC = new(0.66f, 0.72f, 0.79f), RoofC = new(0.36f, 0.52f, 0.42f), Steel = new(0.42f, 0.43f, 0.45f),
         Plate = new(0.3f, 0.28f, 0.27f), Primer = new(0.62f, 0.32f, 0.22f), Painted = new(0.5f, 0.58f, 0.55f), Hull = new(0.55f, 0.2f, 0.17f),
         Sea = new(0.12f, 0.28f, 0.38f), Concrete = new(0.66f, 0.65f, 0.62f), Pipe = new(0.85f, 0.85f, 0.82f), Ink = new(0.17f, 0.15f, 0.13f),
-        ZoneLine = new(0.95f, 0.85f, 0.35f), Flow = new(1f, 0.45f, 0.1f), Outside = new(0.36f, 0.42f, 0.32f);
+        ZoneLine = new(0.95f, 0.85f, 0.35f), Flow = new(1f, 0.45f, 0.1f), Outside = new(0.36f, 0.42f, 0.32f),
+        Timber = new(0.55f, 0.38f, 0.22f), JigSteel = new(0.32f, 0.34f, 0.37f);
 
     void Awake()
     {
@@ -95,7 +98,8 @@ public class ShipyardSiteBuilder : MonoBehaviour
         root.SetParent(transform, false);
         dyn = new GameObject("Dynamic").transform;
         dyn.SetParent(transform, false);
-        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(Primer), BlockPainted = Mat(Painted), CellLamps = new Renderer[SiteRoutes.PaintCells.Count] };
+        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(Primer), BlockPainted = Mat(Painted),
+            SupportMats = new[] { Mat(Concrete), Mat(Timber), Mat(Yellow), Mat(JigSteel) }, CellLamps = new Renderer[SiteRoutes.PaintCells.Count] };
         rng = new System.Random(seed);
         roofLayer = LayerMask.NameToLayer(RoofLayerName);
         if (roofLayer < 0) roofLayer = 0;
@@ -690,11 +694,67 @@ public class ShipyardSiteBuilder : MonoBehaviour
         var shop = SiteRoutes.Shops.Find(x => x.Station == s);
         foreach (var st in shop.Assembly)
         {
-            Supports(g, st);
+            if (st.PinJig) PinJigBed(g, st); else Platen(g, st);
             float z = st.Pos.z;
             Box(g, "Scaffold", new Vector3(st.Pos.x, 3f, z + (z < s.TransferZ ? -11f : 11f)), new Vector3(16f, 6f, 1.2f), Yellow, collider: false);
         }
         Supports(g, shop.Transfer);
+    }
+
+    /// <summary>
+    /// 평블록 조립 칸: 평평한 정반 (강판 바닥, 윗면 StandTop). 블록 최대 크기(길이 × 폭) + 1 m씩
+    /// </summary>
+    void Platen(Transform g, SiteStand st)
+    {
+        var q = Quaternion.Euler(0f, st.Yaw, 0f);
+        float L = BlockCatalog.MaxLength + 2f, B = BlockCatalog.MaxWidth + 2f, top = SiteRoutes.StandTop;
+        var bed = Box(g, "Platen", st.Pos + Vector3.up * (top - 0.15f), new Vector3(B, 0.3f, L), JigSteel);
+        bed.transform.rotation = q;
+        // 정반 밑 받침 기둥 (폭 3 × 길이 5)
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k < 5; k++)
+            {
+                var p = st.Pos + q * new Vector3((i - 1) * (B / 2f - 1f), (top - 0.3f) / 2f, (k - 2) * (L / 4f - 0.5f));
+                Box(g, "PlatenPier", p, new Vector3(0.8f, top - 0.3f, 0.8f), Concrete);
+            }
+        // 강판 이음 선 (길이 방향 4 m마다)
+        for (float z = -L / 2f + 4f; z < L / 2f - 0.5f; z += 4f)
+        {
+            var line = Box(g, "PlatenSeam", st.Pos + q * new Vector3(0f, top + 0.005f, z), new Vector3(B, 0.01f, 0.08f), Ink, collider: false, shadows: false);
+            line.transform.rotation = q;
+        }
+    }
+
+    /// <summary>
+    /// 곡블록 조립 칸: 핀 지그. 핀 몸통(하우징)은 바닥에 고정(구운 메시 하나), 핀 막대는 Dynamic에 두고 시뮬레이션이 블록 밑면 높이에 맞춰 올린다 (PinJig)
+    /// 핀 간격 2 m. TODO(팀 확정): 실제 핀 지그 간격은 보통 1 ~ 2 m
+    /// </summary>
+    void PinJigBed(Transform g, SiteStand st)
+    {
+        const float step = 2f, baseTop = 0.9f;
+        var q = Quaternion.Euler(0f, st.Yaw, 0f);
+        float L = BlockCatalog.MaxLength + 2f, B = BlockCatalog.MaxWidth + 2f;
+        int nx = Mathf.FloorToInt(B / step), nz = Mathf.FloorToInt(L / step);
+        var bed = new SiteSupports.BoxMesh(2);
+        bed.Box(new Vector3(0f, 0.05f, 0f), new Vector3(B, 0.1f, L), Quaternion.identity, 1);   // 바닥 강판
+        var jig = new PinJig { Cell = SiteRoutes.Assembly.IndexOf(st), BaseTop = baseTop };
+        var rods = new List<Transform>();
+        var locals = new List<Vector3>();
+        for (int i = 0; i < nx; i++)
+            for (int k = 0; k < nz; k++)
+            {
+                var lp = new Vector3((i - (nx - 1) / 2f) * step, 0f, (k - (nz - 1) / 2f) * step);
+                bed.Box(lp + Vector3.up * baseTop / 2f, new Vector3(0.5f, baseTop, 0.5f), Quaternion.identity, 0);
+                var rod = Box(dyn, "Pin", st.Pos + q * lp + Vector3.up * (baseTop + 0.1f), new Vector3(0.2f, 0.4f, 0.2f), Yellow, collider: false);
+                rods.Add(rod.transform);
+                locals.Add(lp);
+            }
+        var bedGo = MeshObject(g, "PinJigBed", bed.ToMesh("PinJigBed"), JigSteel);
+        bedGo.GetComponent<MeshRenderer>().sharedMaterials = new[] { Mat(JigSteel), Mat(Concrete) };   // 핀 하우징 강재 · 바닥판
+        bedGo.transform.SetPositionAndRotation(st.Pos, q);
+        jig.Rods = rods.ToArray();
+        jig.Local = locals.ToArray();
+        rig.Jigs.Add(jig);
     }
 
     // ───────────────────────── 2 블록 도장 ─────────────────────────
@@ -764,8 +824,13 @@ public class ShipyardSiteBuilder : MonoBehaviour
         Railing(g, new Vector3(b.xMax + 0.3f, 0f, b.yMin), new Vector3(b.xMax + 0.3f, 0f, b.yMax));
         // 짓는 중인 선체: 반목 위 선저 + 낮은 현측 (블록을 이어 붙이는 중)
         float L = b.height - 50f, B = b.width - 14f, keel = -d + 1.5f;
+        // 반목 (keel block): 가운데 용골 줄 + 양옆 빌지 줄, 콘크리트 받침 + 나무 덧판 (2026-12-14)
         for (float z = b.yMin + 30f; z < b.yMax - 20f; z += 6f)
-            Box(g, "KeelBlock", new Vector3(b.center.x, -d + 0.75f, z), new Vector3(3f, 1.5f, 1.5f), Primer);
+            foreach (float x in new[] { 0f, -B * 0.3f, B * 0.3f })
+            {
+                Box(g, "KeelBlock", new Vector3(b.center.x + x, -d + 0.55f, z), new Vector3(2.4f, 1.1f, 1.4f), Concrete);
+                Box(g, "KeelBlockCap", new Vector3(b.center.x + x, -d + 1.3f, z), new Vector3(2.2f, 0.4f, 1.5f), Timber);
+            }
         var hull = MeshObject(g, "HullOnBuild", YardMeshes.Block(new[] { HullOutline(L, B) }, new[] { d - 2f }), Primer);
         hull.transform.SetPositionAndRotation(new Vector3(b.center.x, keel, b.yMin + 25f + L / 2f), Quaternion.Euler(0f, -90f, 0f));
         // 골리앗 크레인: 도크를 동서로 걸침

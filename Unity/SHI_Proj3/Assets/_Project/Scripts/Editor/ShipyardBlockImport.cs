@@ -155,6 +155,93 @@ public class ShipyardBlockImport : AssetPostprocessor
         Debug.Log($"Stockyard: 장식 회색 블록·받침 {removedProps}개 지움, 구역 선 {removedLines}개 → 테두리 4개, 처음 블록 {removedBlocks}개 지움 → 실사 블록 {placed}개, {SiteScenePath} 저장");
     }
 
+    const string ProfilesPath = "Assets/_Project/Art/ShipyardBlocks/BlockBottomProfiles.asset";
+
+    /// <summary>
+    /// 블록 모양마다 밑면 높이 지도를 계산해 BlockBottomProfiles.asset에 저장하고 장면의 ShipyardSim에 넣는다 (2026-12-14).
+    /// 모양마다 블록을 하나 만들어(눕힌 자세) 폭 16 × 길이 24 칸 가운데에서 위로 선을 쏘아 처음 닿는 삼각형 높이를 잰다.
+    /// 세우는 선수·선미는 뺀다 (세운 블록은 반목 + 서포트로 받침). 핀 지그 · 스크류 잭이 이 값을 쓴다
+    /// </summary>
+    [MenuItem("SHI/Shipyard Blocks/Bake Bottom Profiles")]
+    public static void BakeBottomProfiles()
+    {
+        if (EditorApplication.isPlaying) { Debug.LogError("Play 중에는 안 됨"); return; }
+        var builder = Object.FindAnyObjectByType<ShipyardSiteBuilder>();
+        var sim = builder != null ? builder.GetComponent<ShipyardSim>() : null;
+        var models = AssetDatabase.FindAssets("t:Model", new[] { ModelFolder.TrimEnd('/'), LegacyFolder.TrimEnd('/') })
+            .Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<GameObject>).ToArray();
+        var prof = AssetDatabase.LoadAssetAtPath<BlockBottomProfiles>(ProfilesPath);
+        if (prof == null) { prof = ScriptableObject.CreateInstance<BlockBottomProfiles>(); AssetDatabase.CreateAsset(prof, ProfilesPath); }
+        prof.Entries.Clear();
+        const int nx = 16, nz = 24;
+        var rng = new System.Random(1);
+        var log = new System.Text.StringBuilder();
+        foreach (var sh in BlockCatalog.Shapes)
+        {
+            if (sh.Standing) continue;
+            string prefix = sh.Id > 100 ? $"Blk_{sh.Id - 100:00}_" : $"RB{sh.Id:00}_";
+            var model = models.FirstOrDefault(m => m != null && m.name.StartsWith(prefix));
+            if (model == null) { log.Append($" {sh.Id}:모델없음"); continue; }
+            var pick = BlockCatalog.SampleForShape(sh.Id, rng);
+            var b = SiteBlock.Create(null, "ProfileProbe", model, pick);
+            var root = b.Go.transform;
+            float B = pick.Type.B, L = pick.Type.L, H = root.GetComponent<SiteBlockInfo>().HeightM;
+            var h = new float[nx * nz];
+            for (int i = 0; i < h.Length; i++) h[i] = float.MaxValue;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null) continue;
+                var v = mesh.vertices;
+                var t = mesh.triangles;
+                var m = root.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                for (int j = 0; j < v.Length; j++) v[j] = m.MultiplyPoint3x4(v[j]);
+                for (int j = 0; j < t.Length; j += 3)
+                {
+                    Vector3 p0 = v[t[j]], p1 = v[t[j + 1]], p2 = v[t[j + 2]];
+                    float den = (p1.z - p2.z) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.z - p2.z);
+                    if (Mathf.Abs(den) < 1e-8f) continue;   // 위에서 보면 선인 삼각형 (옆면)
+                    // 삼각형을 감싸는 칸만 본다
+                    float minX = Mathf.Min(p0.x, Mathf.Min(p1.x, p2.x)), maxX = Mathf.Max(p0.x, Mathf.Max(p1.x, p2.x));
+                    float minZ = Mathf.Min(p0.z, Mathf.Min(p1.z, p2.z)), maxZ = Mathf.Max(p0.z, Mathf.Max(p1.z, p2.z));
+                    int i0 = Mathf.Max(0, Mathf.FloorToInt((minX / B + 0.5f) * nx - 0.5f)), i1 = Mathf.Min(nx - 1, Mathf.CeilToInt((maxX / B + 0.5f) * nx - 0.5f));
+                    int k0 = Mathf.Max(0, Mathf.FloorToInt((minZ / L + 0.5f) * nz - 0.5f)), k1 = Mathf.Min(nz - 1, Mathf.CeilToInt((maxZ / L + 0.5f) * nz - 0.5f));
+                    for (int i = i0; i <= i1; i++)
+                        for (int k = k0; k <= k1; k++)
+                        {
+                            float px = -B / 2f + (i + 0.5f) * B / nx, pz = -L / 2f + (k + 0.5f) * L / nz;
+                            float w1 = ((p1.z - p2.z) * (px - p2.x) + (p2.x - p1.x) * (pz - p2.z)) / den;
+                            float w2 = ((p2.z - p0.z) * (px - p2.x) + (p0.x - p2.x) * (pz - p2.z)) / den;
+                            float w3 = 1f - w1 - w2;
+                            if (w1 < 0f || w2 < 0f || w3 < 0f) continue;
+                            float y = w1 * p0.y + w2 * p1.y + w3 * p2.y;
+                            if (y < h[i + nx * k]) h[i + nx * k] = y;
+                        }
+                }
+            }
+            int empty = 0;
+            for (int i = 0; i < h.Length; i++)
+            {
+                if (h[i] == float.MaxValue) { h[i] = -1f; empty++; }
+                else h[i] = Mathf.Clamp01(h[i] / H);
+            }
+            prof.Entries.Add(new BlockBottomProfiles.Entry { ShapeId = sh.Id, Nx = nx, Nz = nz, H = h });
+            float maxV = h.Max();
+            log.Append($" {sh.Id}:{(sh.Curved ? "곡" : "평")} 최고 {maxV * H:0.0}m 빈칸 {empty}");
+            Object.DestroyImmediate(b.Go);
+        }
+        EditorUtility.SetDirty(prof);
+        AssetDatabase.SaveAssets();
+        if (sim != null)
+        {
+            var so = new SerializedObject(sim);
+            so.FindProperty("bottomProfiles").objectReferenceValue = prof;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorSceneManager.MarkSceneDirty(sim.gameObject.scene);
+        }
+        Debug.Log($"Bottom profiles: {prof.Entries.Count}종 → {ProfilesPath}{(sim != null ? ", ShipyardSim에 넣음" : "")}\n{log}");
+    }
+
     /// <summary>
     /// 처음 적치장 블록만 다시 놓기 (2026-12-13): 장면에 저장된 적치장 블록을 지우고 SpawnInitialYard로 모든 칸(지금 52개)을 Blender 블록으로 채운 뒤 장면 저장.
     /// 구역 선·장비는 건드리지 않는다

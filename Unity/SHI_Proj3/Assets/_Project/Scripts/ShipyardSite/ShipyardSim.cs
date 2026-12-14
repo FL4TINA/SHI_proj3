@@ -45,6 +45,8 @@ public class ShipyardSim : MonoBehaviour
     [Tooltip("블록 모델: 팀 RB 블록 FBX 30종 (Art/ShipyardBlocks/ModelsRB, 2026-12-14). 새 블록은 크기 카탈로그대로 뽑고, 처음 적치장에는 종류마다 하나씩. 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard가 채운다")]
     [UnityEngine.Serialization.FormerlySerializedAs("yardModels")]
     [SerializeField] GameObject[] blockModels;
+    [Tooltip("블록 모양마다 밑면 높이 지도 (핀 지그 핀 · 적치장 스크류 잭 높이). 메뉴 SHI/Shipyard Blocks/Bake Bottom Profiles가 만들고 넣는다")]
+    [SerializeField] BlockBottomProfiles bottomProfiles;
     [Tooltip("계획이 없을 때만: 적치율이 이 값을 넘으면 가장 오래 둔 블록을 반출")]
     [SerializeField, Range(0f, 1f)] float shipOutAbove = 0.6f;
 
@@ -152,6 +154,9 @@ public class ShipyardSim : MonoBehaviour
         for (int i = 0; i < na; i++) asmEmptySince[i] = -respawnDelay * (1f - (i % 2) * 0.5f - (SiteRoutes.AssemblyShop[i] * 0.25f));   // 칸마다 엇갈려 시작
         cellBlock = new SiteBlock[nc]; cellProgress = new float[nc]; cellReserved = new bool[nc]; cellTaken = new bool[nc];
         slotBlock = new SiteBlock[ny]; slotReserved = new bool[ny]; slotTaken = new bool[ny];
+        pinJigQueue = new List<(BlockCatalog.Pick, SitePlanBlockDto)>[ns];
+        for (int k = 0; k < ns; k++) pinJigQueue[k] = new();
+        foreach (var j in rig.Jigs) j.Step(null, bottomProfiles, 0f, snap: true);
 
         // 적치장에 처음부터 있는 블록: 구운 장면이면 장면의 블록을 쓰고, 아니면 여기서 만든다. 놓인 지 0 ~ 2시간으로 둔다
         var infos = rig.Dynamic.GetComponentsInChildren<SiteBlockInfo>();
@@ -181,6 +186,9 @@ public class ShipyardSim : MonoBehaviour
             b.YardTime = -(float)rng.NextDouble() * 7200f;
             b.State = $"적치 {SiteRoutes.YardSlots[info.Slot].Name}";
             slotBlock[info.Slot] = b;
+            var slotSt = SiteRoutes.YardSlots[info.Slot];
+            b.T.position = new Vector3(b.T.position.x, slotSt.Top, b.T.position.z);   // 반목 위 (예전에 구운 장면은 바닥에 있음)
+            AddSupports(b, slotSt);
             Blocks.Add(b);
             if (int.TryParse(info.Id.Replace("B-", ""), out int n)) nextId = Mathf.Max(nextId, n + 1);
         }
@@ -267,10 +275,9 @@ public class ShipyardSim : MonoBehaviour
     /// 새 블록 (조립 칸에서 시작): 팀 크기 카탈로그(BlockCatalog)로 크기 코드·모양을 뽑아 Blender 모델을 그 크기로 늘인다 (평·곡블록 생성기는 쓰지 않음).
     /// 계획이 있으면 번호·반출 시각·지정 칸을 계획에서
     /// </summary>
-    SiteBlock NewBlock(SiteStand at, SitePlanBlockDto pb)
+    SiteBlock NewBlock(SiteStand at, SitePlanBlockDto pb, BlockCatalog.Pick p)
     {
         string id = pb != null && !string.IsNullOrEmpty(pb.block_id) ? pb.block_id : $"B-{nextId++:000}";
-        var p = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
         var b = SiteBlock.Create(rig.Dynamic, id, ModelOf(p.Shape.Id) ?? blockModels[0], p);
         if (pb != null)
         {
@@ -302,12 +309,42 @@ public class ShipyardSim : MonoBehaviour
             if (onTask.Contains(rig.Transporters[i])) Metrics.TaskTime[i] += dt;
         Metrics.Sample(SimTime, YardCount / (float)slotBlock.Length);
         Assembly();
+        foreach (var j in rig.Jigs) if (j.Cell < asmBlock.Length) j.Step(asmBlock[j.Cell], bottomProfiles, dt);
         Painting();
         MakeTasks();
         AssignTasks();
     }
 
     // ───────────────────────── 조립 ─────────────────────────
+
+    /// <summary>곡블록(세우지 않는 것)은 핀 지그 칸에서만 조립한다</summary>
+    static bool NeedsPinJig(BlockCatalog.Pick p) => p.Shape.Curved && !p.Shape.Standing;
+
+    /// <summary>
+    /// 다음에 조립할 블록 하나 뽑기 (계획이 있으면 계획 순서 · 조립 시작 가능 시각). 없으면 false.
+    /// 정반 칸이 곡블록을 뽑으면 그 공장의 핀 지그 대기 줄에 넣고 다시 뽑는다 → 뽑는 순서(카탈로그 비율)는 그대로, 곡블록만 핀 지그 칸으로 감
+    /// </summary>
+    bool DrawBlock(int cell, out BlockCatalog.Pick pick, out SitePlanBlockDto pb)
+    {
+        var st = SiteRoutes.Assembly[cell];
+        var queue = pinJigQueue[SiteRoutes.AssemblyShop[cell]];
+        pick = default; pb = null;
+        if (st.PinJig && queue.Count > 0) { (pick, pb) = queue[0]; queue.RemoveAt(0); return true; }
+        for (int guard = 0; guard < 50; guard++)
+        {
+            pb = null;
+            if (Plan != null)
+            {
+                // 계획 순서대로, 조립 시작 가능 시각이 된 블록만. 계획이 끝나면 더 만들지 않음
+                if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) return false;
+                pb = planNew[PlanStarted++];
+            }
+            pick = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
+            if (st.PinJig || !NeedsPinJig(pick)) return true;
+            queue.Add((pick, pb));   // 곡블록 → 핀 지그 칸 차례를 기다림
+        }
+        return false;
+    }
 
     void Assembly()
     {
@@ -317,14 +354,8 @@ public class ShipyardSim : MonoBehaviour
             if (asmBlock[i] == null)
             {
                 if (SimTime - asmEmptySince[i] < respawnDelay) continue;
-                SitePlanBlockDto pb = null;
-                if (Plan != null)
-                {
-                    // 계획 순서대로, 조립 시작 가능 시각이 된 블록만. 계획이 끝나면 더 만들지 않음
-                    if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) continue;
-                    pb = planNew[PlanStarted++];
-                }
-                var b = NewBlock(st, pb);
+                if (!DrawBlock(i, out var pick, out var pb)) continue;
+                var b = NewBlock(st, pb, pick);
                 asmBlock[i] = b;
                 asmProgress[i] = 0f;
                 b.SetGrowth(0f);
@@ -621,6 +652,42 @@ public class ShipyardSim : MonoBehaviour
 
     readonly HashSet<SiteTransporter> onTask = new();
 
+    // ───────────────────────── 받침 (반목 · 스크류 잭 · 서포트) ─────────────────────────
+
+    readonly Dictionary<SiteBlock, GameObject> supports = new();
+    List<(BlockCatalog.Pick, SitePlanBlockDto)>[] pinJigQueue;   // 공장마다 핀 지그 칸을 기다리는 곡블록
+    public int PinJigWaiting(int shop) => pinJigQueue != null && shop < pinJigQueue.Length ? pinJigQueue[shop].Count : 0;
+    public int SupportCount(out int keels, out int jacks, out int shores)
+    {
+        keels = jacks = shores = 0;
+        foreach (var kv in supportCounts) { keels += kv.Value.x; jacks += kv.Value.y; shores += kv.Value.z; }
+        return supports.Count;
+    }
+    readonly Dictionary<SiteBlock, Vector3Int> supportCounts = new();
+
+    /// <summary>적치장 칸 st에 놓일 블록 b 밑에 받침을 만든다 (블록은 칸 자리에 있음)</summary>
+    void AddSupports(SiteBlock b, SiteStand st)
+    {
+        RemoveSupports(b);
+        var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
+        if (info == null || rig.SupportMats == null || rig.SupportMats.Length < 4) return;
+        supports[b] = SiteSupports.BuildYard(rig.Dynamic, info, st.Pos, st.Yaw, bottomProfiles, rig.SupportMats, out int k, out int j, out int s);
+        supportCounts[b] = new Vector3Int(k, j, s);
+    }
+
+    void RemoveSupports(SiteBlock b)
+    {
+        if (!supports.TryGetValue(b, out var go)) return;
+        if (go != null)
+        {
+            var mf = go.GetComponent<MeshFilter>();
+            if (mf != null) Destroy(mf.sharedMesh);
+            Destroy(go);
+        }
+        supports.Remove(b);
+        supportCounts.Remove(b);
+    }
+
     IEnumerator RunTask(SiteTransporter t, Task task)
     {
         onTask.Add(t);
@@ -638,6 +705,7 @@ public class ShipyardSim : MonoBehaviour
         else yield return Drive(t, toFrom);
         t.State = $"{task.Block.Id} 싣는 중";
         yield return Deck(t, up: true, task.Block);
+        if (task.From.OnGround) RemoveSupports(task.Block);   // 실려 나가면 반목·잭도 치움
         task.OnPicked?.Invoke();
         task.Block.State = $"운반 중 → {dest}";
         t.State = $"{task.Block.Id} → {dest}";
@@ -652,6 +720,7 @@ public class ShipyardSim : MonoBehaviour
             {
                 // 받침대 없는 칸: 통로로 빠져나온 뒤 블록을 바닥까지 내린다
                 yield return Drive(t, SiteRoutes.Graph.Path(t.Node, toDest[toDest.Count - 2]));
+                AddSupports(task.Block, task.To);   // 반목·잭을 깔고 그 위로 내린다
                 MoveBlockY(task.Block, task.To.Top);
             }
         }
@@ -813,7 +882,9 @@ public class ShipyardSim : MonoBehaviour
                 if (shop < 0) break;
                 for (int i = 0; i < asmBlock.Length; i++)
                     if (SiteRoutes.AssemblyShop[i] == shop)
-                        lines.Add($"{SiteRoutes.Assembly[i].Name}: " + (asmBlock[i] != null ? $"{asmBlock[i].Id} {asmBlock[i].State}" : "비어 있음 (다음 블록 준비)"));
+                        lines.Add($"{SiteRoutes.Assembly[i].Name} ({(SiteRoutes.Assembly[i].PinJig ? "핀 지그 · 곡블록" : "정반 · 평블록")}): "
+                            + (asmBlock[i] != null ? $"{asmBlock[i].Id} {asmBlock[i].State}" : "비어 있음 (다음 블록 준비)"));
+                if (PinJigWaiting(shop) > 0) lines.Add($"핀 지그 기다리는 곡블록: {PinJigWaiting(shop)}개");
                 if (shop < cranes.Count) lines.Add($"천장 크레인: {cranes[shop].State}");
                 var tb = transferBlock[shop];
                 lines.Add("반출대: " + (tb != null ? $"{tb.Id} {tb.State}" : transferIncoming[shop] ? "블록 들어오는 중" : "비어 있음"));

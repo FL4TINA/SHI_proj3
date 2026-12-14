@@ -13,10 +13,12 @@ public class SiteStand
     public Vector3 Pos;      // 블록 가운데 바닥 지점 (y = 0)
     public float Yaw;        // 트랜스포터가 여기 설 때 바라보는 방향 = 블록 방향 (블록 길이가 차 옆으로 가로놓임)
     public int Zone = -1;    // 적치장 구역 번호 (적치장 칸만)
-    /// <summary>받침대 없이 바닥에 바로 놓는 자리 (적치장 칸, 2026-12-13). 트랜스포터가 받침대 높이에서 블록을 떼고 빠진 뒤 블록을 바닥까지 내린다</summary>
+    /// <summary>받침대 없이 반목·잭 위에 놓는 자리 (적치장 칸, 2026-12-13 바닥 → 12-14 반목). 트랜스포터가 받침대 높이에서 블록을 떼고 빠진 뒤 블록을 반목까지 내린다</summary>
     public bool OnGround;
     /// <summary>놓인 블록 바닥 높이</summary>
-    public float Top => OnGround ? 0f : SiteRoutes.StandTop;
+    public float Top => OnGround ? SiteSupports.KeelTop : SiteRoutes.StandTop;   // 적치장 칸: 반목 위 (2026-12-14)
+    /// <summary>조립 칸 중 곡블록용 핀 지그 칸 (공장마다 두 번째 칸). 나머지 조립 칸은 평블록 정반</summary>
+    public bool PinJig;
 }
 
 /// <summary>트랜스포터가 다니는 길 그래프: 노드 = 교차점·받침대, 간선 = 직선 도로. 받침대 노드는 끝점으로만 쓰고 지나가지 않는다</summary>
@@ -168,7 +170,7 @@ public static class SiteRoutes
             for (int k = 0; k < s.AssemblyZ.Length; k++)
             {
                 // 블록 방향 = 반출대 방향(−90°)이라 크레인이 돌리지 않고 옮긴다
-                var st = new SiteStand { Name = $"{s.Name} 조립 {k + 1}", Pos = new Vector3(s.AssemblyX, 0f, s.AssemblyZ[k]), Yaw = -90f };
+                var st = new SiteStand { Name = $"{s.Name} 조립 {k + 1}", Pos = new Vector3(s.AssemblyX, 0f, s.AssemblyZ[k]), Yaw = -90f, PinJig = k == 1 };
                 shop.Assembly.Add(st);
                 Assembly.Add(st);
                 AssemblyShop.Add(Shops.Count);
