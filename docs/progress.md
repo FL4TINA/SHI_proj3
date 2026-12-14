@@ -13,7 +13,35 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 ## 1. 가상 조선소 (지금 작업)
 
-단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → **D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → **E 적치장 점검 드론(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+
+### E — 적치장 점검 드론 (2026-12-14)
+
+요청: 팀에서 받은 「야드·적치장 점검용 산업 드론 시뮬레이터」 프롬프트 (Blender 모델링 → Unity 배치 → 비행·짐벌·스캔). 그대로 하면 프로젝트 규칙·기존 장면과 부딪히는 것(Input System 전용, 키 겹침, 폴더, FBX 축 설정, 좌표·건물 높이 등)을 고쳐서 진행
+
+#### 만든 것
+- 모델 `Models/drone.blend` → `Art/Models/SM_InspectionDrone.fbx`(삼각형 1,440), `SM_DroneDock.fbx`(632). 규격 `Core/DroneSpec.cs`, 임포트 규칙 `Editor/ShipyardDroneImport.cs` (재질은 `Art/Materials`의 `M_DroneDark`·`M_DroneLens`·`M_AGVOrange`·`M_AGVBlack` 등으로 연결)
+  - **드론 기수 = Unity +z (transform.forward)**. 프로펠러·스키드 좌우 이름은 기수 기준 (FL = −x, +z)
+  - FBX는 계층을 한 단계로 내보냄 (`bake_space_transform`이 2단계 자식 축을 틀어서). 짐벌 계층은 프리팹에서 묶음
+- 프리팹 `Prefabs/Drone/InspectionDrone.prefab`: 루트(Rigidbody 중력 끔·감쇠 1.5/3, BoxCollider, 조종·라이다·HUD) ├ Frame(기울어지는 몸체 + 프로펠러) └ Gimbal_Yaw └ Gimbal_Pitch ├ Sensor_Pod └ Drone_Gimbal_Cam. `DroneDock.prefab`: 문 2짝·패드 리프트(`DroneDock`)
+- 코드 `Scripts/Drone/`: 순수 C# `DronePatrolRoute`(대상 → 경유점, 줄마다 지그재그, 벽은 앞 10 m에서 수평으로) · `DroneAutopilot`(Idle → Takeoff → Patrol → Return → Land) · `ScanLog` / MonoBehaviour `DroneInspectorController` · `YardLidarScanner`(짐벌에서 부채꼴 광선 17개, LineRenderer) · `DroneDock` · `DroneChaseCamera` · `DroneHud`(IMGUI + UiFont: 왼쪽 위 스캔 로그, 오른쪽 아래 짐벌 PIP 512×288)
+- 메뉴 `SHI/Drone/1 Build Prefabs` · `2 Build Test Scene`(`_Practice/Scenes/DroneTest.unity`: 바닥 100 m, 블록 5개, 외벽 15 m) · `3 Place In Shipyard Site`
+- 조선소 통합 `ShipyardSite/SiteDroneMode.cs`: 스테이션 (58, 0, 141) = 큰길과 적치장 남쪽 울타리 사이. **F = 드론 모드** (조선소 HUD·Tab 전환을 끄고 3인칭 추적). 순찰 구역 = 적치장, 블록은 1초마다 `Inspectable` 태그 + 트리거 BoxCollider (`SiteBlockInfo.EnsureInspectable`), 스캔 로그에 칸·크기 코드·모양·치수·중량. 비·눈이면 비행 금지(이륙 거부, 날고 있으면 복귀)
+
+#### 조작 (드론 모드)
+W/S 앞뒤 · A/D 좌우 · Q/E 기수 · Space 상승(스테이션에서는 문 열고 이륙) · Ctrl 하강 · Shift 빠르게 · 오른쪽 드래그 짐벌 · 휠 줌 · 왼쪽 드래그 카메라 · Tab 자동 순찰 · H 복귀·착륙 · F 나가기
+
+#### 확인 결과 (Play)
+- 시험 장면: 이륙 → 블록 5개 → 벽 → 복귀 → 착륙 → 패드 내리고 문 닫힘, 6개 모두 스캔, 오류 0
+- 조선소: 블록 53개 태그, 적치장 경유점 52개 (1,222 m). 순찰 중 비 → 복귀·착륙, 비 오는 동안 자동 이륙 거부. 수동 이륙·착륙, 드론 모드 나오면 HUD·오빗 복구
+- **키보드로 직접 조종은 확인 못 함** (MCP로 키 입력을 넣으면 에디터가 바로 풀어 버림). 수동 경로는 코드로 이륙 요청·착륙 조건만 확인 → Play에서 손으로 확인할 것
+- 웹 빌드 안 함
+
+#### 다음 할 일 / 정할 것
+1. 손으로 조종 확인 (WASD·짐벌 드래그·휠 줌의 감도, WebGL 휠 크기)
+2. 이미지 5,000장 만들 때 드론·스테이션을 숨길지 (`ShipyardSim.hideInPlay`에 `DroneOps` 추가) 또는 짐벌 카메라를 촬영용으로 쓸지
+3. 순찰 고도 15 m·속도 8 m/s·비행 금지 조건(안개 포함 여부)은 가정 `TODO(팀 확정)` (`DroneSpec`)
+4. 공장 외벽 점검: 조선소 공장 벽에는 아직 `Inspectable` 없음 (벽 점검은 시험 장면만)
 
 ### D — 블렌더 블록·장비·날씨·적치장 (2026-12-13)
 

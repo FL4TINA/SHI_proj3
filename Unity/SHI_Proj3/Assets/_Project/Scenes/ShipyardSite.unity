@@ -10197,6 +10197,7 @@ GameObject:
   - component: {fileID: 239623722}
   - component: {fileID: 239623721}
   - component: {fileID: 239623720}
+  - component: {fileID: 239623724}
   m_Layer: 0
   m_Name: ShipyardSite
   m_TagString: Untagged
@@ -10370,6 +10371,24 @@ Transform:
   - {fileID: 1599092612}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &239623724
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 239623719}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 492bc1c89f5b2d84db096a7859382945, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SiteDroneMode
+  drone: {fileID: 1149143535}
+  droneHud: {fileID: 1149143534}
+  siteHud: {fileID: 239623720}
+  switcher: {fileID: 92178463}
+  orbit: {fileID: 852392135}
+  toggleKey: 20
 --- !u!1 &241815016
 GameObject:
   m_ObjectHideFlags: 0
@@ -47395,6 +47414,98 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1146188961}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &1149143532
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1985542200}
+    m_Modifications:
+    - target: {fileID: 882406365727763050, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4010810903355124150, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_Name
+      value: InspectionDrone
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 58
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.79999995
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 141
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8400775418669424982, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+      propertyPath: dock
+      value: 
+      objectReference: {fileID: 1167944656}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+--- !u!4 &1149143533 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6774115396889660280, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+  m_PrefabInstance: {fileID: 1149143532}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1149143534 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 882406365727763050, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+  m_PrefabInstance: {fileID: 1149143532}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8fad94c9957110440b09edb3b4b1c69b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DroneHud
+--- !u!114 &1149143535 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8400775418669424982, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
+  m_PrefabInstance: {fileID: 1149143532}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ff5f477a49bee34298374008f3cefa9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DroneInspectorController
 --- !u!1 &1153549786
 GameObject:
   m_ObjectHideFlags: 0
@@ -48227,6 +48338,79 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1167876752}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &1167944655
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1985542200}
+    m_Modifications:
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 58
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 141
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9053536257659801064, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+      propertyPath: m_Name
+      value: DroneDock
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+--- !u!114 &1167944656 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1451871109122444213, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+  m_PrefabInstance: {fileID: 1167944655}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed04334089738f44d9976da4f3230371, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DroneDock
+--- !u!4 &1167944657 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2335781850991156605, guid: 6b27afc05b66d824c9e1125b6c2bbb82, type: 3}
+  m_PrefabInstance: {fileID: 1167944655}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1172619569
 GameObject:
   m_ObjectHideFlags: 0
@@ -77840,6 +78024,39 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 6957c9103889f1c40997d920ed1ced8e, type: 3}
   m_PrefabInstance: {fileID: 1983253035}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1985542199
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1985542200}
+  m_Layer: 0
+  m_Name: DroneOps
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1985542200
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1985542199}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1167944657}
+  - {fileID: 1149143533}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1985772539
 GameObject:
   m_ObjectHideFlags: 0
@@ -83570,3 +83787,4 @@ SceneRoots:
   - {fileID: 239623723}
   - {fileID: 565003505}
   - {fileID: 900865917}
+  - {fileID: 1985542200}
