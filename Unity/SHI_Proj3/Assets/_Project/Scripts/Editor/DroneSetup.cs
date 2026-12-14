@@ -94,10 +94,17 @@ public static class DroneSetup
         so.FindProperty("missMaterial").objectReferenceValue = miss;
         so.ApplyModifiedPropertiesWithoutUndo();
 
+        var survey = root.AddComponent<DroneSurvey>();
+        so = new SerializedObject(survey);
+        so.FindProperty("drone").objectReferenceValue = ctrl;
+        so.FindProperty("blitMaterial").objectReferenceValue = OrthoBlitMaterial();
+        so.ApplyModifiedPropertiesWithoutUndo();
+
         var hud = root.AddComponent<DroneHud>();
         so = new SerializedObject(hud);
         so.FindProperty("drone").objectReferenceValue = ctrl;
         so.FindProperty("scanner").objectReferenceValue = scan;
+        so.FindProperty("survey").objectReferenceValue = survey;
         so.ApplyModifiedPropertiesWithoutUndo();
 
         PrefabUtility.SaveAsPrefabAsset(root, DronePrefab);
@@ -160,6 +167,7 @@ public static class DroneSetup
         cam.farClipPlane = 800f;
         camGo.AddComponent<AudioListener>();
         var chase = camGo.AddComponent<DroneChaseCamera>();
+        camGo.AddComponent<HudPanelMenu>();   // 「화면」 메뉴 (U)
         chase.Target = drone.transform;
         chase.SnapToTarget();
 
@@ -192,7 +200,7 @@ public static class DroneSetup
         so.FindProperty("switcher").objectReferenceValue = Object.FindAnyObjectByType<CameraModeSwitcher>();
         so.FindProperty("orbit").objectReferenceValue = Object.FindAnyObjectByType<OrbitCamera>();
         so.ApplyModifiedPropertiesWithoutUndo();
-        drone.GetComponent<DroneHud>().enabled = false;   // 드론 모드에서만 켬
+        if (site.GetComponent<HudPanelMenu>() == null) site.AddComponent<HudPanelMenu>();   // 「화면」 메뉴 (U)
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log($"Drone: 조선소 장면에 배치 {ShipyardDockPos}");
@@ -216,6 +224,14 @@ public static class DroneSetup
     static (Material hit, Material miss) LidarMaterials()
     {
         return (Unlit("M_LidarHit", new Color(1f, 0.45f, 0.1f)), Unlit("M_LidarMiss", new Color(0.35f, 0.85f, 1f)));
+    }
+
+    /// <summary>정사영상 모자이크에 사진을 붙일 때 쓰는 머티리얼 (URP Unlit, 양면: GL로 그리는 사각형 감김 방향과 상관없게)</summary>
+    public static Material OrthoBlitMaterial()
+    {
+        var m = Unlit("M_OrthoBlit", Color.white);
+        if (m.HasProperty("_Cull") && m.GetFloat("_Cull") != 0f) { m.SetFloat("_Cull", 0f); EditorUtility.SetDirty(m); AssetDatabase.SaveAssetIfDirty(m); }
+        return m;
     }
 
     static Material Unlit(string name, Color c)

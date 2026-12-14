@@ -38,8 +38,24 @@ public class ShipyardSiteHud : MonoBehaviour
     [SerializeField] float blockLabelDistance = 110f;
 
     static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f, 300f };
-    static bool showMetrics = true;   // 다시 시작해도 유지
-    static bool showCalendar = true;
+    // 패널 켜고 끄기 (HudPanels, 오른쪽 위 「화면」 메뉴 · U). 지표 M · 달력 C 키도 같은 값을 바꾼다
+    public const string PMenu = "site.menu", PTime = "site.time", PCalendar = "site.calendar", PStation = "site.station",
+                        PMetrics = "site.metrics", PLabels = "site.labels", PHelp = "site.help";
+    static bool showMetrics { get => HudPanels.On(PMetrics); set => HudPanels.Set(PMetrics, value); }
+    static bool showCalendar { get => HudPanels.On(PCalendar); set => HudPanels.Set(PCalendar, value); }
+
+    static ShipyardSiteHud()
+    {
+        const string g = "조선소 화면";
+        HudPanels.Register(PMenu, "왼쪽 메뉴 · 날씨 버튼", g);
+        HudPanels.Register(PTime, "위 시각 · 속도 막대", g);
+        HudPanels.Register(PCalendar, "날씨 달력 (C)", g);
+        HudPanels.Register(PStation, "오른쪽 공정 설명", g);
+        HudPanels.Register(PMetrics, "왼쪽 아래 지표 (M)", g);
+        HudPanels.Register(PLabels, "공정 · 블록 이름표", g);
+        HudPanels.Register(PHelp, "아래 조작 도움말", g);
+    }
+
     float buttonsBottom = 300f;       // 왼쪽 버튼 아래 끝 (지표 패널을 그 밑에서 시작)
 
     SiteStation selected;
@@ -153,11 +169,31 @@ public class ShipyardSiteHud : MonoBehaviour
         if (title == null) MakeStyles();
         if (cam == null) return;
 
-        DrawLabels();
+        if (HudPanels.On(PLabels)) DrawLabels();
 
         // 1인칭이면 지금 서 있는 공정, 오빗이면 고른 공정
         SiteStation panel = IsFirstPerson ? ShipyardSiteLayout.StationAt(player.transform.position, 12f) : selected;
 
+        if (HudPanels.On(PMenu)) DrawMenu();
+        else buttonsBottom = 12f;   // 메뉴를 끄면 지표 패널이 위로 올라감
+
+        if (panel != null && HudPanels.On(PStation)) DrawPanel(panel);
+        if (sim != null && sim.Ready)
+        {
+            DrawSimBar();
+            if (showMetrics) DrawMetrics();
+        }
+
+        if (!HudPanels.On(PHelp)) return;
+        string help = IsFirstPerson
+            ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 3 공정으로 순간이동"
+            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면 켜고 끄기";
+        GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
+    }
+
+    /// <summary>왼쪽 메뉴: 공정 이동 · 1인칭 · 지붕 · 지표 · 날씨 버튼</summary>
+    void DrawMenu()
+    {
         GUILayout.BeginArea(new Rect(12, 12, 190, Screen.height - 24));
         GUILayout.Label("가상 조선소", title);
         if (GUILayout.Button("0  전체 보기", button)) Overview(flyDuration);
@@ -170,18 +206,6 @@ public class ShipyardSiteHud : MonoBehaviour
         if (weather != null) DrawWeatherButtons();
         if (Event.current.type == EventType.Repaint) buttonsBottom = 12f + GUILayoutUtility.GetLastRect().yMax;
         GUILayout.EndArea();
-
-        if (panel != null) DrawPanel(panel);
-        if (sim != null && sim.Ready)
-        {
-            DrawSimBar();
-            if (showMetrics) DrawMetrics();
-        }
-
-        string help = IsFirstPerson
-            ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 3 공정으로 순간이동"
-            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표";
-        GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
     }
 
     /// <summary>날씨 버튼: 맑음 흐림 / 비 안개 / 눈 + 달력(실제 기록)</summary>
@@ -293,7 +317,7 @@ public class ShipyardSiteHud : MonoBehaviour
     {
         float w = Mathf.Min(360f, Screen.width * 0.35f);
         // 영역은 화면 높이만큼 잡고, 배경 상자는 내용 높이만큼만 (BeginVertical이 내용에 맞춰 늘어남)
-        GUILayout.BeginArea(new Rect(Screen.width - w - 12, 12, w, Screen.height - 60));
+        GUILayout.BeginArea(new Rect(Screen.width - w - 12, 40, w, Screen.height - 88));   // 위 40: 「화면」 버튼 자리
         GUILayout.BeginVertical(panelBox);
         GUILayout.BeginHorizontal();
         GUILayout.Label($"{s.No}  {s.Name}", title);
@@ -336,6 +360,12 @@ public class ShipyardSiteHud : MonoBehaviour
         float w = Mathf.Min(560f, Screen.width - left - right);
         float h = sim.WorkStop ? 100f : 80f;
         Rect area = w >= 380f ? new Rect(left, 10, w, h) : new Rect(12, Screen.height - 40 - h, Mathf.Min(560f, Screen.width - 24f), h);
+        if (!HudPanels.On(PTime))
+        {
+            // 시각 막대를 끄면 달력만 위로 올린다
+            if (showCalendar && weather != null) DrawCalendar(new Rect(area.x, area.y - area.height - 6f, area.width, area.height));
+            return;
+        }
         GUILayout.BeginArea(area);
         GUILayout.BeginVertical(panelBox);
         GUILayout.BeginHorizontal();

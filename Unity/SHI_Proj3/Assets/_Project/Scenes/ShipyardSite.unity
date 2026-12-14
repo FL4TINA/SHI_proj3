@@ -10198,6 +10198,7 @@ GameObject:
   - component: {fileID: 239623721}
   - component: {fileID: 239623720}
   - component: {fileID: 239623724}
+  - component: {fileID: 239623725}
   m_Layer: 0
   m_Name: ShipyardSite
   m_TagString: Untagged
@@ -10389,6 +10390,19 @@ MonoBehaviour:
   switcher: {fileID: 92178463}
   orbit: {fileID: 852392135}
   toggleKey: 20
+--- !u!114 &239623725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 239623719}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8be95f60323c87046a8ede98e891c148, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HudPanelMenu
+  toggleKey: 35
 --- !u!1 &241815016
 GameObject:
   m_ObjectHideFlags: 0
@@ -47424,7 +47438,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 882406365727763050, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
       propertyPath: m_Enabled
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 4010810903355124150, guid: 83a2115f003e7cf49a2cf0e8523d1958, type: 3}
       propertyPath: m_Name
@@ -47490,7 +47504,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 1149143532}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8fad94c9957110440b09edb3b4b1c69b, type: 3}
   m_Name: 

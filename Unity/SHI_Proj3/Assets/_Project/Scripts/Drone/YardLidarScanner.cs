@@ -24,6 +24,8 @@ public class YardLidarScanner : MonoBehaviour
     public int HitsLastScan { get; private set; }
     public int RaysPerScan => rays;
     public float Range => range;
+    /// <summary>false면 광선을 그리지 않는다 (스캔은 계속). 「화면」 메뉴 「라이다 광선 표시」</summary>
+    public bool ShowBeams = true;
 
     LineRenderer hitLine, missLine;
     Vector3[] hitPts, missPts;
@@ -64,7 +66,7 @@ public class YardLidarScanner : MonoBehaviour
     void Update()
     {
         bool on = origin != null && (drone == null || !drone.Docked);
-        hitLine.enabled = missLine.enabled = on;
+        hitLine.enabled = missLine.enabled = on && ShowBeams;
         if (!on || Time.time < nextScan) return;
         nextScan = Time.time + 1f / scanRate;
         Scan();

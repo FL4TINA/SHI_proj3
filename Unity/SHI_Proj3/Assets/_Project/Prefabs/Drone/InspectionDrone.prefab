@@ -684,6 +684,7 @@ GameObject:
   - component: {fileID: 8400775418669424982}
   - component: {fileID: 4740742167819338135}
   - component: {fileID: 882406365727763050}
+  - component: {fileID: 3550421512978214746}
   m_Layer: 0
   m_Name: InspectionDrone
   m_TagString: Untagged
@@ -798,6 +799,7 @@ MonoBehaviour:
   minFov: 8
   maxFov: 70
   InputEnabled: 1
+  ManualControl: 1
 --- !u!114 &4740742167819338135
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -822,6 +824,7 @@ MonoBehaviour:
   hitMaterial: {fileID: 2100000, guid: 0d787c20502023d4fbe914fccfb84fcd, type: 2}
   missMaterial: {fileID: 2100000, guid: 91dd7b35615d6d142b1e2aa2139c1626, type: 2}
   beamWidth: 0.03
+  ShowBeams: 1
 --- !u!114 &882406365727763050
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -836,9 +839,33 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DroneHud
   drone: {fileID: 8400775418669424982}
   scanner: {fileID: 4740742167819338135}
+  survey: {fileID: 3550421512978214746}
   pipSize: {x: 512, y: 288}
   logLines: 8
+  Overlay: 0
+  HidePip: 0
+  HelpText: 
   ExitHint: 
+  EnterHint: 
+--- !u!114 &3550421512978214746
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4010810903355124150}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c18dbb50ba40cc741912e4c541bde330, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DroneSurvey
+  drone: {fileID: 8400775418669424982}
+  blitMaterial: {fileID: 2100000, guid: 319c30bf6543e92479e379cfb2b1d80e, type: 2}
+  mosaicMaxPx: 2048
+  surveyFov: 50
+  gpsBias: 1.6
+  gpsJitter: 0.25
+  exportPhotos: 0
 --- !u!1 &4583974163369924721
 GameObject:
   m_ObjectHideFlags: 0

@@ -25,4 +25,11 @@ public static class DroneSpec
     public const float TransitClearance = 8f;  // 이동 구간: 경로 위 가장 높은 건물 + 이만큼
     public const float CruiseSpeed = 8f, ManualSpeed = 6f, ClimbSpeed = 3f, YawSpeed = 90f;
     public const float MaxAltitude = 120f;     // 항공안전법 기준 150 m 미만, 여유를 둠
+
+    // ---- 정사영상 촬영 (2026-12-14) TODO(팀 확정) ----
+    // 격자 경로로 날며 수직 아래 사진을 겹치게 찍는다. 앞뒤 70~80 %, 옆 60~70 %가 사진측량에서 흔히 쓰는 값
+    public const float SurveyAltitude = 50f;         // 땅 위 (m). 화각 50°·4:3이면 사진 한 장이 땅 62 × 47 m
+    public const float SurveySpeed = 8f;             // 줄 위 비행 속도 (m/s)
+    public const float FrontOverlap = 0.75f, SideOverlap = 0.65f;
+    public const int PhotoWidthPx = 1024, PhotoHeightPx = 768;   // 촬영 해상도 (4:3)
 }

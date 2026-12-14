@@ -4,10 +4,12 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// 가상 조선소에 적치장 점검 드론 붙이기 (2026-12-14). ShipyardSite 오브젝트(ShipyardSim·ShipyardSiteHud와 같은 곳)에 붙인다.
 ///
-///  - F: 드론 모드 들어가기/나오기. 들어가면 조선소 화면(ShipyardSiteHud)·오빗/1인칭 전환(Tab)을 끄고
-///       메인 카메라가 드론을 3인칭으로 따라감, 드론 화면(DroneHud)·조종 입력을 켬. 나오면 원래 오빗으로
-///       (드론 모드에서는 W/Space/Tab이 드론 조종이라 날씨·멈춤·1인칭 키와 겹치지 않게 하려는 것)
-///  - 순찰 구역 = 적치장(ShipyardSiteLayout 공정 3). 그 안에 놓인 블록만 경유점이 됨
+///  - 드론 일 = 적치장 정사영상 촬영 (2026-12-14 변경, DroneSurvey): 격자 경로 자동 비행, 겹쳐 찍은 사진을 위에서 본 이미지로 합침.
+///    수동 조종은 뺐다 (ManualControl = false). 촬영 시작·중단은 정사영상 패널 버튼, 드론 시점에서는 Tab
+///  - 조선소 화면 위에 드론 화면을 겹쳐 보여 줌 (DroneHud.Overlay: 정사영상 아래 가운데, 드론 카메라·스캔 로그 오른쪽 아래).
+///    패널마다 「화면」 메뉴(U)로 켜고 끔
+///  - F: 드론 시점 들어가기/나오기. 들어가면 조선소 화면·오빗/1인칭 전환(Tab)을 끄고 메인 카메라가 드론을 따라감
+///  - 촬영 구역 = 적치장(ShipyardSiteLayout 공정 3), 땅 높이 0. GCP 판 5개 (네 모서리 안쪽 8 m + 가운데)
 ///  - 블록마다 "Inspectable" 태그 + 트리거 BoxCollider (SiteBlockInfo.EnsureInspectable). 블록은 시뮬레이션이 계속 만들고
 ///    옮기므로 1초마다 새 블록을 챙긴다 (Refill·굽기로 다시 만들어도 Play 때 다시 붙음)
 ///  - 비·눈(공정 정지와 같은 조건, SiteWeather.StopsWork)이면 비행 금지: 이륙 안 함, 날고 있으면 복귀
@@ -25,6 +27,7 @@ public class SiteDroneMode : MonoBehaviour
     public bool Active { get; private set; }
 
     DroneChaseCamera chase;
+    DroneSurvey survey;
     SiteWeather weather;
     float nextTagScan;
 
@@ -38,10 +41,23 @@ public class SiteDroneMode : MonoBehaviour
         if (orbit == null) orbit = FindAnyObjectByType<OrbitCamera>();
         if (switcher == null) switcher = FindAnyObjectByType<CameraModeSwitcher>();
 
-        drone.SetPatrolArea(ShipyardSiteLayout.Stations[2].Area);
+        var yard = ShipyardSiteLayout.Stations[2].Area;
+        drone.SetPatrolArea(yard);
         drone.FlightBlocked = Blocked;
         drone.InputEnabled = false;
-        if (droneHud != null) { droneHud.ExitHint = $"{toggleKey} 드론 모드 끝"; droneHud.enabled = false; }
+        drone.ManualControl = false;
+        drone.PatrolAltitude = DroneSpec.SurveyAltitude;
+        survey = drone.GetComponent<DroneSurvey>();
+        if (survey == null) survey = drone.gameObject.AddComponent<DroneSurvey>();
+        survey.Configure(yard, 0f);
+        drone.RouteProvider = survey.StartRoute;
+        if (droneHud != null)
+        {
+            droneHud.ExitHint = $"{toggleKey} 드론 시점 끝";
+            droneHud.EnterHint = $"{toggleKey} 드론 시점";
+            droneHud.Overlay = true;
+            droneHud.enabled = true;
+        }
 
         var cam = orbit != null ? orbit.GetComponent<Camera>() : Camera.main;
         chase = cam.GetComponent<DroneChaseCamera>();
@@ -85,28 +101,19 @@ public class SiteDroneMode : MonoBehaviour
         Cursor.visible = true;
         chase.enabled = true;
         chase.SnapToTarget();
-        drone.InputEnabled = true;
-        if (droneHud != null) droneHud.enabled = true;
+        drone.InputEnabled = true;   // Tab = 촬영 시작 / 중단
+        if (droneHud != null) droneHud.Overlay = false;
     }
 
     public void Exit()
     {
         if (!Active) return;
         Active = false;
-        drone.InputEnabled = false;   // 자동 순찰 중이면 계속 돎, 수동이면 그 자리 정지 비행
-        if (droneHud != null) droneHud.enabled = false;
+        drone.InputEnabled = false;   // 촬영 중이면 계속 돎
+        if (droneHud != null) droneHud.Overlay = true;
         chase.enabled = false;
         if (siteHud != null) siteHud.enabled = true;
         if (switcher != null) { switcher.enabled = true; switcher.EnterOrbit(); }
         else if (orbit != null) { orbit.enabled = true; orbit.SyncFromTransform(); }
-    }
-
-    void OnGUI()
-    {
-        if (Active || drone == null) return;
-        UiFont.Apply();
-        // 조선소 화면 오른쪽 아래 작은 안내: 드론이 어디서 뭘 하는지
-        var r = new Rect(Screen.width - 330f, Screen.height - 34f, 320f, 26f);
-        GUI.Box(r, $"{toggleKey} 드론 모드 · 드론: {drone.StateText}");
     }
 }

@@ -46,6 +46,11 @@ public class DroneInspectorController : MonoBehaviour
     [SerializeField] float minFov = 8f, maxFov = 70f;
 
     public bool InputEnabled = true;
+    /// <summary>false면 수동 비행·짐벌 마우스·휠 줌·Space 이륙을 끈다 (조선소: 정사영상 촬영 전용, 자동 비행만). Tab = 시작 / 중단(복귀)</summary>
+    public bool ManualControl = true;
+    /// <summary>자동 비행 경유점을 만드는 함수. 비우면 "Inspectable" 대상 순찰 (BuildRoute). 조선소는 DroneSurvey.StartRoute</summary>
+    public System.Func<List<DroneWaypoint>> RouteProvider;
+    public float PatrolAltitude { get => patrolAltitude; set => patrolAltitude = value; }
     /// <summary>비행 금지면 이유 문자열, 아니면 null (예: 조선소 날씨)</summary>
     public System.Func<string> FlightBlocked;
 
@@ -121,9 +126,9 @@ public class DroneInspectorController : MonoBehaviour
         {
             if (kb.tabKey.wasPressedThisFrame) ToggleAuto();
             if (kb.hKey.wasPressedThisFrame) ReturnHome();
-            if (!AutoMode && Docked && kb.spaceKey.wasPressedThisFrame) takeoffRequested = true;
+            if (ManualControl && !AutoMode && Docked && kb.spaceKey.wasPressedThisFrame) takeoffRequested = true;
         }
-        if (InputEnabled && mouse != null && !AutoMode)
+        if (InputEnabled && ManualControl && mouse != null && !AutoMode)
         {
             if (mouse.rightButton.isPressed)
             {
@@ -132,7 +137,7 @@ public class DroneInspectorController : MonoBehaviour
                 gPitchTarget = Mathf.Clamp(gPitchTarget + d.y, DroneSpec.GimbalPitchMin, DroneSpec.GimbalPitchMax);
             }
         }
-        if (InputEnabled && mouse != null && gimbalCamera != null)
+        if (InputEnabled && ManualControl && mouse != null && gimbalCamera != null)
         {
             float s = mouse.scroll.ReadValue().y;   // 에디터 ±120, WebGL은 브라우저마다 달라 부호만 쓴다
             if (Mathf.Abs(s) > 0.01f) gimbalCamera.fieldOfView = Mathf.Clamp(gimbalCamera.fieldOfView - Mathf.Sign(s) * 4f, minFov, maxFov);
@@ -141,6 +146,7 @@ public class DroneInspectorController : MonoBehaviour
 
     public void ToggleAuto()
     {
+        if (AutoMode && !ManualControl) { ReturnHome(); return; }   // 수동 조종이 없으면 중단 = 복귀
         if (AutoMode)
         {
             AutoMode = false;            // 수동으로 넘김: 그 자리에서 정지 비행
@@ -148,7 +154,8 @@ public class DroneInspectorController : MonoBehaviour
             return;
         }
         if (BlockReason != null && Docked) return;
-        var route = BuildRoute();
+        if (!Docked && !ManualControl) return;   // 복귀 중에는 다시 시작하지 않음 (착륙 뒤에)
+        var route = RouteProvider != null ? RouteProvider() : BuildRoute();
         var home = dock != null ? new Vector3(dock.transform.position.x, Units.CmToM(DroneSpec.PadRaisedCm) + dock.transform.position.y, dock.transform.position.z) : transform.position;
         Autopilot.Begin(route, home, Mathf.Max(patrolAltitude, transitAltitude));
         AutoMode = true;
@@ -280,7 +287,7 @@ public class DroneInspectorController : MonoBehaviour
     Vector3 ManualVelocity(float dt)
     {
         var kb = Keyboard.current;
-        if (!InputEnabled || kb == null) return Vector3.zero;   // 손을 떼면 그 자리 정지 비행
+        if (!InputEnabled || !ManualControl || kb == null) return Vector3.zero;   // 손을 떼면 그 자리 정지 비행
         float x = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
         float z = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
         float y = (kb.spaceKey.isPressed ? 1f : 0f) - (kb.leftCtrlKey.isPressed ? 1f : 0f);
