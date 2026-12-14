@@ -218,7 +218,7 @@ public class ShipyardSim : MonoBehaviour
 
     /// <summary>
     /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸을 모두 채운다. 크기·모양은 팀 크기 카탈로그(BlockCatalog)대로.
-    /// 앞 칸들(섞은 순서)은 모양을 섞은 순서로 하나씩 (모양 44종 > 칸 31개라 일부만) (크기 코드는 그 모양에 허용된 것 중에서), 나머지는 카탈로그 비율대로 뽑는다. 시드 고정.
+    /// 모양을 섞은 순서로 하나씩 뽑고(크기 코드는 그 모양에 허용된 것 중에서, 모양 44종 > 칸 31개라 일부만), 큰 블록 → 서쪽 · 작은 블록 → 동쪽 2 위주로 칸을 정한다. 시드 고정.
     /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
     /// 처음 블록도 다른 블록처럼 반출된다 (꽉 찬 동안 새 블록은 반출로 칸이 빌 때까지 기다림)
     /// </summary>
@@ -233,17 +233,33 @@ public class ShipyardSim : MonoBehaviour
         var shapes = new List<int>();
         foreach (var sh in BlockCatalog.Shapes) shapes.Add(sh.Id);
         for (int k = shapes.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (shapes[k], shapes[x]) = (shapes[x], shapes[k]); }
-        for (int n = 0; n < ny; n++)
+        // 1) 블록 뽑기 (모양을 섞은 순서로 하나씩, 남으면 카탈로그 비율)
+        var picks = new List<BlockCatalog.Pick>();
+        for (int n = 0; n < ny; n++) picks.Add(n < shapes.Count ? BlockCatalog.SampleForShape(shapes[n], pick) : BlockCatalog.Sample(pick));
+        // 2) 칸 정하기: 큰 블록부터, 크기 등급이 맞는 야적장(서쪽 = 큰, 동쪽 2 = 작은)의 빈 칸 → 없으면 등급 차이가 가장 작은 칸
+        var order = new List<int>();
+        for (int n = 0; n < ny; n++) order.Add(n);
+        order.Sort((a, c) => picks[c].Type.Area.CompareTo(picks[a].Type.Area));
+        var taken = new bool[ny];
+        foreach (int n in order)
         {
-            int i = slots[n];
-            var p = n < shapes.Count ? BlockCatalog.SampleForShape(shapes[n], pick) : BlockCatalog.Sample(pick);
+            var p = picks[n];
+            int have = BlockCatalog.SizeClass(p.Type), best = -1, bestD = int.MaxValue;
+            foreach (int i in slots)   // 섞인 순서
+            {
+                if (taken[i]) continue;
+                int d = Mathf.Abs(have - ShipyardSiteLayout.YardSizeClass(ShipyardSiteLayout.YardCodeOfSlot(SiteRoutes.YardSlots[i].Name)));
+                if (d < bestD) { bestD = d; best = i; if (d == 0) break; }
+            }
+            if (best < 0) break;
+            taken[best] = true;
             var model = ModelOf(p.Shape.Id);
             if (model == null) continue;
-            var st = SiteRoutes.YardSlots[i];
-            var b = SiteBlock.Create(r.Dynamic, $"B-{i + 1:000}", model, p);
+            var st = SiteRoutes.YardSlots[best];
+            var b = SiteBlock.Create(r.Dynamic, $"B-{best + 1:000}", model, p);
             b.SetPaint(1f);
             b.T.SetPositionAndRotation(st.Pos + Vector3.up * st.Top, Quaternion.Euler(0f, st.Yaw, 0f));
-            b.Go.GetComponent<SiteBlockInfo>().Slot = i;
+            b.Go.GetComponent<SiteBlockInfo>().Slot = best;
         }
     }
 
@@ -518,6 +534,7 @@ public class ShipyardSim : MonoBehaviour
             float dIn = Dist(from.Node, slots[k].Node);
             if (dIn < 0f) continue;
             float cost = Rule == SlotRule.Nearest ? dIn : dIn + Dist(slots[k].Node, SiteRoutes.OutNode);
+            cost += SizePenalty(b, k);
             free.Add((k, cost));
         }
         if (free.Count == 0) return -1;
@@ -529,6 +546,19 @@ public class ShipyardSim : MonoBehaviour
     }
 
     bool SlotFree(int k) => slotBlock[k] == null && !slotReserved[k];
+
+    [Tooltip("크기 등급이 야적장과 한 단계 안 맞을 때 더하는 거리 벌점 m (큰 블록 → 서쪽, 작은 블록 → 동쪽 2 위주)")]
+    [SerializeField] float sizeMismatchPenalty = 1000f;
+
+    /// <summary>블록 크기 등급과 칸이 있는 야적장의 등급이 다른 만큼 벌점 (ShipyardSiteLayout.YardSizeClass)</summary>
+    float SizePenalty(SiteBlock b, int slot)
+    {
+        var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
+        if (info == null || string.IsNullOrEmpty(info.SizeCode)) return 0f;
+        int have = BlockCatalog.SizeClass(BlockCatalog.TypeOf(info.SizeCode));
+        int want = ShipyardSiteLayout.YardSizeClass(ShipyardSiteLayout.YardCodeOfSlot(SiteRoutes.YardSlots[slot].Name));
+        return Mathf.Abs(have - want) * sizeMismatchPenalty;
+    }
 
     /// <summary>길 그래프 위 거리 (캐시). 길이 없으면 −1</summary>
     float Dist(string a, string b)

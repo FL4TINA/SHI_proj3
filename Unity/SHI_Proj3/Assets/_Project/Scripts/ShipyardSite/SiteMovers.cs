@@ -30,8 +30,8 @@ public class SiteBlock
     /// 길이(긴 변) L → 로컬 z (트랜스포터 진행 방향), 폭 B → 로컬 x, 높이 → y. 바닥 가운데가 블록 원점
     /// </summary>
     /// <summary>
-    /// 눕혀 놓는 모양: 옛 블록 선수(111)·선미(112)는 세우지 않고 옆으로 눕힌다 (모델 길이 축 x를 중심으로 90°, 무게중심이 낮은 쪽).
-    /// RB 블록은 이미 눕힌 자세라 그대로
+    /// 눕힌 자세 (크기를 맞출 때의 기준 자세): 옛 블록 선수(111)·선미(112)는 모델 길이 축 x를 중심으로 90° 눕힌다.
+    /// RB 블록은 이미 눕힌 자세라 그대로. 실제 놓는 자세는 크기를 맞춘 뒤 Shape.StandDeg로 세운다 (선수·선미는 세움, 2026-12-14)
     /// </summary>
     public static Quaternion Lie(int shapeId) => shapeId switch
     {
@@ -44,8 +44,10 @@ public class SiteBlock
     {
         var go = new GameObject(id);
         go.transform.SetParent(parent, false);
+        var stand = new GameObject("Stand").transform;   // 세우는 회전 (선수·선미만, 나머지는 회전 없음) + 바닥 가운데 맞춤
+        stand.SetParent(go.transform, false);
         var size = new GameObject("Size").transform;
-        size.SetParent(go.transform, false);
+        size.SetParent(stand, false);
 #if UNITY_EDITOR
         var m = Application.isPlaying ? Object.Instantiate(model, size)
             : (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(model, size);
@@ -55,22 +57,24 @@ public class SiteBlock
         m.name = model.name;
         m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f) * Lie(pick.Shape.Id));   // 모델 길이 x → 90° 돌려 z로
 
-        // 원래 크기 (블록 로컬 축 기준) → 배율
+        // 눕힌 자세의 원래 크기 (블록 로컬 축 기준) → 배율: 폭 B → x, 높이 h → y, 길이 L → z
         var nat = LocalBounds(go.transform);
         size.localScale = new Vector3(pick.Type.B / nat.size.x, pick.Height / nat.size.y, pick.Type.L / nat.size.z);
+        // 세우기: 길이 축(z)을 중심으로 → 바닥 L × h, 높이 B
+        stand.localRotation = Quaternion.Euler(0f, 0f, pick.Shape.StandDeg);
         var fit = LocalBounds(go.transform);
-        size.localPosition = new Vector3(-fit.center.x, -fit.min.y, -fit.center.z);   // 바닥 가운데를 원점으로
+        stand.localPosition = new Vector3(-fit.center.x, -fit.min.y, -fit.center.z);   // 바닥 가운데를 원점으로
 
         var info = go.AddComponent<SiteBlockInfo>();
         info.Id = id;
-        info.Height = pick.Height;
+        info.Height = fit.size.y;
         info.SizeCode = pick.Type.Code;
         info.ShapeId = pick.Shape.Id;
-        info.ShapeName = pick.Shape.Name;
+        info.ShapeName = pick.Shape.Name + (pick.Shape.Standing ? " (세움)" : "");
         info.Curved = pick.Shape.Curved;
         info.LengthM = pick.Type.L;
-        info.WidthM = pick.Type.B;
-        info.HeightM = pick.Height;
+        info.WidthM = pick.Shape.Standing ? fit.size.x : pick.Type.B;
+        info.HeightM = fit.size.y;
         info.WeightT = pick.WeightT;
         return From(info);
     }

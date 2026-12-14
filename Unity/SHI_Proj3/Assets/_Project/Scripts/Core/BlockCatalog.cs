@@ -35,6 +35,13 @@ public static class BlockCatalog
         public float Weight;    // 기본 가중치 (배 한 척에 그 모양이 얼마나 흔한가, 팀 가정)
         public float L0, B0, H0, W0;   // 모델 원래 길이 · 폭 · 높이 m, 원래 중량 t (팀 blend 사용자 속성). 옛 블록은 0
         public bool Legacy => Id > 100;
+        /// <summary>
+        /// 세워서 두는 모양 (2026-12-14 팀 요청 「선수·선미 블럭은 세워서 적치」): 길이 축을 중심으로 돌리는 각도, 0이면 눕힌 그대로.
+        /// 크기는 눕힌 자세에서 코드 L × B, 높이 h로 맞춘 뒤 세운다 → 바닥은 L × h, 높이는 B.
+        /// RB 선수·선미(11, 12, 19, 29)는 모델이 눕힌 자세라 90°. 옛 선수(111)·선미(112)는 Lie로 눕힌 것을 되돌려 원래 선 자세로
+        /// </summary>
+        public float StandDeg => Id switch { 11 or 12 or 19 or 29 => 90f, 111 => 90f, 112 => -90f, _ => 0f };
+        public bool Standing => StandDeg != 0f;
         public string[] Codes;  // 허용 크기 코드
     }
 
@@ -128,6 +135,14 @@ public static class BlockCatalog
 
     /// <summary>모양 전부: RB 30종 + 옛 14종</summary>
     public static readonly Shape[] Shapes = Rb.Concat(Legacy).ToArray();
+
+    /// <summary>
+    /// 크기 등급 (2026-12-14 팀 요청: 서쪽 야적장 = 큰 블록 위주, 동쪽 야적장 2 = 작은 블록 위주).
+    /// 0 작은 (바닥 180 m² 이하: B10x6 ~ B14x12, B30x6) · 1 중간 · 2 큰 (300 m² 이상: B20x16 ~ B28x18). TODO(팀 확정): 경계값
+    /// </summary>
+    public const float SmallAreaMax = 180f, LargeAreaMin = 300f;
+    public static int SizeClass(SizeType t) => t.Area <= SmallAreaMax ? 0 : t.Area >= LargeAreaMin ? 2 : 1;
+    public static readonly string[] SizeClassNames = { "작은", "중간", "큰" };
 
     public static SizeType TypeOf(string code) => Types.First(t => t.Code == code);
     public static Shape ShapeOf(int id) => Shapes.First(s => s.Id == id);

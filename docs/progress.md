@@ -15,6 +15,15 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
 
+### H — 팀 요청 반영: 골리앗 · 크기별 야적장 · 울타리 제거 · 선수·선미 세움 · 트랜스포터 5대 (2026-12-14)
+
+- **서쪽 야적장 골리앗** (`ShipyardFleetImport.PlaceYardGoliath`, 메뉴 `SHI/Shipyard Fleet/Place In Shipyard Site`가 같이 놓음 → 장면 루트 `YardGoliath`): SHI 800 t 모델(`shi_goliath_800`, 원래 경간 195 m · 높이 100 m)을 야적장 폭 + 양옆 4 m에 맞춰 같은 비율 0.63으로 줄임 → 경간 122 m · 높이 63 m. 양옆 레일 위를 z로 오감(`GoliathTravel`, 0.4 m/s, 끝에서 10분 멈춤). 블록은 들지 않음 (보여 주기용). TODO(팀 확정): 실제 경간은 야적장보다 넓음
+- **크기별 야적장** (`BlockCatalog.SizeClass`: 180 m² 이하 작은 · 300 m² 이상 큰, `ShipyardSiteLayout.YardSizeClass`: 서쪽 = 큰, 동쪽 1 = 중간, 동쪽 2 = 작은): 칸 고르기에 등급 한 단계 차이마다 거리 벌점 1000 m (`ShipyardSim.sizeMismatchPenalty`) → 맞는 야적장이 차면 다른 곳에도 둠. 처음 적치장도 큰 블록부터 맞는 야적장에 (서쪽 큰 8 / 동쪽 2 작은 6 · 중간 9 · 큰 0)
+- **울타리 뺌**: 굽기만 하고 `Fence Stockyard` 메뉴는 더 안 돌림 (메뉴는 남겨 둠). 야적장 노란 테두리 선은 그대로
+- **선수·선미 세움** (`Shape.StandDeg`): RB11 · RB12 · RB19 · RB29는 길이 축으로 90°, 옛 111 · 112는 눕힌 것을 되돌림. 크기는 눕힌 자세에서 코드 L × B · 높이 h로 맞춘 뒤 세움 → 바닥 L × h, 높이 B (최대 18 m). 블록 구조 `B-001 → Stand(세움 회전) → Size(배율) → 모델`. 조립부터 반출까지 계속 선 자세
+- **트랜스포터 5대** (`SiteRoutes.Parking` P1 ~ P5, 큰길 남쪽 x 14 · 28 · 42 · 56 · 70): SHI 400 t급 차대 메시 그대로
+- 다시 실행: Bake Scene → Put Blocks In Stockyard → Place Showcase → Fleet Place In Shipyard Site (Fence Stockyard는 빼기)
+
 ### G — 블록을 팀 RB 30종으로 바꿈 (2026-12-14)
 
 팀 답(2026-12-14): 1 크기 코드 표를 새 블록에 맞춰 넓힘 · 2 야적장 칸 키움 · 3 크기에 따라 보정한 중량 · 4 크기 코드에 맞춰 늘이고 줄임 · 5 새 블록은 RB(SB `Assets/Ship_block30`은 안 씀)

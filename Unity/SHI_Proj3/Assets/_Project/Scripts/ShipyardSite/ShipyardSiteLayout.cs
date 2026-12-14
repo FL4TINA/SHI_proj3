@@ -242,6 +242,15 @@ public static class ShipyardSiteLayout
     public static Rect R(float x0, float z0, float x1, float z1) => Rect.MinMaxRect(x0, z0, x1, z1);
 
     /// <summary>점(x, z)이 들어 있는 공정. 여유 margin m만큼 넓혀서 찾고, 여럿이면 가운데에 가까운 것</summary>
+    /// <summary>
+    /// 야적장마다 주로 받는 블록 크기 등급 (BlockCatalog.SizeClass, 2026-12-14 팀 요청): 서쪽 = 큰, 동쪽 1 = 중간, 동쪽 2 = 작은.
+    /// 「위주로」라서 맞는 야적장이 차 있으면 다른 곳에도 둔다 (ShipyardSim.ChooseSlot 벌점)
+    /// </summary>
+    public static int YardSizeClass(string yardCode) => yardCode switch { "W" => 2, "E2" => 0, _ => 1 };
+
+    /// <summary>칸 이름(W-R01 …)의 야적장 코드</summary>
+    public static string YardCodeOfSlot(string slotName) => slotName.Substring(0, slotName.IndexOf('-'));
+
     public static SiteStation StationAt(Vector3 p, float margin)
     {
         SiteStation best = null;

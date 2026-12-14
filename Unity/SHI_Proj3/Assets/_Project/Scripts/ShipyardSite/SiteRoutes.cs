@@ -97,7 +97,7 @@ public class SiteShop
 ///
 ///   조립 공장 2곳 (대조립 칸 2개씩, 크레인 전용) → 반출대 TR_ASM-W · TR_ASM-E (동문 안) → 도장 셀 C1 ~ C4 (남문 → 북문)
 ///   → 야적장 3곳 (W · E1 · E2) 칸 → 도크 OUT (탑재로 반출)
-///   트랜스포터 대기 자리 P1 ~ P3 (큰길 남쪽)
+///   트랜스포터 대기 자리 P1 ~ P5 (큰길 남쪽)
 ///
 /// 도로 노드는 ShipyardSiteLayout.Roads의 교차점 + 받침대·통로가 도로에 닿는 점. 도로마다 그 위 노드를 차례로 잇는다
 /// </summary>
@@ -116,7 +116,7 @@ public static class SiteRoutes
     public static readonly List<Rect> YardZones = new();
     /// <summary>야적장마다 울타리 출입구 x (남·북 변 같은 자리)</summary>
     public static readonly List<float[]> YardGates = new();
-    public static readonly string[] Parking = { "P1", "P2", "P3" };
+    public static readonly string[] Parking = { "P1", "P2", "P3", "P4", "P5" };   // 트랜스포터 5대 (2026-12-14 팀 요청, SHI 400 t급)
     public const string OutNode = "OUT";
     public static readonly Vector3 OutPos = new(-56f, 0f, 280f);   // 도크 동쪽 가장자리 (골리앗 크레인이 들어 올림)
 
@@ -147,8 +147,8 @@ public static class SiteRoutes
             }
 
         // 2) 트랜스포터 대기 자리: 큰길 남쪽, 큰길을 바라봄
-        float[] parkX = { 14f, 28f, 42f };
-        for (int i = 0; i < 3; i++)
+        float[] parkX = { 14f, 28f, 42f, 56f, 70f };
+        for (int i = 0; i < parkX.Length; i++)
         {
             RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.MainZ);
             g.Node($"P{i + 1}", parkX[i], 133f, endpointOnly: true);
