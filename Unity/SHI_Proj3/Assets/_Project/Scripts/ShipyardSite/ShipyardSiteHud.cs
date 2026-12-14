@@ -387,7 +387,7 @@ public class ShipyardSiteHud : MonoBehaviour
         }
         GUILayout.EndHorizontal();
         if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 공정 정지 중</b></color> (멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
-        GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/{SiteRoutes.Parking.Length}", small);
+        GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/{SiteRoutes.Parking.Length} · 시드 {sim.Seed}", small);
         GUILayout.EndVertical();
         GUILayout.EndArea();
         if (showCalendar && weather != null) DrawCalendar(area);

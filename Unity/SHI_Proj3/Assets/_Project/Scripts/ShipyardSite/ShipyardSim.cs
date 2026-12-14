@@ -24,7 +24,12 @@ using UnityEngine.SceneManagement;
 public class ShipyardSim : MonoBehaviour
 {
     [SerializeField] ShipyardSiteBuilder builder;
+    [Tooltip("켜면 Play마다 시드를 새로 뽑아 블록(크기·모양·높이·중량)이 매번 다르다 (2026-12-15 사용자 요청). 끄면 아래 seed 고정")]
+    [SerializeField] bool randomSeed = true;
     [SerializeField] int seed = 7;
+    /// <summary>이번 실행에 쓴 시드 (화면에 표시, 같은 결과를 다시 보려면 randomSeed를 끄고 seed에 넣는다)</summary>
+    public int Seed { get; private set; }
+    static int keepSeed = -1;   // 칸 고르기 규칙을 바꿔 다시 돌릴 때는 같은 시드 → 같은 블록으로 규칙만 비교
 
     [Header("공정 시간 (시뮬레이션 초)")]
     [SerializeField] float assemblyTime = 600f;
@@ -167,7 +172,9 @@ public class ShipyardSim : MonoBehaviour
         int ns = SiteRoutes.Shops.Count;
         transferBlock = new SiteBlock[ns]; transferIncoming = new bool[ns]; transferTaken = new bool[ns];
         foreach (var t in rig.Transporters) t.Reset();
-        rng = new System.Random(seed);
+        Seed = keepSeed >= 0 ? keepSeed : randomSeed ? new System.Random().Next(1, 1000000) : seed;
+        keepSeed = -1;
+        rng = new System.Random(Seed);
 
         int na = SiteRoutes.Assembly.Count, nc = SiteRoutes.PaintCells.Count, ny = SiteRoutes.YardSlots.Count;
         asmBlock = new SiteBlock[na]; asmProgress = new float[na]; asmEmptySince = new float[na];
@@ -237,6 +244,7 @@ public class ShipyardSim : MonoBehaviour
         if (Ready && SimTime > 600f) History.Add(SiteRunSummary.From(RuleNames[(int)Rule], SimTime, Metrics));
         SelectedRule = rule;
         keepSpeed = Speed;
+        keepSeed = Seed;
 #if UNITY_EDITOR
         // 에디터 Play에서는 장면이 빌드 목록에 없어도 되게 경로로 불러온다
         UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(gameObject.scene.path, new LoadSceneParameters(LoadSceneMode.Single));
@@ -264,7 +272,7 @@ public class ShipyardSim : MonoBehaviour
         if (!startWithBlocks) return;   // 2026-12-14 사용자 요청: 모든 야적장을 빈 채로 시작
         if (blockModels == null || blockModels.Length == 0) return;
         int ny = SiteRoutes.YardSlots.Count;
-        var pick = new System.Random(seed + 101);
+        var pick = new System.Random((randomSeed ? new System.Random().Next(1, 1000000) : seed) + 101);
         var slots = new List<int>();
         for (int i = 0; i < ny; i++) slots.Add(i);
         for (int k = slots.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (slots[k], slots[x]) = (slots[x], slots[k]); }
