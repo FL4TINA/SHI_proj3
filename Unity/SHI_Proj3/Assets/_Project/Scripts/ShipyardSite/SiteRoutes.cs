@@ -84,14 +84,22 @@ public class SiteGraph
     }
 }
 
+/// <summary>조립 공장 하나: 대조립 칸들 + 반출대 (+ 움직이는 천장 크레인은 빌더가 만듦)</summary>
+public class SiteShop
+{
+    public SiteStation Station;
+    public SiteStand Transfer;
+    public readonly List<SiteStand> Assembly = new();
+}
+
 /// <summary>
-/// 블록이 오가는 자리와 길 (ShipyardSiteLayout 좌표에 맞춤). 빌더는 여기 받침대 위치에 받침대를 짓고, 시뮬레이션은 이 그래프로 길을 찾는다.
+/// 블록이 오가는 자리와 길 (ShipyardSiteLayout 좌표에 맞춤, 2026-12-14 배치도 기준). 빌더는 여기 받침대 위치에 받침대를 짓고, 시뮬레이션은 이 그래프로 길을 찾는다.
 ///
-///   조립 칸 2 (대조립 베이, 크레인 전용) → 반출대 TR (생산 공장 동문 안) → 도장 셀 C1 ~ C4 → 적치장 칸 52 → 안벽 OUT (탑재로 반출)
-///   트랜스포터 대기 자리 P1 ~ P3 (남쪽 외곽 도로 밖)
+///   조립 공장 2곳 (대조립 칸 2개씩, 크레인 전용) → 반출대 TR_ASM-W · TR_ASM-E (동문 안) → 도장 셀 C1 ~ C4 (남문 → 북문)
+///   → 야적장 3곳 (W · E1 · E2) 칸 → 도크 OUT (탑재로 반출)
+///   트랜스포터 대기 자리 P1 ~ P3 (큰길 남쪽)
 ///
-/// 도로 노드: 생산·도장 사이 길 x −2.5, 도장 동쪽 길 x 86, 큰길 z 131, 남쪽 도로 z −1, 안벽 도로 z 285,
-/// 적치장 안 세로 통로 x −55 · 7.5 · 70 · 132.5 · 195, 가로 통로 z 150 · 210 · 270
+/// 도로 노드는 ShipyardSiteLayout.Roads의 교차점 + 받침대·통로가 도로에 닿는 점. 도로마다 그 위 노드를 차례로 잇는다
 /// </summary>
 public static class SiteRoutes
 {
@@ -101,81 +109,154 @@ public static class SiteRoutes
     public const float SupportOffset = 4.5f;   // 받침대 두 줄이 차 가운데에서 옆으로 떨어진 거리 (짐칸 폭 6.5 m 밖)
 
     public static readonly SiteGraph Graph = new();
+    public static readonly List<SiteShop> Shops = new();
     public static readonly List<SiteStand> Assembly = new(), PaintCells = new(), YardSlots = new();
+    /// <summary>Assembly[i]가 있는 공장 (Shops 번호)</summary>
+    public static readonly List<int> AssemblyShop = new();
     public static readonly List<Rect> YardZones = new();
-    public static SiteStand Transfer;
+    /// <summary>야적장마다 울타리 출입구 x (남·북 변 같은 자리)</summary>
+    public static readonly List<float[]> YardGates = new();
     public static readonly string[] Parking = { "P1", "P2", "P3" };
     public const string OutNode = "OUT";
+    public static readonly Vector3 OutPos = new(-56f, 0f, 280f);   // 도크 동쪽 가장자리 (골리앗 크레인이 들어 올림)
+
+    static readonly List<string> roadNodes = new();
 
     static SiteRoutes() { Build(); }
+
+    static void RoadNode(string name, float x, float z)
+    {
+        if (Graph.Pos.ContainsKey(name)) return;
+        Graph.Node(name, x, z);
+        roadNodes.Add(name);
+    }
 
     static void Build()
     {
         var g = Graph;
-        Rect prod = ShipyardSiteLayout.Stations[0].Area, paint = ShipyardSiteLayout.Stations[1].Area, yard = ShipyardSiteLayout.Stations[2].Area;
-        const float gapX = -2.5f, eastX = 86f, mainZ = 131f, southZ = -1f, quayZ = 285f;
+        var roads = ShipyardSiteLayout.Roads;
 
-        // 남쪽 도로 + 대기 자리 (도로 밖 남쪽 15 m, 지나가는 차를 막지 않게 끝점 노드)
-        g.Node("S_P1", -40f, southZ); g.Node("S_G", gapX, southZ); g.Node("S_P2", 30f, southZ); g.Node("S_P3", 60f, southZ); g.Node("S_E", eastX, southZ);
-        g.Link("S_P1", "S_G", "S_P2", "S_P3", "S_E");
-        for (int i = 1; i <= 3; i++)
+        // 1) 도로 교차점
+        for (int i = 0; i < roads.Length; i++)
+            for (int j = 0; j < roads.Length; j++)
+            {
+                var h = roads[i]; var v = roads[j];
+                if (!h.AlongX || v.AlongX) continue;
+                if (v.At < h.From - 0.01f || v.At > h.To + 0.01f || h.At < v.From - 0.01f || h.At > v.To + 0.01f) continue;
+                RoadNode($"X{i}_{j}", v.At, h.At);
+            }
+
+        // 2) 트랜스포터 대기 자리: 큰길 남쪽, 큰길을 바라봄
+        float[] parkX = { 8f, 22f, 36f };
+        for (int i = 0; i < 3; i++)
         {
-            g.Node($"P{i}", g.Pos[$"S_P{i}"].x, southZ - 15f, endpointOnly: true);
-            g.Link($"S_P{i}", $"P{i}");
+            RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.MainZ);
+            g.Node($"P{i + 1}", parkX[i], 133f, endpointOnly: true);
+            g.Link($"M_P{i + 1}", $"P{i + 1}");
         }
 
-        // 도장 셀 가운데 z
-        var cellZ = new float[4];
-        for (int i = 0; i < 4; i++) cellZ[i] = paint.yMin + 12.5f + i * 25f;
-
-        // 생산·도장 사이 길 (서쪽): 남 → 북. 반출대 높이 z 62에 노드 G_T
-        g.Node("G1", gapX, cellZ[0]); g.Node("G2", gapX, cellZ[1]); g.Node("G_T", gapX, 62f); g.Node("G3", gapX, cellZ[2]); g.Node("G4", gapX, cellZ[3]);
-        g.Node("M_G", gapX, mainZ);
-        g.Link("S_G", "G1", "G2", "G_T", "G3", "G4", "M_G");
-
-        // 반출대: 생산 공장 동문 안쪽. 트랜스포터는 서쪽(−x)을 보고 들어간다
-        Transfer = new SiteStand { Name = "반출대", Node = "TR", Pos = new Vector3(prod.xMax - 12f, 0f, 62f), Yaw = -90f };
-        g.Node("TR", Transfer.Pos.x, Transfer.Pos.z, endpointOnly: true);
-        g.Link("G_T", "TR");
-
-        // 도장 동쪽 길
-        for (int i = 0; i < 4; i++) g.Node($"E{i + 1}", eastX, cellZ[i]);
-        g.Node("M_E", eastX, mainZ);
-        g.Link("S_E", "E1", "E2", "E3", "E4", "M_E");
-
-        // 도장 셀: 서문 → 셀 → 동문
-        string[] gw = { "G1", "G2", "G3", "G4" };
-        for (int i = 0; i < 4; i++)
+        // 3) 조립 공장: 반출대는 동문 안쪽 12 m. 트랜스포터는 서쪽(−x)을 보고 들어간다
+        foreach (var s in ShipyardSiteLayout.Stations)
         {
-            var c = new SiteStand { Name = $"셀 {i + 1}", Node = $"C{i + 1}", Pos = new Vector3(paint.center.x, 0f, cellZ[i]), Yaw = 90f };
+            if (s.Role != SiteRole.Assembly) continue;
+            var shop = new SiteShop { Station = s };
+            shop.Transfer = new SiteStand { Name = $"반출대 ({s.Name})", Node = "TR_" + s.Code, Pos = new Vector3(s.Area.xMax - 12f, 0f, s.TransferZ), Yaw = -90f };
+            float roadX = RoadEastOf(s.Area.xMax);
+            RoadNode("R_" + shop.Transfer.Node, roadX, s.TransferZ);
+            g.Node(shop.Transfer.Node, shop.Transfer.Pos.x, shop.Transfer.Pos.z, endpointOnly: true);
+            g.Link("R_" + shop.Transfer.Node, shop.Transfer.Node);
+            for (int k = 0; k < s.AssemblyZ.Length; k++)
+            {
+                // 블록 방향 = 반출대 방향(−90°)이라 크레인이 돌리지 않고 옮긴다
+                var st = new SiteStand { Name = $"{s.Name} 조립 {k + 1}", Pos = new Vector3(s.AssemblyX, 0f, s.AssemblyZ[k]), Yaw = -90f };
+                shop.Assembly.Add(st);
+                Assembly.Add(st);
+                AssemblyShop.Add(Shops.Count);
+            }
+            Shops.Add(shop);
+        }
+
+        // 4) 도장 셀: 남쪽 안길에서 들어와 북쪽 해안 도로로 나감. 셀 가운데 x = 남문 자리
+        var paint = System.Array.Find(ShipyardSiteLayout.Stations, s => s.Role == SiteRole.Paint);
+        int ci = 0;
+        foreach (var d in paint.Doors)
+        {
+            if (d.Side != 'S') continue;
+            ci++;
+            var c = new SiteStand { Name = $"셀 {ci}", Node = $"C{ci}", Pos = new Vector3(d.Center, 0f, paint.Area.center.y), Yaw = 0f };
             PaintCells.Add(c);
+            RoadNode($"CS{ci}", d.Center, ShipyardSiteLayout.EastInnerZ);
+            RoadNode($"CN{ci}", d.Center, ShipyardSiteLayout.ShoreZ);
             g.Node(c.Node, c.Pos.x, c.Pos.z, endpointOnly: true);
-            g.Link(gw[i], c.Node, $"E{i + 1}");
+            g.Link($"CS{ci}", c.Node, $"CN{ci}");
         }
 
-        // 적치장 (2026-12-13): 울타리 출입구는 남·북 각각 양끝 세로 통로 2개뿐 → 모든 칸을 울타리 안 통로에서 들어간다.
-        // 칸 크기는 팀 크기 카탈로그(BlockCatalog)의 가장 큰 블록 + 사방 여유 1 m: 깊이 20 + 2 = 22 m(길이, z) × 폭 16 + 2 = 18 m(x).
-        // 통로 폭 8 m (트랜스포터 차폭 5 ~ 6 m + 양옆 1 m, 팀 가정).
-        //  z (남 → 북): 1줄 | 통로 A | 2줄 3줄 | 통로 B | 4줄   (4줄 × 22 + 통로 2 × 8 = 104 m, 남는 폭은 위아래 반씩)
-        //   5줄은 통로가 하나 더 필요해 130 m에 들어가지 않는다 (5 × 22 + 3 × 8 = 134 m)
-        //  x: 양끝 세로 통로 2개(큰길 ↔ 통로 A·B ↔ 안벽 도로) 사이에 13열, 칸 간격 18 m → 4줄 × 13열 = 52칸
-        // 칸이 가장 큰 블록에 맞춰져 있어 작은 블록이 놓이면 칸 안에 빈 땅이 남는다 (크기별 빈칸 채우기는 팀 적치 최적화의 몫)
+        // 5) 도크: 동쪽 길에서 도크 가장자리로 (탑재)
+        RoadNode("R_OUT", ShipyardSiteLayout.DockEastX, OutPos.z);
+        g.Node(OutNode, OutPos.x, OutPos.z, endpointOnly: true);
+        g.Link("R_OUT", OutNode);
+
+        // 6) 야적장
+        foreach (var s in ShipyardSiteLayout.Stations)
+            if (s.Role == SiteRole.Yard) Yard(s);
+
+        // 7) 도로마다 위에 있는 노드를 차례로 잇는다
+        foreach (var r in roads)
+        {
+            var on = new List<string>();
+            foreach (var n in roadNodes)
+            {
+                var p = g.Pos[n];
+                float along = r.AlongX ? p.x : p.y, across = r.AlongX ? p.y : p.x;
+                if (Mathf.Abs(across - r.At) < 0.01f && along >= r.From - 0.01f && along <= r.To + 0.01f) on.Add(n);
+            }
+            on.Sort((a, b) => (r.AlongX ? g.Pos[a].x : g.Pos[a].y).CompareTo(r.AlongX ? g.Pos[b].x : g.Pos[b].y));
+            if (on.Count > 1) g.Link(on.ToArray());
+        }
+    }
+
+    /// <summary>x 동쪽에서 가장 가까운 세로 도로 (조립 공장 동문 앞)</summary>
+    static float RoadEastOf(float x)
+    {
+        float best = float.MaxValue;
+        foreach (var r in ShipyardSiteLayout.Roads) if (!r.AlongX && r.At > x && r.At < best) best = r.At;
+        return best;
+    }
+
+    /// <summary>
+    /// 야적장 하나의 칸과 통로. 칸 크기는 팀 크기 카탈로그(BlockCatalog)의 가장 큰 블록 + 사방 여유 1 m: 깊이 22 m(길이, z) × 폭 18 m(x). 통로 폭 8 m.
+    /// 줄 통로는 동서 방향, 통로 하나가 양옆 두 줄을 맡는다 (남 → 북: R L R R L R …). 높이에 맞춰 줄 수를 가장 많이.
+    /// 양끝 세로 통로가 남·북 도로에 이어진다 (울타리 출입구). 칸 이름 = 야적장 코드-줄 글자 열 번호 (예: E2-C03)
+    /// 칸이 가장 큰 블록에 맞춰져 있어 작은 블록이 놓이면 칸 안에 빈 땅이 남는다 (크기별 빈칸 채우기는 팀 적치 최적화의 몫)
+    /// </summary>
+    static void Yard(SiteStation s)
+    {
+        var g = Graph;
+        Rect yard = s.Area;
+        int zone = YardZones.Count;
+        YardZones.Add(yard);
         float margin = BlockCatalog.MarginDefault;
         float rowDepth = BlockCatalog.MaxLength + 2f * margin, laneW = BlockCatalog.LaneWidth, pitch = BlockCatalog.MaxWidth + 2f * margin;
-        const float backGap = 0f;   // 여유가 칸 깊이에 들어 있어 등 맞댄 두 줄 사이는 0
-        int yardCols = Mathf.FloorToInt((yard.width - 2f * laneW) / pitch);
-        YardZones.Add(yard);
-        // 남 → 북 순서: 'R' 줄, 'L' 통로
-        const string seq = "RLRRLR";
+        int cols = Mathf.FloorToInt((yard.width - 2f * laneW) / pitch);
+
+        // 줄 수: 통로 n개면 2n줄(52n m) 또는 2n − 1줄(52n − 22 m, 남쪽 끝이 통로)
+        string seq = "";
+        for (int n = 1; n < 20; n++)
+        {
+            string full = string.Concat(Enumerable.Repeat("RLR", n));
+            if (n * 2f * rowDepth + n * laneW <= yard.height + 0.01f) { seq = full; continue; }
+            if ((2 * n - 1) * rowDepth + n * laneW <= yard.height + 0.01f) seq = full.Substring(1);
+            break;
+        }
         float used = 0f;
-        foreach (char ch in seq) used += ch == 'R' ? rowDepth : ch == 'L' ? laneW : backGap;
+        foreach (char ch in seq) used += ch == 'R' ? rowDepth : laneW;
         float zCur = yard.yMin + (yard.height - used) / 2f;
         var laneZ = new List<float>();
         var rowsZ = new List<(float z, int lane, float yaw)>();
         for (int k = 0; k < seq.Length; k++)
         {
             char ch = seq[k];
-            float d = ch == 'R' ? rowDepth : ch == 'L' ? laneW : backGap;
+            float d = ch == 'R' ? rowDepth : laneW;
             if (ch == 'L') laneZ.Add(zCur + d / 2f);
             if (ch == 'R')
             {
@@ -186,57 +267,46 @@ public static class SiteRoutes
             }
             zCur += d;
         }
-        float vW = yard.xMin + laneW / 2f, vE = yard.xMax - laneW / 2f;           // 세로 통로 x
-        float x0 = (yard.xMin + laneW + yard.xMax - laneW) / 2f - (yardCols - 1) * pitch / 2f;
 
-        // 큰길·안벽 도로: 세로 통로 입구만 (울타리 출입구)
-        var mainNodes = new List<(float x, string n)> { (gapX, "M_G"), (eastX, "M_E") };
-        var quayNodes = new List<(float x, string n)>();
-        g.Node(OutNode, -215f, quayZ, endpointOnly: true);
-        quayNodes.Add((-215f, OutNode));
+        float vW = yard.xMin + laneW / 2f, vE = yard.xMax - laneW / 2f;
+        YardGates.Add(new[] { vW, vE });
+        float x0 = yard.center.x - (cols - 1) * pitch / 2f;
         var laneNodes = new List<(float x, string n)>[laneZ.Count];
         for (int l = 0; l < laneZ.Count; l++) laneNodes[l] = new List<(float, string)>();
-        string[] vx = { "W", "E" };
-        float[] vxPos = { vW, vE };
-        for (int v = 0; v < 2; v++)
+        string pre = s.Code;
+        foreach (var (vx, tag) in new[] { (vW, "W"), (vE, "E") })
         {
-            g.Node($"M_V{vx[v]}", vxPos[v], mainZ); mainNodes.Add((vxPos[v], $"M_V{vx[v]}"));
-            g.Node($"Q_V{vx[v]}", vxPos[v], quayZ); quayNodes.Add((vxPos[v], $"Q_V{vx[v]}"));
-            var chain = new List<string> { $"M_V{vx[v]}" };
+            RoadNode($"{pre}_S{tag}", vx, s.YardSouthRoadZ);
+            RoadNode($"{pre}_N{tag}", vx, s.YardNorthRoadZ);
+            var chain = new List<string> { $"{pre}_S{tag}" };
             for (int l = 0; l < laneZ.Count; l++)
             {
-                string n = $"V{vx[v]}_{l}";
-                g.Node(n, vxPos[v], laneZ[l]); laneNodes[l].Add((vxPos[v], n)); chain.Add(n);
+                string n = $"{pre}_V{tag}{l}";
+                g.Node(n, vx, laneZ[l]); laneNodes[l].Add((vx, n)); chain.Add(n);
             }
-            chain.Add($"Q_V{vx[v]}");
+            chain.Add($"{pre}_N{tag}");
             g.Link(chain.ToArray());
         }
-        for (int c = 0; c < yardCols; c++)
+        for (int c = 0; c < cols; c++)
         {
             float x = x0 + c * pitch;
-            for (int l = 0; l < laneZ.Count; l++) { string n = $"L{l}_Y{c}"; g.Node(n, x, laneZ[l]); laneNodes[l].Add((x, n)); }
+            for (int l = 0; l < laneZ.Count; l++) { string n = $"{pre}_L{l}_{c}"; g.Node(n, x, laneZ[l]); laneNodes[l].Add((x, n)); }
             for (int r = 0; r < rowsZ.Count; r++)
             {
                 var slot = new SiteStand
                 {
-                    // 칸 이름: 줄 글자(A = 남쪽 1줄 … E = 북쪽 5줄) + 열 번호(서 → 동). Zone은 하나(0)
-                    Name = $"{(char)('A' + r)}-{c + 1:00}", Node = $"Y{r}_{c}",
-                    Pos = new Vector3(x, 0f, rowsZ[r].z), Yaw = rowsZ[r].yaw, Zone = 0, OnGround = true,
+                    Name = $"{pre}-{(char)('A' + r)}{c + 1:00}", Node = $"{pre}_Y{r}_{c}",
+                    Pos = new Vector3(x, 0f, rowsZ[r].z), Yaw = rowsZ[r].yaw, Zone = zone, OnGround = true,
                 };
                 YardSlots.Add(slot);
                 g.Node(slot.Node, x, rowsZ[r].z, endpointOnly: true);
-                g.Link($"L{rowsZ[r].lane}_Y{c}", slot.Node);
+                g.Link($"{pre}_L{rowsZ[r].lane}_{c}", slot.Node);
             }
         }
-        foreach (var list in new[] { mainNodes, quayNodes }.Concat(laneNodes))
+        foreach (var list in laneNodes)
         {
             list.Sort((p, q) => p.x.CompareTo(q.x));
             g.Link(list.ConvertAll(p => p.n).ToArray());
         }
-
-        // 대조립 칸 2개 (크레인이 집음). 블록 방향 = 반출대 방향(−90°)이라 크레인이 돌리지 않고 옮긴다
-        float bayX = (-60f + prod.xMax) / 2f;
-        Assembly.Add(new SiteStand { Name = "조립 1", Pos = new Vector3(bayX, 0f, prod.yMin + 22f), Yaw = -90f });
-        Assembly.Add(new SiteStand { Name = "조립 2", Pos = new Vector3(bayX, 0f, prod.yMax - 22f), Yaw = -90f });
     }
 }

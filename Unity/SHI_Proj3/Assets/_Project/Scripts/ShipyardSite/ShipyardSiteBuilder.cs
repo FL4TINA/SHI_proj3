@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 /// 블록 모양은 가상 적치장 데이터 생성기(YardBlockShape, YardMeshes)를 그대로 쓴다.
 /// 지붕은 레이어 Roof → ShipyardSiteHud가 오빗 시점에서 숨겨 공장 안이 보이게 한다.
 ///
-/// 움직이는 것(천장 크레인 1대, 트랜스포터 3대, 도장 셀 표시등)은 "Dynamic" 아래에 따로 만들어 Rig에 담는다.
+/// 움직이는 것(조립 공장마다 천장 크레인 1대, 트랜스포터 3대, 도장 셀 표시등)은 "Dynamic" 아래에 따로 만들어 Rig에 담는다.
 /// "Built"(움직이지 않는 것)만 정적 배칭으로 묶는다 — 묶인 물체는 움직일 수 없으므로.
 /// 받침대 위치는 SiteRoutes가 정하고, 블록은 ShipyardSim이 만든다.
 /// </summary>
@@ -42,10 +42,10 @@ public class ShipyardSiteBuilder : MonoBehaviour
     [System.Serializable]
     public class SiteRig
     {
-        public BridgeCrane Crane;
+        public List<BridgeCrane> Cranes = new();   // SiteRoutes.Shops 순서
         public List<SiteTransporter> Transporters = new();
         public List<SiteForklift> Forklifts = new();
-        public Renderer[] CellLamps = new Renderer[4];
+        public Renderer[] CellLamps = new Renderer[0];
         public Transform Dynamic;
         public Material BlockPrimer, BlockPainted;   // 새 블록은 프라이머, 처음부터 적치장에 있던 블록은 도장색 (색 변화는 MaterialPropertyBlock)
     }
@@ -59,7 +59,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
 
     // 색 (CLAUDE.md 팔레트: 안전 노랑 #FFC400, 잉크 #2B2521)
     static readonly Color Ground = new(0.56f, 0.56f, 0.54f), Asphalt = new(0.2f, 0.21f, 0.22f), Line = new(0.92f, 0.92f, 0.88f),
-        Yellow = new(1f, 0.77f, 0f), WallC = new(0.66f, 0.72f, 0.79f), RoofC = new(0.33f, 0.43f, 0.55f), Steel = new(0.42f, 0.43f, 0.45f),
+        Yellow = new(1f, 0.77f, 0f), WallC = new(0.66f, 0.72f, 0.79f), RoofC = new(0.36f, 0.52f, 0.42f), Steel = new(0.42f, 0.43f, 0.45f),
         Plate = new(0.3f, 0.28f, 0.27f), Primer = new(0.62f, 0.32f, 0.22f), Painted = new(0.5f, 0.58f, 0.55f), Hull = new(0.55f, 0.2f, 0.17f),
         Sea = new(0.12f, 0.28f, 0.38f), Concrete = new(0.66f, 0.65f, 0.62f), Pipe = new(0.85f, 0.85f, 0.82f), Ink = new(0.17f, 0.15f, 0.13f),
         ZoneLine = new(0.95f, 0.85f, 0.35f), Flow = new(1f, 0.45f, 0.1f), Outside = new(0.36f, 0.42f, 0.32f);
@@ -95,7 +95,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         root.SetParent(transform, false);
         dyn = new GameObject("Dynamic").transform;
         dyn.SetParent(transform, false);
-        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(Primer), BlockPainted = Mat(Painted) };
+        rig = new SiteRig { Dynamic = dyn, BlockPrimer = Mat(Primer), BlockPainted = Mat(Painted), CellLamps = new Renderer[SiteRoutes.PaintCells.Count] };
         rng = new System.Random(seed);
         roofLayer = LayerMask.NameToLayer(RoofLayerName);
         if (roofLayer < 0) roofLayer = 0;
@@ -107,13 +107,15 @@ public class ShipyardSiteBuilder : MonoBehaviour
             var g = new GameObject($"{s.No:00}_{s.Name}").transform;
             g.SetParent(root, false);
             if (s.Kind == SiteKind.Building) BuildShed(s, g);
-            switch (s.No)
+            switch (s.Role)
             {
-                case 1: Production(s, g); break;
-                case 2: PaintShop(s, g); break;
-                case 3: BlockYard(s, g); break;
+                case SiteRole.Assembly: AssemblyShop(s, g); break;
+                case SiteRole.Paint: PaintShop(s, g); break;
+                case SiteRole.Yard: BlockYard(s, g); break;
+                case SiteRole.Dock: Dock(s, g); break;
             }
         }
+        BuildExtras();
         BuildFlow();
         for (int i = 0; i < SiteRoutes.Parking.Length; i++)
         {
@@ -159,20 +161,59 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void BuildGround()
     {
         var g = Group("Ground");
-        Rect site = ShipyardSiteLayout.Site;
-        Slab(g, "Land", site, -ShipyardSiteLayout.GroundDepth, 0f, Ground);
+        Rect site = ShipyardSiteLayout.Site, basin = ShipyardSiteLayout.DockBasin;
+        float gd = -ShipyardSiteLayout.GroundDepth;
+        // 땅: 도크 자리를 비우고 네 조각
+        Slab(g, "Land", Rect.MinMaxRect(site.xMin, site.yMin, site.xMax, basin.yMin), gd, 0f, Ground);
+        Slab(g, "Land", Rect.MinMaxRect(site.xMin, basin.yMax, site.xMax, site.yMax), gd, 0f, Ground);
+        Slab(g, "Land", Rect.MinMaxRect(site.xMin, basin.yMin, basin.xMin, basin.yMax), gd, 0f, Ground);
+        Slab(g, "Land", Rect.MinMaxRect(basin.xMax, basin.yMin, site.xMax, basin.yMax), gd, 0f, Ground);
         // 조선소 밖 땅 (울타리 너머, 조금 낮고 어두운 색): 멀리서 볼 때 땅 끝에 빈 하늘이 보이지 않게
-        Slab(g, "Outside", Rect.MinMaxRect(-1500f, -1500f, 1500f, ShipyardSiteLayout.QuayZ), -ShipyardSiteLayout.GroundDepth, -0.1f, Outside, collider: false);
+        // (조선소 땅 밑으로는 깔지 않음: 도크 구덩이를 메우지 않게)
+        float qz = ShipyardSiteLayout.QuayZ;
+        Slab(g, "Outside", Rect.MinMaxRect(-1500f, -1500f, 1500f, site.yMin), gd, -0.1f, Outside, collider: false);
+        Slab(g, "Outside", Rect.MinMaxRect(-1500f, site.yMin, site.xMin, qz), gd, -0.1f, Outside, collider: false);
+        Slab(g, "Outside", Rect.MinMaxRect(site.xMax, site.yMin, 1500f, qz), gd, -0.1f, Outside, collider: false);
         Fence(g, site);
         // 바다: 안벽 너머 넓게
         var sea = Box(g, "Sea", new Vector3(0f, ShipyardSiteLayout.SeaY - 0.5f, ShipyardSiteLayout.QuayZ + 600f), new Vector3(2400f, 1f, 1200f), Sea);
         sea.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-        Railing(g, new Vector3(site.xMin, 0f, ShipyardSiteLayout.QuayZ - 0.3f), new Vector3(site.xMax, 0f, ShipyardSiteLayout.QuayZ - 0.3f));
-        // 안벽에 붙은 배 한 척 (배경). 선체 밑은 물속
-        float qz = ShipyardSiteLayout.QuayZ + 20f;
-        var hull = MeshObject(g, "MooredShip", YardMeshes.Block(new[] { HullOutline(150f, 30f) }, new[] { 14f }), Hull);
-        hull.transform.SetPositionAndRotation(new Vector3(60f, ShipyardSiteLayout.SeaY - 6f, qz), Quaternion.identity);
-        Box(g, "Deckhouse", new Vector3(5f, ShipyardSiteLayout.SeaY + 8f + 7f, qz), new Vector3(14f, 14f, 24f), Pipe);
+        var jetty = ShipyardSiteLayout.Jetty;
+        Railing(g, new Vector3(site.xMin, 0f, ShipyardSiteLayout.QuayZ - 0.3f), new Vector3(jetty.xMin, 0f, ShipyardSiteLayout.QuayZ - 0.3f));
+        Railing(g, new Vector3(jetty.xMax, 0f, ShipyardSiteLayout.QuayZ - 0.3f), new Vector3(site.xMax, 0f, ShipyardSiteLayout.QuayZ - 0.3f));
+        // 안벽(부두): 바다 쪽으로 뻗은 콘크리트 판 + 양옆 난간 + 계선주
+        Slab(g, "Jetty", jetty, ShipyardSiteLayout.SeaY - 4f, 0f, Concrete);
+        Railing(g, new Vector3(jetty.xMin + 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMin + 0.3f, 0f, jetty.yMax));
+        Railing(g, new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMax));
+        for (float z = jetty.yMin + 15f; z < jetty.yMax; z += 25f)
+            Cylinder(g, "Bollard", new Vector3(jetty.xMax - 1.5f, 0.5f, z), 0.4f, 1f, Vector3.up, Ink);
+        // LNG선 3척 (배경): 길이 방향 = z. 선체 밑은 물속
+        foreach (var sh in ShipyardSiteLayout.Ships) LngCarrier(g, new Vector3(sh.x, 0f, sh.y), sh.z, sh.w);
+    }
+
+    /// <summary>LNG 운반선 (모스형): 선체 + 둥근 탱크 4개 + 선미 거주구. 위치 = 수면 위 가운데, 길이는 z 방향</summary>
+    void LngCarrier(Transform g, Vector3 at, float L, float B)
+    {
+        float sea = ShipyardSiteLayout.SeaY, freeboard = 9f, draft = 6f;
+        var hull = MeshObject(g, "LngHull", YardMeshes.Block(new[] { HullOutline(L, B) }, new[] { freeboard + draft }), Hull);
+        hull.transform.SetPositionAndRotation(new Vector3(at.x, sea - draft, at.z), Quaternion.Euler(0f, -90f, 0f));   // 윤곽 +x(선수) → +z (바다 쪽)
+        float deck = sea + freeboard;
+        Box(g, "LngDeck", new Vector3(at.x, deck + 0.1f, at.z), new Vector3(B * 0.7f, 0.2f, L * 0.8f), new Color(0.5f, 0.52f, 0.5f), collider: false);
+        float tankD = B * 0.8f;
+        for (int i = 0; i < 4; i++)
+        {
+            float z = at.z - L / 2f + 38f + i * (tankD + 3f);
+            var tank = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            tank.name = "LngTank";
+            tank.transform.SetParent(g, false);
+            tank.transform.position = new Vector3(at.x, deck + tankD * 0.2f, z);
+            tank.transform.localScale = new Vector3(tankD, tankD, tankD);
+            tank.GetComponent<Renderer>().sharedMaterial = Mat(Pipe);
+            DestroyImmediate(tank.GetComponent<Collider>());
+            Box(g, "TankSkirt", new Vector3(at.x, deck + 2f, z), new Vector3(tankD * 0.9f, 4f, tankD * 0.9f), new Color(0.55f, 0.2f, 0.17f), collider: false);
+        }
+        Box(g, "Deckhouse", new Vector3(at.x, deck + 9f, at.z - L / 2f + 14f), new Vector3(B * 0.8f, 18f, 14f), Pipe, collider: false);
+        Box(g, "Funnel", new Vector3(at.x, deck + 21f, at.z - L / 2f + 10f), new Vector3(6f, 8f, 5f), new Color(0.55f, 0.2f, 0.17f), collider: false);
     }
 
     /// <summary>선체 윤곽 (위에서 본, x = 길이 방향, 선미 둥글고 선수 뾰족, 좌우 대칭)</summary>
@@ -198,19 +239,69 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void BuildRoads()
     {
         var g = Group("Roads");
-        foreach (var r in ShipyardSiteLayout.Roads)
+        foreach (var road in ShipyardSiteLayout.Roads)
         {
+            Rect r = road.Rect;
             Slab(g, "Road", r, 0f, ShipyardSiteLayout.RoadY, Asphalt, collider: false);
-            // 가운데 점선 (긴 쪽 방향)
-            bool alongX = r.width >= r.height;
-            float len = alongX ? r.width : r.height;
-            for (float t = 4f; t < len - 4f; t += 12f)
+            float len = road.To - road.From;
+            // 도크 양옆 길: 차선 구분선(점선 두 줄, 3차로) + 양끝 실선. 다른 길: 가운데 점선 하나
+            bool lanes = ShipyardSiteLayout.HasLaneMarks(road);
+            var offsets = lanes ? new[] { -road.Width / 6f, road.Width / 6f } : new[] { 0f };
+            foreach (float off in offsets)
+                for (float t = 4f; t < len - 4f; t += lanes ? 8f : 12f)
+                {
+                    float along = road.From + t + (lanes ? 2f : 3f), dash = lanes ? 4f : 6f;
+                    Vector3 p = road.AlongX ? new Vector3(along, 0f, road.At + off) : new Vector3(road.At + off, 0f, along);
+                    Vector3 size = road.AlongX ? new Vector3(dash, 0.02f, 0.3f) : new Vector3(0.3f, 0.02f, dash);
+                    Box(g, "Dash", p + Vector3.up * ShipyardSiteLayout.MarkY, size, Line, collider: false, shadows: false);
+                }
+            if (lanes)
+                foreach (float off in new[] { -road.Width / 2f + 0.5f, road.Width / 2f - 0.5f })
+                {
+                    Vector3 p = road.AlongX ? new Vector3((road.From + road.To) / 2f, 0f, road.At + off) : new Vector3(road.At + off, 0f, (road.From + road.To) / 2f);
+                    Vector3 size = road.AlongX ? new Vector3(len, 0.02f, 0.25f) : new Vector3(0.25f, 0.02f, len);
+                    Box(g, "EdgeLine", p + Vector3.up * ShipyardSiteLayout.MarkY, size, Line, collider: false, shadows: false);
+                }
+        }
+    }
+
+    /// <summary>공정이 아닌 건물(큰 건물·식당·본관), 자전거 주차장, 검문소</summary>
+    void BuildExtras()
+    {
+        var g = Group("Facilities");
+        foreach (var f in ShipyardSiteLayout.Facilities)
+        {
+            var a = f.Area;
+            Box(g, f.Name, new Vector3(a.center.x, f.Height / 2f, a.center.y), new Vector3(a.width, f.Height, a.height), f.Color, shadows: true);
+            var roof = Box(g, "Roof", new Vector3(a.center.x, f.Height + 0.3f, a.center.y), new Vector3(a.width + 1f, 0.6f, a.height + 1f), new Color(0.4f, 0.42f, 0.44f), collider: false);
+            // 창 띠 (층마다)
+            for (float y = 3f; y < f.Height - 1f; y += 4f)
+                Box(g, "Windows", new Vector3(a.center.x, y, a.yMin - 0.05f), new Vector3(a.width - 4f, 1.4f, 0.1f), new Color(0.25f, 0.32f, 0.4f), collider: false, shadows: false);
+        }
+        // 자전거 주차장: 바닥 + 지붕(기둥 위 얇은 판)
+        foreach (var b in ShipyardSiteLayout.BikeParking)
+        {
+            Slab(g, "BikePad", b, 0f, 0.04f, new Color(0.5f, 0.52f, 0.5f), collider: false);
+            bool alongX = b.width >= b.height;
+            float len = alongX ? b.width : b.height, w = alongX ? b.height : b.width;
+            Vector3 c = new(b.center.x, 2.6f, b.center.y);
+            Box(g, "BikeRoof", c, alongX ? new Vector3(len, 0.15f, w * 0.6f) : new Vector3(w * 0.6f, 0.15f, len), new Color(0.3f, 0.5f, 0.62f), collider: false);
+            for (float t = 2f; t < len; t += 10f)
             {
-                Vector3 p = alongX ? new Vector3(r.xMin + t + 3f, 0f, r.center.y) : new Vector3(r.center.x, 0f, r.yMin + t + 3f);
-                Vector3 size = alongX ? new Vector3(6f, 0.02f, 0.3f) : new Vector3(0.3f, 0.02f, 6f);
-                Box(g, "Dash", p + Vector3.up * ShipyardSiteLayout.MarkY, size, Line, collider: false, shadows: false);
+                Vector3 p = alongX ? new Vector3(b.xMin + t, 1.3f, b.center.y) : new Vector3(b.center.x, 1.3f, b.yMin + t);
+                Box(g, "BikePost", p, new Vector3(0.2f, 2.6f, 0.2f), Steel);
+            }
+            for (float t = 1f; t < len - 1f; t += 1.2f)   // 자전거 (작은 상자 줄)
+            {
+                Vector3 p = alongX ? new Vector3(b.xMin + t, 0.5f, b.center.y) : new Vector3(b.center.x, 0.5f, b.yMin + t);
+                Box(g, "Bike", p, alongX ? new Vector3(0.15f, 1f, 1.7f) : new Vector3(1.7f, 1f, 0.15f), Ink, collider: false, shadows: false);
             }
         }
+        // 검문소 (정문): 초소 + 차단기
+        var gp = ShipyardSiteLayout.GatePos;
+        Box(g, "GateBooth", gp + new Vector3(0f, 1.6f, 0f), new Vector3(4f, 3.2f, 4f), new Color(0.85f, 0.85f, 0.82f));
+        Box(g, "GateRoof", gp + new Vector3(0f, 3.4f, 0f), new Vector3(5f, 0.3f, 5f), Ink, collider: false);
+        Box(g, "GateBar", new Vector3(ShipyardSiteLayout.EastX, 1.1f, gp.z + 2f), new Vector3(14f, 0.15f, 0.15f), Yellow, collider: false);
     }
 
     // ───────────────────────── 공장 건물 ─────────────────────────
@@ -238,7 +329,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         var band = Box(g, "Band", new Vector3(a.center.x, h - 1.2f, a.yMin - t / 2 - 0.05f), new Vector3(a.width, 1.6f, 0.1f), RoofC, collider: false);
         band.layer = roofLayer;
 
-        if (s.No == 1) OverheadCranes(g, a, h, 3);
+        if (s.Role == SiteRole.Assembly) OverheadCranes(g, s, s.Fabrication ? 3 : 2);
     }
 
     /// <summary>
@@ -292,10 +383,11 @@ public class ShipyardSiteBuilder : MonoBehaviour
         }
     }
 
-    /// <summary>공장 길이 방향(x)으로 레일 두 줄 + 기둥, 그 위를 z 방향 거더(다리)가 가로지른다</summary>
-    void OverheadCranes(Transform g, Rect a, float h, int count)
+    /// <summary>공장 길이 방향(x)으로 레일 두 줄 + 기둥, 그 위를 z 방향 거더(다리)가 가로지른다. 마지막 1대(대조립 베이)만 움직인다</summary>
+    void OverheadCranes(Transform g, SiteStation s, int count)
     {
-        float railY = h - 6f;
+        Rect a = s.Area;
+        float railY = s.Height - 6f;
         float z0 = a.yMin + 1.5f, z1 = a.yMax - 1.5f;
         foreach (float z in new[] { z0, z1 })
         {
@@ -303,10 +395,9 @@ public class ShipyardSiteBuilder : MonoBehaviour
             for (float x = a.xMin + 1.5f; x <= a.xMax - 1.4f; x += 12f)
                 Box(g, "Column", new Vector3(x, railY / 2, z), new Vector3(0.9f, railY, 0.9f), Steel);
         }
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < count - 1; i++)
         {
-            float x = Mathf.Lerp(a.xMin, a.xMax, (i + 1f) / (count + 1f));
-            if (i == count - 1) { Rig.Crane = MovingCrane(a, railY, x, z0, z1); continue; }   // 대조립 베이 크레인은 움직인다
+            float x = Mathf.Lerp(a.xMin, s.CraneBay.xMin, (i + 1f) / count);
             Box(g, "CraneGirder", new Vector3(x - 1.4f, railY + 1.4f, a.center.y), new Vector3(1.4f, 2.2f, z1 - z0), Yellow, collider: false);
             Box(g, "CraneGirder", new Vector3(x + 1.4f, railY + 1.4f, a.center.y), new Vector3(1.4f, 2.2f, z1 - z0), Yellow, collider: false);
             float hz = a.center.y + (float)(rng.NextDouble() - 0.5) * a.height * 0.4f;
@@ -314,12 +405,13 @@ public class ShipyardSiteBuilder : MonoBehaviour
             Box(g, "Rope", new Vector3(x, railY - 3f, hz), new Vector3(0.15f, 8f, 0.15f), Ink, collider: false);
             Box(g, "Hook", new Vector3(x, railY - 7.3f, hz), new Vector3(1.2f, 1.2f, 0.6f), Ink, collider: false);
         }
+        Rig.Cranes.Add(MovingCrane(a, s.CraneBay, railY, s.CraneBay.center.x, z0, z1));
     }
 
     /// <summary>
-    /// 움직이는 천장 크레인 (대조립 베이 위): 다리 = 거더 두 줄, 그 위 트롤리, 로프, 훅. 움직이는 범위는 대조립 베이 (x −60 ~ 공장 동벽)
+    /// 움직이는 천장 크레인 (대조립 베이 위): 다리 = 거더 두 줄, 그 위 트롤리, 로프, 훅. 움직이는 범위는 공정의 CraneBay
     /// </summary>
-    BridgeCrane MovingCrane(Rect a, float railY, float x, float z0, float z1)
+    BridgeCrane MovingCrane(Rect a, Rect bay, float railY, float x, float z0, float z1)
     {
         var bridge = new GameObject("BridgeCrane").transform;
         bridge.SetParent(dyn, false);
@@ -334,7 +426,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         var c = new BridgeCrane
         {
             Bridge = bridge, Trolley = trolley, Rope = rope, Hook = hook, TrolleyY = railY + 2f,
-            XMin = -58f, XMax = a.xMax - 6f, ZMin = z0 + 4f, ZMax = z1 - 4f,
+            XMin = bay.xMin, XMax = bay.xMax, ZMin = Mathf.Max(z0 + 4f, bay.yMin), ZMax = Mathf.Min(z1 - 4f, bay.yMax),
         };
         c.Set(x, a.center.y, railY - 8f);
         return c;
@@ -435,47 +527,58 @@ public class ShipyardSiteBuilder : MonoBehaviour
     /// 가운데(z 55 ~ 69)는 흐름선이 지나가는 통로라 비워 두고, 설비는 남쪽·북쪽 절반에 둔다.
     /// 공장 서쪽 바깥에는 강재 야적(강판 더미 + 갠트리 크레인)
     /// </summary>
-    void Production(SiteStation s, Transform g)
+    void AssemblyShop(SiteStation s, Transform g)
     {
         Rect a = s.Area;
-        const float b1 = -108f, b2 = -60f;   // 베이 경계 x
-        foreach (float x in new[] { b1, b2 })
+        float aisle = s.TransferZ;
+        var lines = new List<float>();
+        if (s.Fabrication)
+        {
+            SteelStock(g, s.SteelBay, aisle);
+            CuttingBay(g, s.CutBay);
+            SubAssemblyBay(g, s.SubBay, SiteForkRoutes.PanelZ);
+            lines.Add(s.CutBay.xMin - 1f); lines.Add(s.SubBay.xMin); lines.Add(s.CraneBay.xMin - 1f);
+        }
+        else
+        {
+            SubAssemblyBay(g, s.SubBay, aisle - 18f);
+            lines.Add(s.CraneBay.xMin - 1f);
+        }
+        foreach (float x in lines)
             Box(g, "BayLine", new Vector3(x, ShipyardSiteLayout.MarkY, a.center.y), new Vector3(0.4f, 0.02f, a.height - 2f), Yellow, collider: false, shadows: false);
-        SteelStock(g, Rect.MinMaxRect(-215f, 15f, -165f, 110f));
-        CuttingBay(g, Rect.MinMaxRect(a.xMin, a.yMin, b1, a.yMax));
-        SubAssemblyBay(g, Rect.MinMaxRect(b1, a.yMin, b2, a.yMax));
-        BlockAssemblyBay(g, Rect.MinMaxRect(b2, a.yMin, a.xMax, a.yMax));
+        BlockAssemblyBay(g, s);
     }
 
     /// <summary>강재 야적: 12 × 3 m 강판을 0.3 ~ 1.6 m 높이로 쌓은 더미 3열 + 자석 갠트리 크레인</summary>
-    void SteelStock(Transform g, Rect a)
+    void SteelStock(Transform g, Rect a, float aisle)
     {
         Slab(g, "SteelPad", a, 0f, 0.03f, Concrete, collider: false);
-        for (float z = a.yMin + 6f; z < a.yMax - 4f; z += 7f)
-        {
-            if (Mathf.Abs(z - 62f) < 8f) continue;   // 흐름선 통로
-            for (int c = 0; c < 3; c++)
+        foreach (bool north in new[] { false, true })
+            for (int k = 0; ; k++)
             {
-                float x = a.xMin + 9f + c * 16f;
-                float hh = 0.3f + (float)rng.NextDouble() * 1.3f;
-                Box(g, "PlateStack", new Vector3(x, hh / 2, z), new Vector3(12f, hh, 3f), Plate);
+                float z = SiteForkRoutes.SteelRowZ(k, north);   // 통로 ± (13 + 7k)
+                if (z < a.yMin + 2f || z > a.yMax - 2f) break;
+                foreach (float x in SiteForkRoutes.SteelPileX)
+                {
+                    float hh = 0.3f + (float)rng.NextDouble() * 1.3f;
+                    Box(g, "PlateStack", new Vector3(x, hh / 2, z), new Vector3(12f, hh, 3f), Plate);
+                }
             }
-        }
-        float gz = a.yMin + 22f;
-        Gantry(g, a.xMin - 1f, a.xMax + 1f, gz, 16f, 6f);
+        float gz = aisle - 22f;
+        Gantry(g, a.xMin - 1f, a.xMax + 1f, gz, 16f, 6f, a.center.y, a.height);
         Box(g, "Magnet", new Vector3(a.center.x - 6f, 9f, gz), new Vector3(4f, 0.6f, 1.6f), Ink, collider: false);
         Box(g, "Rope", new Vector3(a.center.x - 6f, 12.5f, gz), new Vector3(0.12f, 6.4f, 0.12f), Ink, collider: false);
     }
 
     /// <summary>문형 크레인: 양쪽 다리 + 위 거더. x0 ~ x1에 걸치고 z에 선다, 레일은 z 방향</summary>
-    void Gantry(Transform g, float x0, float x1, float z, float height, float legSpread)
+    void Gantry(Transform g, float x0, float x1, float z, float height, float legSpread, float railZ, float railLen)
     {
         foreach (float x in new[] { x0, x1 })
         {
             Box(g, "GantryLeg", new Vector3(x, height / 2, z - legSpread / 2), new Vector3(1.2f, height, 1.2f), Yellow);
             Box(g, "GantryLeg", new Vector3(x, height / 2, z + legSpread / 2), new Vector3(1.2f, height, 1.2f), Yellow);
             Box(g, "GantrySill", new Vector3(x, 0.6f, z), new Vector3(1.6f, 1.2f, legSpread + 3f), Yellow);
-            Box(g, "GantryRail", new Vector3(x, 0.05f, 62f), new Vector3(0.4f, 0.1f, 95f), Steel, collider: false);
+            if (railLen > 0f) Box(g, "GantryRail", new Vector3(x, 0.05f, railZ), new Vector3(0.4f, 0.1f, railLen), Steel, collider: false);
         }
         Box(g, "GantryGirder", new Vector3((x0 + x1) / 2, height + 1.2f, z), new Vector3(x1 - x0 + 4f, 2.4f, legSpread + 1.2f), Yellow, collider: false);
     }
@@ -483,7 +586,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
     /// <summary>절단·가공 베이: 절단 정반 3개(위를 지나는 절단 갠트리) + 잘린 부재 + 롤 벤딩기(곡판)</summary>
     void CuttingBay(Transform g, Rect a)
     {
-        foreach (float z in new[] { a.yMin + 12f, a.yMin + 28f, a.yMax - 26f })
+        foreach (float z in SiteForkRoutes.CutTableZ)
         {
             Box(g, "CuttingTable", new Vector3(a.center.x - 3f, 0.45f, z), new Vector3(26f, 0.9f, 5f), Steel);
             Box(g, "Plate", new Vector3(a.center.x - 5f, 0.95f, z), new Vector3(12f, 0.1f, 3f), Plate, collider: false);
@@ -493,16 +596,15 @@ public class ShipyardSiteBuilder : MonoBehaviour
             Box(g, "TorchLeg", new Vector3(gx, 1.3f, z + 3.3f), new Vector3(0.6f, 2.6f, 0.6f), Yellow);
             Box(g, "Parts", new Vector3(a.xMax - 6f, 0.4f, z), new Vector3(5f, 0.8f, 3f), Primer);
         }
-        float bz = a.yMax - 10f;
+        float bz = a.yMax - 9f;
         Box(g, "BendingRoll", new Vector3(a.center.x + 8f, 2.5f, bz), new Vector3(6f, 5f, 12f), Ink);
         Cylinder(g, "Roll", new Vector3(a.center.x + 8f, 2.5f, bz), 1.2f, 14f, Vector3.forward, Steel);
         Box(g, "CurvedPlate", new Vector3(a.center.x - 2f, 0.6f, bz), new Vector3(8f, 1.2f, 10f), Plate);
     }
 
     /// <summary>소·중조립 베이: 남쪽 = 패널 라인(보강재 붙은 판 + 자동 용접 갠트리), 북쪽 = 중조립품(작은 블록)</summary>
-    void SubAssemblyBay(Transform g, Rect a)
+    void SubAssemblyBay(Transform g, Rect a, float z)
     {
-        float z = a.yMin + 24f;
         for (int i = 0; i < 3; i++)
         {
             float x = a.xMin + 10f + i * 14f;
@@ -519,17 +621,17 @@ public class ShipyardSiteBuilder : MonoBehaviour
         // 장식용 회색 평·곡블록 2개는 뺐다 (2026-12-13): 블록은 Blender 실사 블록만 쓴다
     }
 
-    /// <summary>대조립 베이: 조립 칸 2개 (받침대) + 비계 + 반출대</summary>
-    void BlockAssemblyBay(Transform g, Rect a)
+    /// <summary>대조립 베이: 조립 칸 (받침대) + 바깥쪽 비계 + 동문 안 반출대</summary>
+    void BlockAssemblyBay(Transform g, SiteStation s)
     {
-        // 조립 칸 2개 (블록은 ShipyardSim이 만들어 키운다) + 바깥쪽 비계, 동문 안 반출대
-        foreach (var st in SiteRoutes.Assembly)
+        var shop = SiteRoutes.Shops.Find(x => x.Station == s);
+        foreach (var st in shop.Assembly)
         {
             Supports(g, st);
             float z = st.Pos.z;
-            Box(g, "Scaffold", new Vector3(st.Pos.x, 3f, z + (z < 62f ? -11f : 11f)), new Vector3(16f, 6f, 1.2f), Yellow, collider: false);
+            Box(g, "Scaffold", new Vector3(st.Pos.x, 3f, z + (z < s.TransferZ ? -11f : 11f)), new Vector3(16f, 6f, 1.2f), Yellow, collider: false);
         }
-        Supports(g, SiteRoutes.Transfer);
+        Supports(g, shop.Transfer);
     }
 
     // ───────────────────────── 2 블록 도장 ─────────────────────────
@@ -537,26 +639,25 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void PaintShop(SiteStation s, Transform g)
     {
         Rect a = s.Area;
-        // 셀 칸막이 (남북 25 m 간격)
-        for (int i = 1; i < 4; i++)
+        int n = SiteRoutes.PaintCells.Count;
+        float cw = a.width / n;
+        // 셀 칸막이 (동서로 cw m 간격, 남북으로 길게)
+        for (int i = 1; i < n; i++)
         {
-            float z = a.yMin + i * 25f;
-            Box(g, "CellWall", new Vector3(a.center.x, LowWall / 2, z), new Vector3(a.width - 1f, LowWall, 0.4f), WallC, shadows: false);
-            var upper = Box(g, "CellWall", new Vector3(a.center.x, (LowWall + s.Height) / 2, z), new Vector3(a.width - 1f, s.Height - LowWall, 0.4f), WallC, shadows: false);
+            float x = a.xMin + i * cw;
+            Box(g, "CellWall", new Vector3(x, LowWall / 2, a.center.y), new Vector3(0.4f, LowWall, a.height - 1f), WallC, shadows: false);
+            var upper = Box(g, "CellWall", new Vector3(x, (LowWall + s.Height) / 2, a.center.y), new Vector3(0.4f, s.Height - LowWall, a.height - 1f), WallC, shadows: false);
             upper.layer = roofLayer;
         }
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < n; i++)
         {
             var cell = SiteRoutes.PaintCells[i];
             Supports(g, cell);
-            // 셀 상태 표시등 (서쪽 벽 안쪽 위). 색은 ShipyardSim이 바꾼다
-            var lamp = Box(dyn, "Lamp", new Vector3(a.xMin + 0.8f, 8f, cell.Pos.z), new Vector3(0.4f, 1.6f, 4f), new Color(0.4f, 0.4f, 0.4f), collider: false, shadows: false);
+            // 셀 상태 표시등 (남문 위 안쪽). 색은 ShipyardSim이 바꾼다
+            var lamp = Box(dyn, "Lamp", new Vector3(cell.Pos.x + 13f, 8f, a.yMin + 0.8f), new Vector3(4f, 1.6f, 0.4f), new Color(0.4f, 0.4f, 0.4f), collider: false, shadows: false);
             Rig.CellLamps[i] = lamp.GetComponent<Renderer>();
-        }
-        // 배기 덕트 (지붕 위)
-        for (int i = 0; i < 4; i++)
-        {
-            var duct = Cylinder(g, "Duct", new Vector3(a.xMax - 6f, s.Height + 4f, a.yMin + 12.5f + i * 25f), 1.6f, 8f, Vector3.up, Steel);
+            // 배기 덕트 (지붕 위)
+            var duct = Cylinder(g, "Duct", new Vector3(cell.Pos.x + 10f, s.Height + 4f, a.yMax - 8f), 1.6f, 8f, Vector3.up, Steel);
             duct.layer = roofLayer;
         }
     }
@@ -567,9 +668,42 @@ public class ShipyardSiteBuilder : MonoBehaviour
     {
         Rect a = s.Area;
         Slab(g, "Pad", a, 0f, 0.03f, new Color(0.6f, 0.58f, 0.53f), collider: false);
-        // 적치장 하나 (구역 나눔 없음, 2026-12-13): 바깥 테두리 선만. 칸은 SiteRoutes가 정한 52칸 (4줄 × 13열, 울타리 안 통로 2개에서 들어감, 칸 크기는 BlockCatalog 가장 큰 블록 + 여유). 울타리는 Editor/ShipyardYardFence 메뉴로 침.
+        // 야적장마다 바깥 테두리 선만. 칸은 SiteRoutes가 정한다 (줄 통로 동서 방향, 양끝 세로 통로에서 들어감, 칸 크기는 BlockCatalog 가장 큰 블록 + 여유). 울타리는 Editor/ShipyardYardFence 메뉴로 침.
         // 칸에는 받침대가 없다: 블록은 바닥에 바로 놓인다 (ShipyardSim)
         Outline(g, new Rect(a.xMin + 1f, a.yMin + 1f, a.width - 2f, a.height - 2f), ZoneLine);
+    }
+
+    // ───────────────────────── 도크 ─────────────────────────
+
+    /// <summary>건조 도크: 파인 바닥 + 벽 + 바다 쪽 갑문 + 짓는 중인 선체 + 도크를 걸치는 골리앗 크레인 + 둘레 난간</summary>
+    void Dock(SiteStation s, Transform g)
+    {
+        Rect b = ShipyardSiteLayout.DockBasin, apron = ShipyardSiteLayout.DockApron;
+        float d = ShipyardSiteLayout.DockDepth;
+        Slab(g, "Apron", apron, 0f, 0.03f, Concrete, collider: false);
+        Slab(g, "DockFloor", b, -d - 1f, -d, new Color(0.5f, 0.5f, 0.48f));
+        foreach (var (c, size) in new[]
+        {
+            (new Vector3(b.center.x, -d / 2f, b.yMin + 0.5f), new Vector3(b.width, d, 1f)),
+            (new Vector3(b.xMin + 0.5f, -d / 2f, b.center.y), new Vector3(1f, d, b.height)),
+            (new Vector3(b.xMax - 0.5f, -d / 2f, b.center.y), new Vector3(1f, d, b.height)),
+        })
+            Box(g, "DockWall", c, size, Concrete);
+        Box(g, "DockGate", new Vector3(b.center.x, -d / 2f + 0.5f, b.yMax - 1.5f), new Vector3(b.width, d + 1f, 3f), new Color(0.3f, 0.35f, 0.4f));
+        Railing(g, new Vector3(b.xMin, 0f, b.yMin - 0.3f), new Vector3(b.xMax, 0f, b.yMin - 0.3f));
+        Railing(g, new Vector3(b.xMin - 0.3f, 0f, b.yMin), new Vector3(b.xMin - 0.3f, 0f, b.yMax));
+        Railing(g, new Vector3(b.xMax + 0.3f, 0f, b.yMin), new Vector3(b.xMax + 0.3f, 0f, b.yMax));
+        // 짓는 중인 선체: 반목 위 선저 + 낮은 현측 (블록을 이어 붙이는 중)
+        float L = b.height - 50f, B = b.width - 14f, keel = -d + 1.5f;
+        for (float z = b.yMin + 30f; z < b.yMax - 20f; z += 6f)
+            Box(g, "KeelBlock", new Vector3(b.center.x, -d + 0.75f, z), new Vector3(3f, 1.5f, 1.5f), Primer);
+        var hull = MeshObject(g, "HullOnBuild", YardMeshes.Block(new[] { HullOutline(L, B) }, new[] { d - 2f }), Primer);
+        hull.transform.SetPositionAndRotation(new Vector3(b.center.x, keel, b.yMin + 25f + L / 2f), Quaternion.Euler(0f, -90f, 0f));
+        // 골리앗 크레인: 도크를 동서로 걸침
+        float gz = ShipyardSiteLayout.GoliathZ, gh = 70f;
+        Gantry(g, apron.xMin + 2f, apron.xMax - 2f, gz, gh, 14f, apron.center.y, apron.height - 4f);
+        Box(g, "GoliathTrolley", new Vector3(b.center.x + 10f, gh + 3.4f, gz), new Vector3(10f, 3f, 14f), Yellow, collider: false);
+        Box(g, "GoliathRope", new Vector3(b.center.x + 10f, gh / 2f + 10f, gz), new Vector3(0.3f, gh - 18f, 0.3f), Ink, collider: false);
     }
 
     /// <summary>
@@ -602,8 +736,8 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void BuildFlow()
     {
         var g = Group("Flow");
-        var p = ShipyardSiteLayout.FlowPath;
         float y = 0.08f;
+        foreach (var p in ShipyardSiteLayout.FlowPaths)
         for (int i = 0; i + 1 < p.Length; i++)
         {
             Vector3 a = new(p[i].x, y, p[i].y), b = new(p[i + 1].x, y, p[i + 1].y);

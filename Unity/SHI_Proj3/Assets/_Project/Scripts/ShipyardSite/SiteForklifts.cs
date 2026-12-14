@@ -3,30 +3,37 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 지게차 길과 자리 (단위 m, 바닥 x, z). 블록 생산 공장 쪽만 다니고 트랜스포터 길(대조립 동쪽·도로)과 겹치지 않는다.
-///  F1 (대형 42톤급): 강재 야적 → 서문 → 절단 베이. F1은 x −206 ~ −128, F2는 x −114 ~ −50만 다녀서 서로 부딪히지 않는다
-///  F2 (25톤급): 절단 베이 부재 → 소조립 패널 라인, 소조립 패널 → 대조립 베이
-/// 통로는 공장 가운데 흐름선 z 62 (생산 공장 서문·동문 높이). 포크로 짐을 집을 때는 통로에서 남/북으로 들어갔다가 후진으로 나온다
+/// 지게차 길과 자리 (단위 m, 바닥 x, z). 동쪽 조립 공장(강재·절단·소조립 베이가 있는 공장) 안만 다니고 트랜스포터 길(대조립 동쪽·도로)과 겹치지 않는다.
+///  F1 (대형 42톤급): 강재 베이 → 절단 베이. F2 (25톤급): 절단 베이 부재 → 소조립 패널 라인, 소조립 패널 → 대조립 베이. F1은 절단 베이 서쪽 절반까지, F2는 그 동쪽만 다닌다
+/// 통로는 공장 가운데 z (= 반출대 z). 포크로 짐을 집을 때는 통로에서 남/북으로 들어갔다가 후진으로 나온다.
+/// 자리는 ShipyardSiteLayout의 베이 사각형에서 계산한다 (빌더의 강판 더미·절단 정반·패널 자리와 같은 식)
 /// </summary>
 public static class SiteForkRoutes
 {
-    public const float AisleZ = 62f;
+    public static readonly SiteStation Shop = System.Array.Find(ShipyardSiteLayout.Stations, s => s.Fabrication);
+    public static readonly float AisleZ = Shop.TransferZ;
+
+    // 강판 더미: 열 x = 베이 가운데 −16, 0, +16. 줄 z = 통로 ± (13 + 7k)
+    public static readonly float[] SteelPileX = { Shop.SteelBay.center.x + 16f, Shop.SteelBay.center.x, Shop.SteelBay.center.x - 16f };
+    public static float SteelRowZ(int k, bool north) => AisleZ + (north ? 1f : -1f) * (13f + 7f * k);
+    // 절단 정반 z (빌더 CuttingBay와 같음)
+    public static readonly float[] CutTableZ = { AisleZ - 30f, AisleZ - 19f, AisleZ + 16f };
+    public static readonly float PanelZ = AisleZ - 18f;   // 소조립 패널 라인 z (패널 10 × 10 m)
 
     // F1: shi_forklift_42 (포크 끝 6.85 m, 포크 윗면 0.76 m)
-    public static readonly Vector2 SteelHome = new(-174f, AisleZ);
+    public static readonly Vector2 SteelHome = new(Shop.SteelBay.center.x, AisleZ);
     public const float SteelReach = 5.6f, SteelForkY = 0.8f;
-    public static readonly float[] SteelPileX = { -174f, -190f, -206f };   // 강판 더미 열 (ShipyardSiteBuilder.SteelStock)
-    public const float SteelPickZ = 57.5f;                                  // 남쪽 더미(z 49, 북쪽 끝 50.5) 앞에 선 지게차 원점
-    public static readonly float[] CutDropX = { -140f, -128f };             // 절단 정반(z 38) 북쪽 바닥
-    public const float CutDropZ = 52f;
+    public static readonly float SteelPickZ = SteelRowZ(0, false) + 8.5f;          // 남쪽 첫 더미(북쪽 끝 +1.5) 앞에 선 지게차 원점
+    public static readonly float[] CutDropX = { Shop.CutBay.xMin + 7f, Shop.CutBay.xMin + 17f };   // 절단 정반 북쪽 바닥
+    public static readonly float CutDropZ = CutTableZ[1] + 11f;
 
     // F2: shi_forklift_25 (포크 끝 6.54 m, 포크 윗면 0.43 m)
-    public static readonly Vector2 PartsHome = new(-100f, AisleZ);
+    public static readonly Vector2 PartsHome = new(Shop.SubBay.xMin + 8f, AisleZ);
     public const float PartsReach = 5.1f, PartsForkY = 0.45f;
-    public static readonly Vector2 PartsPick = new(-114f, 46.5f);   // 절단 베이 동쪽 잘린 부재(z 38) 앞
-    public static readonly Vector2 SubDrop = new(-98f, 47f);        // 소조립 패널 라인 첫 칸(x −98) 북쪽
-    public static readonly Vector2 SubPick = new(-70f, 47f);        // 소조립 패널 라인 끝 칸(x −70): 다 붙인 패널
-    public static readonly Vector2 AsmDrop = new(-50f, 77f);        // 대조립 베이 서쪽, 조립 2 칸 옆 (북쪽으로 들어감)
+    public static readonly Vector2 PartsPick = new(Shop.CutBay.xMax - 6f, CutTableZ[1] + 8.5f);   // 절단 베이 동쪽 잘린 부재 앞
+    public static readonly Vector2 SubDrop = new(Shop.SubBay.xMin + 10f, PanelZ + 13f);           // 소조립 패널 라인 첫 칸 북쪽
+    public static readonly Vector2 SubPick = new(Shop.SubBay.xMin + 38f, PanelZ + 13f);           // 패널 라인 끝 칸: 다 붙인 패널
+    public static readonly Vector2 AsmDrop = new(Shop.CraneBay.xMin + 8f, AisleZ + 15f);          // 대조립 베이 서쪽 (북쪽으로 들어감)
 }
 
 /// <summary>

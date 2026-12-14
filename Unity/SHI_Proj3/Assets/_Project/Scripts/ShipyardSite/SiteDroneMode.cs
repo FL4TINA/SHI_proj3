@@ -41,7 +41,7 @@ public class SiteDroneMode : MonoBehaviour
         if (orbit == null) orbit = FindAnyObjectByType<OrbitCamera>();
         if (switcher == null) switcher = FindAnyObjectByType<CameraModeSwitcher>();
 
-        var yard = ShipyardSiteLayout.Stations[2].Area;
+        var yard = ShipyardSiteLayout.YardBounds;   // 야적장 3곳을 덮는 사각형
         drone.SetPatrolArea(yard);
         drone.FlightBlocked = Blocked;
         drone.InputEnabled = false;

@@ -3,6 +3,9 @@ using UnityEngine;
 /// <summary>조선소 한 공정(장소)의 종류: 지붕 있는 공장 / 야외 작업장</summary>
 public enum SiteKind { Building, Open }
 
+/// <summary>공정이 하는 일. 장면을 만드는 쪽·시뮬레이션·화면이 이 값으로 나눈다</summary>
+public enum SiteRole { Assembly, Paint, Yard, Dock }
+
 /// <summary>공장 벽에 뚫린 문. Side = 'W' 'E' 'S' 'N' (−x, +x, −z, +z 벽), Center = 벽을 따라 잰 문 가운데 좌표 (W·E 벽이면 z, S·N 벽이면 x)</summary>
 public struct SiteDoor
 {
@@ -11,7 +14,7 @@ public struct SiteDoor
     public SiteDoor(char side, float center, float width, float height) { Side = side; Center = center; Width = width; Height = height; }
 }
 
-/// <summary>공정 안의 작은 구역 이름표 (예: 생산 공장 안의 절단 베이). 위치는 바닥 x, z</summary>
+/// <summary>공정 안의 작은 구역 이름표 (예: 조립 공장 안의 절단 베이). 위치는 바닥 x, z</summary>
 public struct SiteSubArea
 {
     public string Name;
@@ -19,12 +22,32 @@ public struct SiteSubArea
     public SiteSubArea(string name, float x, float z) { Name = name; At = new Vector2(x, z); }
 }
 
+/// <summary>도로 하나: 가운데 선 (AlongX면 z = At에서 x From ~ To, 아니면 x = At에서 z From ~ To)과 폭</summary>
+public struct SiteRoad
+{
+    public bool AlongX;
+    public float At, From, To, Width;
+    public SiteRoad(bool alongX, float at, float from, float to, float width = 14f) { AlongX = alongX; At = at; From = from; To = to; Width = width; }
+    public Rect Rect => AlongX ? Rect.MinMaxRect(From, At - Width / 2f, To, At + Width / 2f) : Rect.MinMaxRect(At - Width / 2f, From, At + Width / 2f, To);
+}
+
+/// <summary>공정이 아닌 건물 (식당·본관 등): 상자 + 지붕, 이름표만</summary>
+public struct SiteFacility
+{
+    public string Name;
+    public Rect Area;
+    public float Height;
+    public Color Color;
+    public SiteFacility(string name, Rect area, float height, Color color) { Name = name; Area = area; Height = height; Color = color; }
+}
+
 /// <summary>조선소 공정 하나: 이름·설명·입출력·위치. 장면을 만드는 쪽(ShipyardSiteBuilder)과 화면 쪽(ShipyardSiteHud)이 같이 쓴다</summary>
 public class SiteStation
 {
     public int No;
-    public string Name, Desc, Input, Output;
+    public string Name, Code, Desc, Input, Output;
     public SiteKind Kind;
+    public SiteRole Role;
     public Rect Area;            // 위에서 본 영역: x = x, y = z (m)
     public float Height;         // 공장 처마 높이 m (야외는 0)
     public SiteDoor[] Doors = new SiteDoor[0];
@@ -32,79 +55,188 @@ public class SiteStation
     public Vector3 WalkPoint;    // 1인칭으로 이 공정에 갈 때 서는 자리
     public float WalkYaw;        // 그때 바라보는 방향 (0 = +z, 90 = +x)
 
+    // 조립 공장 (Role = Assembly)
+    public float TransferZ;      // 반출대 z (동쪽 문 안쪽) = 공장 가운데 통로 z
+    public float[] AssemblyZ = new float[0];   // 대조립 칸 z
+    public float AssemblyX;      // 대조립 칸 x
+    public Rect CraneBay;        // 움직이는 천장 크레인이 다니는 범위 (x, z)
+    public bool Fabrication;     // 강재 야적·절단·소조립 베이까지 있는 공장 (지게차 2대가 일함)
+    public Rect SteelBay, CutBay, SubBay;
+
+    // 야적장 (Role = Yard): 칸 줄 통로는 동서 방향, 양끝 세로 통로가 남·북 도로에 이어짐
+    public float YardSouthRoadZ, YardNorthRoadZ;
+
     public Vector3 Center => new(Area.center.x, 0f, Area.center.y);
 }
 
 /// <summary>
-/// 가상 조선소 배치 (단위 m, Unity 좌표: x 동쪽, z 북쪽, y 위). 공정 3단계:
+/// 가상 조선소 배치 (2026-12-14 다시 짬: 사용자가 실제 야드를 보고 그린 배치도). 단위 m, Unity 좌표: x 동쪽, z 북쪽, y 위.
+/// 그림 1 px ≈ 0.4 m로 옮김 (전체 약 700 × 460 m). 북쪽이 바다.
 ///
-///   1 블록 생산 공장 (서쪽, 안에 베이 3개: 절단·가공 → 소·중조립 → 대조립)
-///   2 블록 도장 공장 (동쪽, 셀 4개)
-///   ── 큰길 z 125 ~ 137 ──
-///   3 블록 적치장 (북쪽)
-///   북쪽 끝 z 300이 안벽(바다와 닿는 벽), 그 너머 바다
+///   바다 (z 400 너머): LNG선 3척, 안벽(부두) 하나가 바다 쪽으로 뻗음
+///   ── 해안 도로 z 389 ──
+///   서쪽 구역 (x −280 ~ −166): 야적장(위) · 조립 공장(아래) · 자전거 주차장
+///   도크 (x −124 ~ −68, 길이 180 m): 양옆 도로(차선 구분선)
+///   동쪽 구역: 윗줄 야적장 · 도장 공장 / 아랫줄 큰 조립 공장 · 자전거 주차장 / 오른쪽 세로로 긴 야적장 · 자전거 주차장
+///   ── 큰길 z 155 ──
+///   큰 건물(용도 모름) · 식당 · 본관
+///   ── 남쪽 도로 z 7 ── 동쪽 도로 끝 남동쪽 모서리에 검문소(정문)
 ///
-/// 블록은 생산 공장 서문 → 동문으로 나와 도장 셀을 지나고, 트랜스포터가 큰길을 건너 적치장에 둔다.
-/// 실제 조선소보다 거리를 줄인 가상 배치다 (WebGL로 걸어 다닐 수 있게). 블록 크기(12 ~ 20 m)는 데이터 설명서 그대로.
-/// TODO(팀 확정): 실제 조선소 배치 자료가 생기면 이 표만 바꾼다
+/// 흐름: 조립 공장 2곳 → 도장 공장(셀 4개, 남문으로 들어가 북문으로 나감) → 야적장 3곳 중 한 칸 → 도크(탑재)
+/// 블록 크기(12 ~ 20 m)는 팀 크기 카탈로그 그대로. TODO(팀 확정): 그림에 축척이 없어 모든 치수는 추정
 /// </summary>
 public static class ShipyardSiteLayout
 {
-    public static readonly Rect Site = R(-230f, -40f, 260f, 300f);   // 땅 전체
+    public static readonly Rect Site = R(-310f, -60f, 385f, 400f);   // 땅 전체
     public const float GroundDepth = 6f;                             // 땅 두께 (안벽 높이)
-    public const float QuayZ = 300f;                                 // 안벽. 이 너머가 바다
+    public const float QuayZ = 400f;                                 // 안벽. 이 너머가 바다
     public const float SeaY = -3f;                                   // 바다 수면 높이
 
     public const float RoadY = 0.02f, MarkY = 0.04f;
 
-    /// <summary>도로 (아스팔트)</summary>
-    public static readonly Rect[] Roads =
+    // 도로 가운데 선
+    public const float SouthZ = 7f, MainZ = 155f, WestInnerZ = 279f, EastInnerZ = 283f, ShoreZ = 389f;
+    public const float WestX = -295f, DockWestX = -152f, DockEastX = -40f, PaintWestX = 92f, YardE2WestX = 236f, EastX = 363f;
+
+    public static readonly SiteRoad[] Roads =
     {
-        R(-230f, 125f, 260f, 137f),     // 동서 큰길
-        R(-230f, -6f, 260f, 4f),        // 남쪽 외곽 도로
-        R(-10f, 4f, 5f, 125f),          // 생산 ↔ 도장 사이
-        R(80f, 4f, 92f, 125f),          // 도장 동쪽 (도장 → 큰길)
-        R(-230f, 280f, 260f, 290f),     // 북쪽 안벽 도로
+        new(true, SouthZ, -302f, 370f),
+        new(true, MainZ, -302f, 370f),
+        new(true, WestInnerZ, -302f, -145f, 12f),
+        new(true, EastInnerZ, -47f, 243f, 12f),
+        new(true, ShoreZ, -302f, 370f),
+        new(false, WestX, 0f, 396f),
+        new(false, DockWestX, 148f, 396f),
+        new(false, DockEastX, 0f, 396f),
+        new(false, PaintWestX, 277f, 396f, 12f),
+        new(false, YardE2WestX, 148f, 396f),
+        new(false, EastX, -60f, 396f),
     };
+
+    /// <summary>차선 구분선을 그리는 도로 (그림의 도크 양옆 점선)</summary>
+    public static bool HasLaneMarks(SiteRoad r) => !r.AlongX && (r.At == DockWestX || r.At == DockEastX);
+
+    // 도크 (건조 도크): 주변 바닥(에이프런) · 파인 바닥(독 안) · 바다 쪽 문(갑문)
+    public static readonly Rect DockApron = R(-140f, 180f, -52f, 380f);
+    public static readonly Rect DockBasin = R(-124f, 190f, -68f, 370f);
+    public const float DockDepth = 12f;
+    public const float GoliathZ = 270f;               // 도크를 걸치는 골리앗 크레인 자리
+
+    public static readonly Rect[] BikeParking =
+    {
+        R(-280f, 166f, -166f, 188f), R(-28f, 166f, 228f, 192f), R(334f, 166f, 352f, 376f),
+    };
+
+    public static readonly SiteFacility[] Facilities =
+    {
+        new("큰 건물 (용도 모름)", R(-285f, 30f, -58f, 135f), 22f, new Color(0.62f, 0.62f, 0.6f)),
+        new("식당", R(66f, 56f, 176f, 126f), 10f, new Color(0.78f, 0.74f, 0.66f)),
+        new("본관", R(204f, 56f, 316f, 140f), 26f, new Color(0.72f, 0.76f, 0.8f)),
+    };
+
+    public static readonly Vector3 GatePos = new(376f, 0f, -48f);   // 검문소 (동쪽 도로 남쪽 끝 옆)
+
+    // 바다: 안벽(부두)과 LNG선 3척 (가운데 x, 가운데 z, 길이(z), 폭)
+    public static readonly Rect Jetty = R(108f, 400f, 130f, 575f);
+    public static readonly Vector4[] Ships = { new(-223f, 485f, 150f, 38f), new(160f, 495f, 150f, 38f), new(287f, 495f, 150f, 38f) };
 
     public static readonly SiteStation[] Stations =
     {
         new SiteStation
         {
-            No = 1, Name = "블록 생산 공장", Kind = SiteKind.Building, Area = R(-155f, 10f, -10f, 115f), Height = 32f,
-            Doors = new[] { new SiteDoor('W', 62f, 18f, 14f), new SiteDoor('E', 62f, 24f, 24f), new SiteDoor('S', -80f, 8f, 6f) },
-            SubAreas = new[] { new SiteSubArea("절단·가공", -132f, 62f), new SiteSubArea("소·중조립", -84f, 62f), new SiteSubArea("대조립", -35f, 62f) },
-            Desc = "강판을 잘라 부재를 만들고(절단·가공), 부재를 용접해 패널과 작은 블록을 만든 뒤(소·중조립), 합쳐서 길이 12 ~ 20 m, 무게 수백 t의 블록을 완성한다(대조립). 천장 크레인이 블록을 옮기고 뒤집는다.",
-            Input = "강판·형강 (서쪽 강재 야적)", Output = "블록 (동문으로 반출)",
-            WalkPoint = new Vector3(-150f, 0f, 62f), WalkYaw = 90f,   // 서문 안쪽, 생산 라인을 따라 동쪽을 봄
+            No = 1, Name = "서쪽 조립 공장", Code = "ASM-W", Kind = SiteKind.Building, Role = SiteRole.Assembly, Area = R(-280f, 194f, -166f, 268f), Height = 28f,
+            Doors = new[] { new SiteDoor('E', 231f, 24f, 24f), new SiteDoor('S', -223f, 8f, 6f) },
+            TransferZ = 231f, AssemblyX = -215f, AssemblyZ = new[] { 212f, 250f }, CraneBay = R(-238f, 198f, -172f, 264f), SubBay = R(-280f, 194f, -240f, 268f),
+            SubAreas = new[] { new SiteSubArea("소·중조립", -260f, 231f), new SiteSubArea("대조립", -205f, 231f) },
+            Desc = "대조립: 부재·패널을 합쳐 길이 12 ~ 20 m, 무게 수백 t의 블록을 완성한다. 천장 크레인이 다 된 블록을 동문 반출대로 옮긴다. 초록 슬레이트 지붕.",
+            Input = "패널·중조립품", Output = "블록 (동문 → 도크 옆 길)",
+            WalkPoint = new Vector3(-150f, 0f, 231f), WalkYaw = -90f,
         },
         new SiteStation
         {
-            No = 2, Name = "블록 도장 공장", Kind = SiteKind.Building, Area = R(5f, 10f, 80f, 110f), Height = 26f,
-            // 셀 4개(남북으로 25 m씩). 셀마다 서쪽으로 들어와 동쪽으로 나간다
+            No = 2, Name = "동쪽 조립 공장", Code = "ASM-E", Kind = SiteKind.Building, Role = SiteRole.Assembly, Area = R(-28f, 198f, 228f, 272f), Height = 32f,
+            Doors = new[] { new SiteDoor('W', 235f, 18f, 14f), new SiteDoor('E', 235f, 24f, 24f), new SiteDoor('S', 100f, 8f, 6f) },
+            TransferZ = 235f, AssemblyX = 172f, AssemblyZ = new[] { 216f, 254f }, CraneBay = R(132f, 202f, 222f, 268f),
+            Fabrication = true, SteelBay = R(-25f, 201f, 25f, 269f), CutBay = R(35f, 198f, 82f, 272f), SubBay = R(82f, 198f, 130f, 272f),
+            SubAreas = new[] { new SiteSubArea("강재", 0f, 235f), new SiteSubArea("절단·가공", 58f, 235f), new SiteSubArea("소·중조립", 106f, 235f), new SiteSubArea("대조립", 179f, 235f) },
+            Desc = "강판을 잘라 부재를 만들고(절단·가공), 부재를 용접해 패널과 작은 블록을 만든 뒤(소·중조립), 합쳐서 블록을 완성한다(대조립). 지게차 2대가 강판·부재를 나르고 천장 크레인이 블록을 옮긴다. 초록 슬레이트 지붕.",
+            Input = "강판·형강 (서문)", Output = "블록 (동문 → 도장 공장 옆 길)",
+            WalkPoint = new Vector3(-36f, 0f, 235f), WalkYaw = 90f,
+        },
+        new SiteStation
+        {
+            No = 3, Name = "도장 공장", Code = "PAINT", Kind = SiteKind.Building, Role = SiteRole.Paint, Area = R(100f, 292f, 228f, 376f), Height = 24f,
+            // 셀 4개(동서로 32 m씩). 셀마다 남쪽 안길에서 들어와 북쪽 해안 도로로 나간다
             Doors = new[]
             {
-                new SiteDoor('W', 22.5f, 21f, 18f), new SiteDoor('W', 47.5f, 21f, 18f), new SiteDoor('W', 72.5f, 21f, 18f), new SiteDoor('W', 97.5f, 21f, 18f),
-                new SiteDoor('E', 22.5f, 21f, 18f), new SiteDoor('E', 47.5f, 21f, 18f), new SiteDoor('E', 72.5f, 21f, 18f), new SiteDoor('E', 97.5f, 21f, 18f),
+                new SiteDoor('S', 116f, 21f, 18f), new SiteDoor('S', 148f, 21f, 18f), new SiteDoor('S', 180f, 21f, 18f), new SiteDoor('S', 212f, 21f, 18f),
+                new SiteDoor('N', 116f, 21f, 18f), new SiteDoor('N', 148f, 21f, 18f), new SiteDoor('N', 180f, 21f, 18f), new SiteDoor('N', 212f, 21f, 18f),
             },
-            Desc = "블록 표면을 블라스팅(쇠구슬 분사)으로 다듬고 방청 도료를 칠한다. 셀마다 온도·습도를 맞춰 말린다. 초록 등 = 도장 끝, 주황 등 = 작업 중.",
-            Input = "블록", Output = "도장된 블록",
-            WalkPoint = new Vector3(-2f, 0f, 22.5f), WalkYaw = 90f,
+            Desc = "블록 표면을 블라스팅(쇠구슬 분사)으로 다듬고 방청 도료를 칠한다. 셀마다 온도·습도를 맞춰 말린다. 초록 등 = 도장 끝, 주황 등 = 작업 중. 초록 슬레이트 지붕.",
+            Input = "블록 (남문)", Output = "도장된 블록 (북문 → 해안 도로)",
+            WalkPoint = new Vector3(116f, 0f, 283f), WalkYaw = 0f,
         },
         new SiteStation
         {
-            No = 3, Name = "블록 적치장", Kind = SiteKind.Open, Area = R(-60f, 145f, 200f, 275f),
-            Desc = "탑재 날짜가 올 때까지 블록을 임시로 둔다. 트랜스포터가 블록을 나르는데, 어디에 두느냐에 따라 꺼낼 때 앞 블록을 치워야 하는 비용이 달라진다. 우리 프로젝트의 최적화 대상.",
-            Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록",
-            WalkPoint = new Vector3(70f, 0f, 141f), WalkYaw = 0f,
+            No = 4, Name = "서쪽 야적장", Code = "W", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-280f, 292f, -166f, 376f),
+            YardSouthRoadZ = WestInnerZ, YardNorthRoadZ = ShoreZ,
+            Desc = "탑재 날짜가 올 때까지 블록을 임시로 둔다. 어디에 두느냐에 따라 꺼낼 때 앞 블록을 치워야 하는 비용이 달라진다. 우리 프로젝트의 최적화 대상.",
+            Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
+            WalkPoint = new Vector3(-223f, 0f, 279f), WalkYaw = 0f,
+        },
+        new SiteStation
+        {
+            No = 5, Name = "동쪽 야적장 1", Code = "E1", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-28f, 292f, 84f, 376f),
+            YardSouthRoadZ = EastInnerZ, YardNorthRoadZ = ShoreZ,
+            Desc = "도크 바로 옆 야적장. 도크까지 가장 가까워 곧 탑재할 블록을 두기 좋다.",
+            Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
+            WalkPoint = new Vector3(28f, 0f, 283f), WalkYaw = 0f,
+        },
+        new SiteStation
+        {
+            No = 6, Name = "동쪽 야적장 2", Code = "E2", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(246f, 166f, 328f, 376f),
+            YardSouthRoadZ = MainZ, YardNorthRoadZ = ShoreZ,
+            Desc = "남북으로 긴 가장 큰 야적장. 도크에서 멀어 오래 둘 블록에 알맞다.",
+            Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
+            WalkPoint = new Vector3(287f, 0f, 155f), WalkYaw = 0f,
+        },
+        new SiteStation
+        {
+            No = 7, Name = "도크", Code = "DOCK", Kind = SiteKind.Open, Role = SiteRole.Dock, Area = DockApron,
+            Desc = "건조 도크: 바닥을 판 독 안에서 블록을 이어 붙여 배를 만든다(탑재). 골리앗 크레인이 도크 옆에 온 블록을 들어 올린다. 바다 쪽 끝에 갑문.",
+            Input = "야적장 블록 (탑재 순서)", Output = "선체",
+            WalkPoint = new Vector3(-40f, 0f, 280f), WalkYaw = -90f,
         },
     };
 
-    /// <summary>블록이 흐르는 길 (위에서 본 x, z): 생산 공장을 서 → 동으로 지나 도장 셀을 거쳐, 큰길로 올라가 적치장으로</summary>
-    public static readonly Vector2[] FlowPath =
+    public static SiteStation StationByCode(string code) => System.Array.Find(Stations, s => s.Code == code);
+
+    /// <summary>모든 야적장을 덮는 사각형 (드론 촬영 구역)</summary>
+    public static Rect YardBounds
     {
-        new(-190f, 62f), new(-132f, 62f), new(-84f, 62f), new(-35f, 62f), new(42f, 62f), new(86f, 62f),
-        new(86f, 131f), new(70f, 131f), new(70f, 210f),
+        get
+        {
+            Rect b = default; bool any = false;
+            foreach (var s in Stations)
+            {
+                if (s.Role != SiteRole.Yard) continue;
+                b = any ? Rect.MinMaxRect(Mathf.Min(b.xMin, s.Area.xMin), Mathf.Min(b.yMin, s.Area.yMin), Mathf.Max(b.xMax, s.Area.xMax), Mathf.Max(b.yMax, s.Area.yMax)) : s.Area;
+                any = true;
+            }
+            return b;
+        }
+    }
+
+    /// <summary>블록이 흐르는 길 (위에서 본 x, z). 조립 → 도장 → 야적장 → 도크</summary>
+    public static readonly Vector2[][] FlowPaths =
+    {
+        new Vector2[] { new(-240f, 231f), new(DockWestX, 231f), new(DockWestX, MainZ), new(DockEastX, MainZ), new(DockEastX, EastInnerZ), new(116f, EastInnerZ), new(116f, 334f) },
+        new Vector2[] { new(30f, 235f), new(YardE2WestX, 235f), new(YardE2WestX, EastInnerZ), new(212f, EastInnerZ), new(212f, 334f) },
+        new Vector2[] { new(164f, 334f), new(164f, ShoreZ), new(-276f, ShoreZ), new(-276f, 334f) },
+        new Vector2[] { new(-170f, ShoreZ), new(-170f, 334f) },
+        new Vector2[] { new(-24f, ShoreZ), new(-24f, 334f) },
+        new Vector2[] { new(164f, ShoreZ), new(324f, ShoreZ), new(324f, 300f) },
+        new Vector2[] { new(DockEastX, 330f), new(DockEastX, 280f), new(-56f, 280f) },
     };
 
     public static Rect R(float x0, float z0, float x1, float z1) => Rect.MinMaxRect(x0, z0, x1, z1);

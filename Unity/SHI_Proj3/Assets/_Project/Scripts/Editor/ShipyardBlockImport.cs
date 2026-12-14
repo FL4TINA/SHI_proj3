@@ -116,33 +116,8 @@ public class ShipyardBlockImport : AssetPostprocessor
         var sim = builder != null ? builder.GetComponent<ShipyardSim>() : null;
         if (sim == null) { Debug.LogError("ShipyardSim이 없는 장면"); return; }
 
-        // 1) 구역 선 → 바깥 테두리 하나 (빌더 BlockYard와 같은 선)
-        Transform yardGroup = builder.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("03_"));
+        // 1) 구역 선: 빌더가 야적장마다 테두리를 그리므로 할 일 없음 (2026-12-14 배치 바꾸며 옛 구역 선 정리 단계는 뺌)
         int removedLines = 0;
-        if (yardGroup != null)
-        {
-            var lines = yardGroup.Cast<Transform>().Where(t => t.name == "ZoneLine").ToList();
-            var template = lines.FirstOrDefault();
-            if (template != null)
-            {
-                var a = ShipyardSiteLayout.Stations.First(s => s.No == 3).Area;
-                var r = new Rect(a.xMin + 1f, a.yMin + 1f, a.width - 2f, a.height - 2f);
-                float y = template.position.y, w = 0.4f, h = template.localScale.y;
-                var specs = new[]
-                {
-                    (new Vector3(r.center.x, y, r.yMin), new Vector3(r.width, h, w)), (new Vector3(r.center.x, y, r.yMax), new Vector3(r.width, h, w)),
-                    (new Vector3(r.xMin, y, r.center.y), new Vector3(w, h, r.height)), (new Vector3(r.xMax, y, r.center.y), new Vector3(w, h, r.height)),
-                };
-                foreach (var (pos, size) in specs)
-                {
-                    var n = Object.Instantiate(template.gameObject, yardGroup);
-                    n.name = "ZoneLine";
-                    n.transform.SetPositionAndRotation(pos, Quaternion.identity);
-                    n.transform.localScale = size;
-                }
-                foreach (var l in lines) { Object.DestroyImmediate(l.gameObject); removedLines++; }
-            }
-        }
 
         // 1-2) 빌더가 지었던 장식용 회색 평·곡블록(이름 "Block", 조립 공장 안)과 그 밑 받침목 지우기
         int removedProps = 0;

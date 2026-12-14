@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 적치장 울타리 (2026-12-13): 적치장 둘레에 높이 2 m 철창 울타리를 치고, 출입구는 남·북 각각 2개(양끝 세로 통로 입구, 폭 9 m)만 비운다.
+/// 적치장 울타리 (2026-12-13, 2026-12-14 야적장 3곳): 야적장마다 둘레에 높이 2 m 철창 울타리를 치고, 출입구는 남·북 각각 2개(양끝 세로 통로 입구, 폭 9 m)만 비운다.
 /// 서쪽·동쪽은 막힘. 모든 칸은 울타리 안 통로에서 들어간다 (SiteRoutes).
 /// 철창: 기둥·위아래 가로대는 메시, 세로 창살은 알파 잘라내기 텍스처를 붙인 판 (CLAUDE.md: 철망·격자는 메시 대신 알파 텍스처).
 /// 기둥·가로대 메시 하나, 창살 판 메시 하나로 합쳐 에셋으로 저장 (오브젝트 수·WebGL 부담을 줄임).
@@ -29,28 +29,28 @@ public static class ShipyardYardFence
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         var builder = Object.FindAnyObjectByType<ShipyardSiteBuilder>();
         if (builder == null) { Debug.LogError("ShipyardSiteBuilder가 없는 장면"); return; }
-        var yardGroup = builder.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("03_"));
-        if (yardGroup == null) { Debug.LogError("적치장 묶음(03_)이 없음"); return; }
-        var old = yardGroup.Find("YardFence");
+        var built = builder.transform.Find("Built");
+        if (built == null) { Debug.LogError("구운 장면이 아님 (Built 없음)"); return; }
+        var old = built.Find("YardFence");
         if (old != null) Object.DestroyImmediate(old.gameObject);
 
-        Rect yard = ShipyardSiteLayout.Stations.First(s => s.No == 3).Area;
-        float s0 = yard.yMin - Offset, n0 = yard.yMax + Offset, w0 = yard.xMin - Offset, e0 = yard.xMax + Offset;
-
-        // 출입구: 양끝 세로 통로 입구만 (남·북 각각 2개)
-        var southGates = new List<float>();
-        var northGates = new List<float>();
-        foreach (var name in new[] { "M_VW", "M_VE" })
-            if (SiteRoutes.Graph.Pos.TryGetValue(name, out var p)) { southGates.Add(p.x); northGates.Add(p.x); }
-
+        // 야적장마다 둘레. 출입구: 양끝 세로 통로 입구만 (남·북 각각 2개)
         var segments = new List<(Vector3 a, Vector3 b)>();
-        AddLine(segments, new Vector3(w0, 0f, s0), new Vector3(e0, 0f, s0), southGates);
-        AddLine(segments, new Vector3(w0, 0f, n0), new Vector3(e0, 0f, n0), northGates);
-        AddLine(segments, new Vector3(w0, 0f, s0), new Vector3(w0, 0f, n0), null);
-        AddLine(segments, new Vector3(e0, 0f, s0), new Vector3(e0, 0f, n0), null);
+        int gates = 0;
+        for (int z = 0; z < SiteRoutes.YardZones.Count; z++)
+        {
+            Rect yard = SiteRoutes.YardZones[z];
+            var gx = new List<float>(SiteRoutes.YardGates[z]);
+            gates += gx.Count * 2;
+            float s0 = yard.yMin - Offset, n0 = yard.yMax + Offset, w0 = yard.xMin - Offset, e0 = yard.xMax + Offset;
+            AddLine(segments, new Vector3(w0, 0f, s0), new Vector3(e0, 0f, s0), gx);
+            AddLine(segments, new Vector3(w0, 0f, n0), new Vector3(e0, 0f, n0), gx);
+            AddLine(segments, new Vector3(w0, 0f, s0), new Vector3(w0, 0f, n0), null);
+            AddLine(segments, new Vector3(e0, 0f, s0), new Vector3(e0, 0f, n0), null);
+        }
 
         var root = new GameObject("YardFence").transform;
-        root.SetParent(yardGroup, false);
+        root.SetParent(built, false);
         var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
         var frame = new List<CombineInstance>();
         var panelV = new List<Vector3>();
@@ -103,7 +103,7 @@ public static class ShipyardYardFence
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         float total = segments.Sum(t => (t.b - t.a).magnitude);
-        Debug.Log($"YardFence: 구간 {segments.Count}개, 길이 {total:0} m, 기둥 {posts}개, 출입구 남 {southGates.Count} · 북 {northGates.Count} (폭 {GateWidth} m), " +
+        Debug.Log($"YardFence: 구간 {segments.Count}개, 길이 {total:0} m, 기둥 {posts}개, 야적장 {SiteRoutes.YardZones.Count}곳 출입구 {gates}개 (폭 {GateWidth} m), " +
                   $"삼각형 {frameMesh.triangles.Length / 3 + panelMesh.triangles.Length / 3}, {ScenePath} 저장");
     }
 

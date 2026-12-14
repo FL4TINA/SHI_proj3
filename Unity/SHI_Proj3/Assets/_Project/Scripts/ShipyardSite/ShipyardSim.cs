@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 ///   4 도장   셀에서 프라이머색 → 도장색 (paintTime). 표시등: 회색 빔 · 파랑 들어오는 중 · 주황 도장 중 · 초록 끝
 ///   5 운반   빈 적치장 칸이 있으면 셀 → 칸으로 나른다 (칸은 계획 JSON의 yard_slot, 없으면 칸 고르기 규칙 SlotRule)
 ///   6 반출   계획이 있으면 반출 시각(ship_out_min)이 된 블록을, 없으면 적치율이 shipOutAbove를 넘을 때 가장 오래 둔 블록을
-///            안벽(OUT)으로 내보낸다 (탑재로 나감)
+///            도크(OUT)로 내보낸다 (탑재로 나감)
 ///
 /// C 단계 (데이터 연동): 계획 JSON(StreamingAssets/shipyard/site_plan.json, SitePlanDto)을 읽어 블록 번호·조립 시작 가능 시각·
 /// 반출 시각·지정 칸을 따른다. 지표는 SiteMetrics 한 곳에서 센다. 칸 고르기 규칙을 바꾸면 장면을 처음부터 다시 돌리고,
@@ -55,7 +55,7 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float dueHorizon = 6f * 3600f;
     [Tooltip("계획이 있을 때 동시에 반출하러 가는 블록 수")]
     [SerializeField] int maxOutgoing = 2;
-    [Tooltip("반출 출발 여유(초): 빈 차가 칸까지 오고 싣는 시간. 칸 → 안벽 운반 시간에 더해 그만큼 납기보다 먼저 출발")]
+    [Tooltip("반출 출발 여유(초): 빈 차가 칸까지 오고 싣는 시간. 칸 → 도크 운반 시간에 더해 그만큼 납기보다 먼저 출발")]
     [SerializeField] float shipOutMargin = 300f;
 
     /// <summary>적치장 칸 고르기 규칙 (계획 JSON이 칸을 정하지 않은 블록에 씀)</summary>
@@ -64,7 +64,7 @@ public class ShipyardSim : MonoBehaviour
     public static readonly string[] RuleDescs =
     {
         "도장 셀에서 길 따라 가장 가까운 빈 칸",
-        "셀 → 칸 + 칸 → 안벽 거리 합이 가장 짧은 빈 칸",
+        "셀 → 칸 + 칸 → 도크 거리 합이 가장 짧은 빈 칸",
         "왕복 거리 순으로 줄 세운 빈 칸 중, 곧 나갈 블록일수록 앞쪽(좋은 칸), 오래 둘 블록은 뒤쪽",
     };
     // static: 규칙을 바꿔 장면을 다시 불러도 남는 값
@@ -93,15 +93,15 @@ public class ShipyardSim : MonoBehaviour
     float dt;
     System.Random rng;
     ShipyardSiteBuilder.SiteRig rig;
-    BridgeCrane crane;
+    List<BridgeCrane> cranes;   // 조립 공장마다 1대 (SiteRoutes.Shops 순서)
     SiteForkliftRunner forklifts;
     int nextId = 1;
 
     // 자리마다 놓인 블록과 예약 상태
     SiteBlock[] asmBlock;
     float[] asmProgress, asmEmptySince;
-    SiteBlock transferBlock;
-    bool transferIncoming, transferTaken;
+    SiteBlock[] transferBlock;   // 공장마다 반출대 하나
+    bool[] transferIncoming, transferTaken;
     SiteBlock[] cellBlock;
     float[] cellProgress;
     bool[] cellReserved, cellTaken;
@@ -113,7 +113,7 @@ public class ShipyardSim : MonoBehaviour
     class Task
     {
         public SiteBlock Block;
-        public SiteStand From, To;    // To == null → 안벽 OUT으로 반출
+        public SiteStand From, To;    // To == null → 도크 OUT으로 반출
         public System.Action OnPicked, OnDropped;
     }
 
@@ -140,15 +140,16 @@ public class ShipyardSim : MonoBehaviour
 
         rig = builder.Rig;
         Metrics = new SiteMetrics(rig.Transporters.Count);
-        crane = rig.Crane;
-        crane.Load = null;
-        crane.State = "대기";
+        cranes = rig.Cranes;
+        foreach (var c in cranes) { c.Load = null; c.State = "대기"; }
+        int ns = SiteRoutes.Shops.Count;
+        transferBlock = new SiteBlock[ns]; transferIncoming = new bool[ns]; transferTaken = new bool[ns];
         foreach (var t in rig.Transporters) t.Reset();
         rng = new System.Random(seed);
 
         int na = SiteRoutes.Assembly.Count, nc = SiteRoutes.PaintCells.Count, ny = SiteRoutes.YardSlots.Count;
         asmBlock = new SiteBlock[na]; asmProgress = new float[na]; asmEmptySince = new float[na];
-        for (int i = 0; i < na; i++) asmEmptySince[i] = -respawnDelay * (1f - i * 0.5f);   // 두 칸이 엇갈려 시작
+        for (int i = 0; i < na; i++) asmEmptySince[i] = -respawnDelay * (1f - (i % 2) * 0.5f - (SiteRoutes.AssemblyShop[i] * 0.25f));   // 칸마다 엇갈려 시작
         cellBlock = new SiteBlock[nc]; cellProgress = new float[nc]; cellReserved = new bool[nc]; cellTaken = new bool[nc];
         slotBlock = new SiteBlock[ny]; slotReserved = new bool[ny]; slotTaken = new bool[ny];
 
@@ -184,7 +185,7 @@ public class ShipyardSim : MonoBehaviour
             if (int.TryParse(info.Id.Replace("B-", ""), out int n)) nextId = Mathf.Max(nextId, n + 1);
         }
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
-        StartCoroutine(CraneLoop());
+        for (int k = 0; k < ns && k < cranes.Count; k++) StartCoroutine(CraneLoop(k));
         forklifts = new SiteForkliftRunner(rig.Forklifts, () => dt);   // 강재·부재 운반 (지게차 2대)
         foreach (var r in forklifts.Routines()) StartCoroutine(r);
         Ready = true;
@@ -318,42 +319,44 @@ public class ShipyardSim : MonoBehaviour
         }
     }
 
-    /// <summary>천장 크레인: 조립 끝난 블록을 반출대가 비면 옮긴다 (한 번에 하나)</summary>
-    IEnumerator CraneLoop()
+    /// <summary>천장 크레인 (조립 공장 shop): 그 공장에서 조립 끝난 블록을 반출대가 비면 옮긴다 (한 번에 하나)</summary>
+    IEnumerator CraneLoop(int shop)
     {
         const float carryHook = 14f;   // 들고 다닐 때 훅 높이: 블록 밑면이 비계(6 m) 위로
+        var crane = cranes[shop];
+        var tr = SiteRoutes.Shops[shop].Transfer;
         while (true)
         {
             int i = -1;
             for (int k = 0; k < asmBlock.Length; k++)
-                if (asmBlock[k] != null && asmProgress[k] >= 1f) { i = k; break; }
-            if (i < 0 || transferBlock != null || transferIncoming) { crane.State = "대기"; yield return null; continue; }
+                if (SiteRoutes.AssemblyShop[k] == shop && asmBlock[k] != null && asmProgress[k] >= 1f) { i = k; break; }
+            if (i < 0 || transferBlock[shop] != null || transferIncoming[shop]) { crane.State = "대기"; yield return null; continue; }
 
-            transferIncoming = true;
+            transferIncoming[shop] = true;
             var b = asmBlock[i];
             crane.State = $"{b.Id} 집으러 감";
-            yield return CraneMove(b.T.position.x, b.T.position.z);
-            yield return Hoist(b.T.position.y + b.Height + 0.6f);
+            yield return CraneMove(crane, b.T.position.x, b.T.position.z);
+            yield return Hoist(crane, b.T.position.y + b.Height + 0.6f);
             crane.Load = b;
             asmBlock[i] = null;
             asmEmptySince[i] = SimTime;
             b.State = "크레인으로 운반 중";
             crane.State = $"{b.Id} → 반출대";
-            yield return Hoist(carryHook);
-            yield return CraneMove(SiteRoutes.Transfer.Pos.x, SiteRoutes.Transfer.Pos.z);
-            yield return Hoist(SiteRoutes.StandTop + b.Height + 0.6f);
+            yield return Hoist(crane, carryHook);
+            yield return CraneMove(crane, tr.Pos.x, tr.Pos.z);
+            yield return Hoist(crane, SiteRoutes.StandTop + b.Height + 0.6f);
             crane.Load = null;
-            transferBlock = b;
+            transferBlock[shop] = b;
             b.WaitSince = SimTime;
-            transferIncoming = false;
-            transferTaken = false;
+            transferIncoming[shop] = false;
+            transferTaken[shop] = false;
             b.State = "반출대 · 운반 대기";
             crane.State = "복귀";
-            yield return Hoist(carryHook);
+            yield return Hoist(crane, carryHook);
         }
     }
 
-    IEnumerator CraneMove(float x, float z)
+    IEnumerator CraneMove(BridgeCrane crane, float x, float z)
     {
         while (true)
         {
@@ -365,7 +368,7 @@ public class ShipyardSim : MonoBehaviour
         }
     }
 
-    IEnumerator Hoist(float y)
+    IEnumerator Hoist(BridgeCrane crane, float y)
     {
         while (Mathf.Abs(crane.HookY - y) > 0.005f)
         {
@@ -413,24 +416,26 @@ public class ShipyardSim : MonoBehaviour
     /// <summary>자리 상태를 보고 운반 일감을 만든다. 도착할 자리는 일감을 만들 때 예약한다</summary>
     void MakeTasks()
     {
-        // 반출대 → 빈 도장 셀
-        if (transferBlock != null && !transferTaken)
+        // 반출대(공장마다) → 빈 도장 셀. 오래 기다린 반출대부터
+        for (int pass = 0; pass < transferBlock.Length; pass++)
         {
+            int shop = -1;
+            for (int k = 0; k < transferBlock.Length; k++)
+                if (transferBlock[k] != null && !transferTaken[k] && (shop < 0 || transferBlock[k].WaitSince < transferBlock[shop].WaitSince)) shop = k;
+            if (shop < 0) break;
             int c = -1;
             for (int k = 0; k < cellBlock.Length; k++) if (cellBlock[k] == null && !cellReserved[k]) { c = k; break; }
-            if (c >= 0)
+            if (c < 0) break;
+            var b = transferBlock[shop];
+            int cell = c, sh = shop;
+            transferTaken[sh] = true;
+            cellReserved[cell] = true;
+            pending.Add(new Task
             {
-                var b = transferBlock;
-                int cell = c;
-                transferTaken = true;
-                cellReserved[cell] = true;
-                pending.Add(new Task
-                {
-                    Block = b, From = SiteRoutes.Transfer, To = SiteRoutes.PaintCells[cell],
-                    OnPicked = () => { transferBlock = null; Metrics.PickedFromTransfer(SimTime - b.WaitSince); },
-                    OnDropped = () => { cellBlock[cell] = b; cellProgress[cell] = 0f; cellReserved[cell] = false; cellTaken[cell] = false; },
-                });
-            }
+                Block = b, From = SiteRoutes.Shops[sh].Transfer, To = SiteRoutes.PaintCells[cell],
+                OnPicked = () => { transferBlock[sh] = null; Metrics.PickedFromTransfer(SimTime - b.WaitSince); },
+                OnDropped = () => { cellBlock[cell] = b; cellProgress[cell] = 0f; cellReserved[cell] = false; cellTaken[cell] = false; },
+            });
         }
 
         // 도장 끝난 셀 → 적치장 빈 칸 (계획이 정한 칸, 없으면 규칙)
@@ -469,7 +474,7 @@ public class ShipyardSim : MonoBehaviour
                 if (c == null || slotTaken[k]) continue;
                 if (Plan != null)
                 {
-                    // 납기에 안벽에 닿도록: 칸 → 안벽 운반 시간 + 여유만큼 먼저 출발
+                    // 납기에 도크에 닿도록: 칸 → 도크 운반 시간 + 여유만큼 먼저 출발
                     float leave = c.Due - Dist(SiteRoutes.YardSlots[k].Node, SiteRoutes.OutNode) / loadedSpeed - shipOutMargin;
                     if (leave <= SimTime && (pick < 0 || c.Due < slotBlock[pick].Due)) pick = k;
                 }
@@ -586,7 +591,7 @@ public class ShipyardSim : MonoBehaviour
     IEnumerator RunTask(SiteTransporter t, Task task)
     {
         onTask.Add(t);
-        string dest = task.To != null ? task.To.Name : "안벽 (탑재)";
+        string dest = task.To != null ? task.To.Name : "도크 (탑재)";
         t.State = $"{task.Block.Id} 가지러 {task.From.Name}";
         var toFrom = SiteRoutes.Graph.Path(t.Node, task.From.Node);
         if (task.From.OnGround && toFrom != null && toFrom.Count >= 2)
@@ -619,7 +624,7 @@ public class ShipyardSim : MonoBehaviour
         }
         else
         {
-            // 안벽: 탑재 쪽으로 넘겨줌 (블록은 장면에서 사라짐)
+            // 도크: 탑재 쪽으로 넘겨줌 (블록은 장면에서 사라짐)
             t.Load = null;
             yield return Deck(t, up: false, null);
         }
@@ -763,33 +768,49 @@ public class ShipyardSim : MonoBehaviour
     }
 
     /// <summary>공정 패널에 보일 실시간 상태 줄</summary>
-    public List<string> StationStatus(int no)
+    public List<string> StationStatus(SiteStation s)
     {
         var lines = new List<string>();
-        if (asmBlock == null) return lines;
-        switch (no)
+        if (asmBlock == null || s == null) return lines;
+        switch (s.Role)
         {
-            case 1:
+            case SiteRole.Assembly:
+            {
+                int shop = SiteRoutes.Shops.FindIndex(x => x.Station == s);
+                if (shop < 0) break;
                 for (int i = 0; i < asmBlock.Length; i++)
-                    lines.Add($"{SiteRoutes.Assembly[i].Name}: " + (asmBlock[i] != null ? $"{asmBlock[i].Id} {asmBlock[i].State}" : "비어 있음 (다음 블록 준비)"));
-                lines.Add($"천장 크레인: {crane.State}");
-                lines.Add("반출대: " + (transferBlock != null ? $"{transferBlock.Id} {transferBlock.State}" : transferIncoming ? "블록 들어오는 중" : "비어 있음"));
-                lines.Add($"조립 시작 누계 {Made}");
-                if (rig.Forklifts != null)
-                    foreach (var f in rig.Forklifts) lines.Add($"지게차 {f.Name}: {f.State}");
-                if (forklifts != null)
-                    lines.Add($"강판 {forklifts.SteelDelivered} · 부재 {forklifts.PartsDelivered} · 패널 {forklifts.PanelsDelivered}회 운반");
+                    if (SiteRoutes.AssemblyShop[i] == shop)
+                        lines.Add($"{SiteRoutes.Assembly[i].Name}: " + (asmBlock[i] != null ? $"{asmBlock[i].Id} {asmBlock[i].State}" : "비어 있음 (다음 블록 준비)"));
+                if (shop < cranes.Count) lines.Add($"천장 크레인: {cranes[shop].State}");
+                var tb = transferBlock[shop];
+                lines.Add("반출대: " + (tb != null ? $"{tb.Id} {tb.State}" : transferIncoming[shop] ? "블록 들어오는 중" : "비어 있음"));
+                lines.Add($"조립 시작 누계 (두 공장) {Made}");
+                if (s.Fabrication)
+                {
+                    if (rig.Forklifts != null)
+                        foreach (var f in rig.Forklifts) lines.Add($"지게차 {f.Name}: {f.State}");
+                    if (forklifts != null)
+                        lines.Add($"강판 {forklifts.SteelDelivered} · 부재 {forklifts.PartsDelivered} · 패널 {forklifts.PanelsDelivered}회 운반");
+                }
                 break;
-            case 2:
+            }
+            case SiteRole.Paint:
                 for (int i = 0; i < cellBlock.Length; i++)
                     lines.Add($"{SiteRoutes.PaintCells[i].Name}: " + (cellBlock[i] != null ? $"{cellBlock[i].Id} {cellBlock[i].State}" : cellReserved[i] ? "블록 들어오는 중" : "비어 있음"));
                 lines.Add($"도장 끝 누계 {PaintedCount}");
                 break;
-            case 3:
-                lines.Add($"적치 {YardCount} / {slotBlock.Length}칸 ({YardCount / (float)slotBlock.Length:P0}), " +
-                          (Plan != null ? "반출은 계획 시각대로" : $"반출 기준 {shipOutAbove:P0}"));
+            case SiteRole.Yard:
+            {
+                int zone = SiteRoutes.YardZones.IndexOf(s.Area), n = 0, used = 0;
+                for (int k = 0; k < slotBlock.Length; k++)
+                    if (SiteRoutes.YardSlots[k].Zone == zone) { n++; if (slotBlock[k] != null) used++; }
+                lines.Add($"이 야적장 {used} / {n}칸 · 전체 {YardCount} / {slotBlock.Length}칸 ({YardCount / (float)slotBlock.Length:P0})");
+                lines.Add(Plan != null ? "반출은 계획 시각대로" : $"반출 기준 전체 적치율 {shipOutAbove:P0}");
                 lines.Add($"칸 고르기: {RuleNames[(int)Rule]}" + (PlanSlotUsed > 0 ? $" (계획 지정 칸 {PlanSlotUsed})" : ""));
-                lines.Add($"반출 누계 {ShippedOut}");
+                break;
+            }
+            case SiteRole.Dock:
+                lines.Add($"탑재(반출) 누계 {ShippedOut}");
                 foreach (var t in rig.Transporters) lines.Add($"트랜스포터 {t.Name}: {t.State}");
                 break;
         }

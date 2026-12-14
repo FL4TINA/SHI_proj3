@@ -23,9 +23,9 @@ public class ShipyardSiteHud : MonoBehaviour
     [SerializeField] float flyDuration = 2f;
 
     [Header("전체 보기 (남쪽 위에서 북쪽 바다를 보며)")]
-    [SerializeField] Vector3 overviewLook = new(15f, 0f, 130f);
+    [SerializeField] Vector3 overviewLook = new(35f, 0f, 190f);
     [SerializeField, Range(10f, 85f)] float overviewPitch = 50f;
-    [SerializeField] float overviewDistance = 460f;
+    [SerializeField] float overviewDistance = 760f;
 
     [Header("공정 보기")]
     [SerializeField, Range(10f, 85f)] float stationPitch = 42f;
@@ -296,6 +296,9 @@ public class ShipyardSiteHud : MonoBehaviour
             foreach (var sub in s.SubAreas)
                 Tag(new Vector3(sub.At.x, 4f, sub.At.y), sub.Name, subLabel, subLabelDistance);
         }
+        if (!IsFirstPerson)
+            foreach (var f in ShipyardSiteLayout.Facilities)
+                Tag(new Vector3(f.Area.center.x, f.Height + 6f, f.Area.center.y), f.Name, subLabel, 2000f);
         if (sim != null)
             foreach (var b in sim.Blocks)
                 if (b.Go != null) Tag(b.T.position + Vector3.up * (b.Height + 2.5f), b.Id, blockLabel, blockLabelDistance);
@@ -337,7 +340,7 @@ public class ShipyardSiteHud : MonoBehaviour
         {
             GUILayout.Space(8);
             GUILayout.Label("<b>지금</b>", body);
-            foreach (var line in sim.StationStatus(s.No)) GUILayout.Label(line, small);
+            foreach (var line in sim.StationStatus(s)) GUILayout.Label(line, small);
         }
         GUILayout.Space(8);
         // 공정 흐름: 지금 공정은 굵게 표시
@@ -378,7 +381,7 @@ public class ShipyardSiteHud : MonoBehaviour
         }
         GUILayout.EndHorizontal();
         if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 공정 정지 중</b></color> (멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
-        GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/3", small);
+        GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/{SiteRoutes.Parking.Length}", small);
         GUILayout.EndVertical();
         GUILayout.EndArea();
         if (showCalendar && weather != null) DrawCalendar(area);

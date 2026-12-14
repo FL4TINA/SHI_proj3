@@ -41,16 +41,16 @@ public static class ShipyardSiteSceneSetup
         var cam = camGo.GetComponent<Camera>();
         cam.farClipPlane = 4000f;
         cam.nearClipPlane = 0.3f;
-        camGo.transform.SetPositionAndRotation(new Vector3(15f, 350f, -165f), Quaternion.Euler(50f, 0f, 0f));
+        camGo.transform.SetPositionAndRotation(new Vector3(35f, 580f, -300f), Quaternion.Euler(50f, 0f, 0f));
         var orbit = camGo.AddComponent<OrbitCamera>();
         Set(orbit, so =>
         {
-            so.FindProperty("target").vector3Value = new Vector3(15f, 0f, 130f);
+            so.FindProperty("target").vector3Value = new Vector3(35f, 0f, 190f);
             so.FindProperty("minDistance").floatValue = 3f;
-            so.FindProperty("maxDistance").floatValue = 900f;
+            so.FindProperty("maxDistance").floatValue = 1300f;
         });
 
-        // 플레이어: 블록 생산 공장 남문 앞. 눈높이 1.65 m
+        // 플레이어: 첫 공정(서쪽 조립 공장) 동문 앞. 눈높이 1.65 m
         var site1 = ShipyardSiteLayout.Stations[0];
         var player = new GameObject("Player");
         player.transform.SetPositionAndRotation(site1.WalkPoint + Vector3.up * 0.05f, Quaternion.Euler(0f, site1.WalkYaw, 0f));
