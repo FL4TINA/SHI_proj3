@@ -109,7 +109,7 @@ public static class ShipyardSiteLayout
         new(false, WestX, 0f, 396f),
         new(false, DockWestX, 148f, 396f),
         new(false, DockEastX, 0f, 396f),
-        new(false, PaintWestX, 277f, 396f, 12f),
+        // (2026-12-15 사용자 요청) 동쪽 야적장 1 ↔ 도장 공장 사이 남북 도로 x = PaintWestX 뺌
         new(false, YardE2WestX, 148f, 396f),
         new(false, EastX, -60f, 396f),
     };
