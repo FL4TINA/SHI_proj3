@@ -110,6 +110,26 @@ public class ShipyardSim : MonoBehaviour
     SiteBlock[] slotBlock;
     bool[] slotReserved, slotTaken;
     readonly List<Task> pending = new();
+
+    // ── 선행탑재 공정장 (2026-12-14): 야적장 블록 2 ~ 3개를 정반에 길이 방향으로 이어 놓고 붙여 그랜드 블록 → 도크 ──
+    class PeBay
+    {
+        public SiteStand St;
+        public Vector3 Center;                         // 정반 가운데 (크레인 범위 안)
+        public readonly List<SiteBlock> Parts = new(); // 이 칸으로 정해진 블록 (오는 중 포함)
+        public int Placed;                             // 정반에 내려놓은 수
+        public bool Closed;                            // 더 받지 않음 → 다 놓이면 붙이기 시작
+        public float SumL, Progress;
+        public SiteBlock Grand;
+    }
+    int peShop = -1;                     // 선행탑재 공정장 (SiteRoutes.Shops 번호), 없으면 −1 → 예전처럼 야적장 → 도크
+    PeBay[] peBays;
+    bool peInbound, grandOnTransfer;     // 야적장 → 반입대로 오는 중 / 반출대에 그랜드 블록
+    readonly Dictionary<SiteBlock, PeBay> peTarget = new();
+    int nextGrand = 1;
+    public int GrandMade, GrandOut;
+    public bool HasPreErection => peShop >= 0;
+    float PeMaxLength => 2f * BlockCatalog.MaxLength;
     readonly Dictionary<SiteTransporter, float> idleSince = new();
 
     class Task
@@ -193,7 +213,16 @@ public class ShipyardSim : MonoBehaviour
             if (int.TryParse(info.Id.Replace("B-", ""), out int n)) nextId = Mathf.Max(nextId, n + 1);
         }
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
-        for (int k = 0; k < ns && k < cranes.Count; k++) StartCoroutine(CraneLoop(k));
+        peShop = SiteRoutes.Shops.FindIndex(x => x.Station.PreErection);
+        if (peShop >= 0)
+        {
+            var bays = new List<PeBay>();
+            for (int i = 0; i < na; i++)
+                if (SiteRoutes.AssemblyShop[i] == peShop)
+                    bays.Add(new PeBay { St = SiteRoutes.Assembly[i], Center = new Vector3(SiteRoutes.Assembly[i].Pos.x, SiteRoutes.StandTop, SiteRoutes.Assembly[i].Pos.z) });
+            peBays = bays.ToArray();
+        }
+        for (int k = 0; k < ns && k < cranes.Count; k++) StartCoroutine(k == peShop ? PeCraneLoop(k) : CraneLoop(k));
         forklifts = new SiteForkliftRunner(rig.Forklifts, () => dt);   // 강재·부재 운반 (지게차 2대)
         foreach (var r in forklifts.Routines()) StartCoroutine(r);
         Ready = true;
@@ -314,6 +343,7 @@ public class ShipyardSim : MonoBehaviour
         Assembly();
         foreach (var j in rig.Jigs) if (j.Cell < asmBlock.Length) j.Step(asmBlock[j.Cell], bottomProfiles, dt);
         Painting();
+        PreErection();
         MakeTasks();
         AssignTasks();
     }
@@ -354,6 +384,7 @@ public class ShipyardSim : MonoBehaviour
         for (int i = 0; i < asmBlock.Length; i++)
         {
             var st = SiteRoutes.Assembly[i];
+            if (SiteRoutes.AssemblyShop[i] == peShop) continue;   // 선행탑재 공정장은 블록을 만들지 않음
             if (asmBlock[i] == null)
             {
                 if (SimTime - asmEmptySince[i] < respawnDelay) continue;
@@ -474,7 +505,7 @@ public class ShipyardSim : MonoBehaviour
         {
             int shop = -1;
             for (int k = 0; k < transferBlock.Length; k++)
-                if (transferBlock[k] != null && !transferTaken[k] && (shop < 0 || transferBlock[k].WaitSince < transferBlock[shop].WaitSince)) shop = k;
+                if (k != peShop && transferBlock[k] != null && !transferTaken[k] && (shop < 0 || transferBlock[k].WaitSince < transferBlock[shop].WaitSince)) shop = k;
             if (shop < 0) break;
             int c = -1;
             for (int k = 0; k < cellBlock.Length; k++) if (cellBlock[k] == null && !cellReserved[k]) { c = k; break; }
@@ -514,6 +545,7 @@ public class ShipyardSim : MonoBehaviour
             });
         }
 
+        if (peShop >= 0) { SendToPreErection(); GrandToDock(); return; }
         // 반출: 계획이 있으면 반출 시각이 된 블록(이른 것부터, 동시에 maxOutgoing개까지),
         //       없으면 적치율이 shipOutAbove를 넘을 때 가장 오래 둔 블록 (한 번에 하나)
         int outgoing = 0;
@@ -545,6 +577,197 @@ public class ShipyardSim : MonoBehaviour
                 OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
                 OnDropped = () => { ShippedOut++; Metrics.ShippedOut(SimTime, b.Due); Blocks.Remove(b); Destroy(b.Go); },
             });
+        }
+    }
+
+    // ───────────────────────── 선행탑재 (PE) ─────────────────────────
+
+    static float LengthOf(SiteBlock b)
+    {
+        var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
+        return info != null ? info.LengthM : BlockCatalog.MaxLength;
+    }
+
+    /// <summary>정반 위 블록 자리: 칸 한쪽 끝부터 길이 방향으로 이어 놓는다 (앞 블록들 길이 합 before)</summary>
+    Vector3 PartPos(PeBay bay, float before, float len)
+    {
+        var dir = Quaternion.Euler(0f, bay.St.Yaw, 0f) * Vector3.forward;
+        return bay.Center + dir * (-PeMaxLength / 2f + before + len / 2f);
+    }
+
+    /// <summary>블록을 받을 선행탑재 칸: 모으는 중인 칸 먼저, 없으면 빈 칸</summary>
+    PeBay OpenBay()
+    {
+        foreach (var x in peBays) if (!x.Closed && x.Parts.Count > 0) return x;
+        foreach (var x in peBays) if (x.Parts.Count == 0 && x.Grand == null) return x;
+        return null;
+    }
+
+    /// <summary>
+    /// 야적장 → 선행탑재 반입대 (한 번에 하나). 떠날 때: 계획이 있으면 반출 시각(납기에 반입대 도착), 없으면 적치율이 shipOutAbove 이상일 때 가장 오래 둔 블록.
+    /// 칸에 남은 길이에 들어가는 블록을 먼저 고르고, 둘 이상 모였는데 맞는 블록이 없으면 그 칸은 닫고 붙이기 시작
+    /// </summary>
+    void SendToPreErection()
+    {
+        int sh = peShop;
+        if (peInbound || grandOnTransfer || transferBlock[sh] != null || transferIncoming[sh]) return;
+        var bay = OpenBay();
+        if (bay == null) return;
+        var tr = SiteRoutes.Shops[sh].Transfer;
+        float room = PeMaxLength - bay.SumL;
+        int pick = -1; bool pickFits = false;
+        for (int k = 0; k < slotBlock.Length; k++)
+        {
+            var c = slotBlock[k];
+            if (c == null || slotTaken[k]) continue;
+            bool ready = Plan != null
+                ? c.Due - Dist(SiteRoutes.YardSlots[k].Node, tr.Node) / loadedSpeed - shipOutMargin <= SimTime
+                : YardFill >= shipOutAbove;
+            if (!ready) continue;
+            bool fits = LengthOf(c) <= room + 0.01f;
+            bool better = pick < 0 || (fits && !pickFits)
+                || (fits == pickFits && (Plan != null ? c.Due < slotBlock[pick].Due : c.YardTime < slotBlock[pick].YardTime));
+            if (better) { pick = k; pickFits = fits; }
+        }
+        if (pick < 0) return;
+        if (!pickFits) { if (bay.Parts.Count >= 2) bay.Closed = true; return; }
+
+        var b = slotBlock[pick];
+        int slot = pick;
+        slotTaken[slot] = true;
+        peInbound = true;
+        bay.Parts.Add(b);
+        bay.SumL += LengthOf(b);
+        peTarget[b] = bay;
+        if (bay.Parts.Count >= 3 || (bay.Parts.Count == 2 && (LengthOf(bay.Parts[0]) > peShortLength || LengthOf(bay.Parts[1]) > peShortLength)))
+            bay.Closed = true;
+        b.State = "선행탑재로 반출 대기";
+        pending.Add(new Task
+        {
+            Block = b, From = SiteRoutes.YardSlots[slot], To = tr,
+            OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
+            OnDropped = () =>
+            {
+                transferBlock[sh] = b; peInbound = false; b.WaitSince = SimTime;
+                b.State = "반입대 · 크레인 대기";
+                ShippedOut++; Metrics.ShippedOut(SimTime, b.Due);   // 반출 = 야적장에서 선행탑재로 나감
+            },
+        });
+    }
+
+    /// <summary>반출대의 그랜드 블록 → 도크 (탑재)</summary>
+    void GrandToDock()
+    {
+        int sh = peShop;
+        if (!grandOnTransfer || transferTaken[sh] || transferBlock[sh] == null) return;
+        var g = transferBlock[sh];
+        transferTaken[sh] = true;
+        pending.Add(new Task
+        {
+            Block = g, From = SiteRoutes.Shops[sh].Transfer, To = null,
+            OnPicked = () => { transferBlock[sh] = null; transferTaken[sh] = false; grandOnTransfer = false; },
+            OnDropped = () => { GrandOut++; Blocks.Remove(g); Destroy(g.Go); },
+        });
+    }
+
+    /// <summary>다 모인 칸은 블록을 이어 붙인다 (peJoinTime). 붙이기 시작할 때 블록들을 그랜드 블록 오브젝트 하나로 묶음</summary>
+    void PreErection()
+    {
+        if (peBays == null) return;
+        foreach (var bay in peBays)
+        {
+            if (!bay.Closed || bay.Placed < bay.Parts.Count || bay.Progress >= 1f) continue;
+            if (bay.Grand == null) bay.Grand = MakeGrand(bay);
+            bay.Progress = Mathf.Min(1f, bay.Progress + dt / peJoinTime);
+            bay.Grand.State = bay.Progress < 1f ? $"선행탑재 용접 중 {bay.Progress:P0}" : "그랜드 블록 완성 · 크레인 대기";
+            if (bay.Progress >= 1f) GrandMade++;
+        }
+    }
+
+    SiteBlock MakeGrand(PeBay bay)
+    {
+        var go = new GameObject($"G-{nextGrand++:000}");
+        go.transform.SetParent(rig.Dynamic, false);
+        go.transform.SetPositionAndRotation(PartPos(bay, 0f, bay.SumL), Quaternion.Euler(0f, bay.St.Yaw, 0f));
+        var g = new SiteBlock { Id = go.name, Go = go };
+        foreach (var p in bay.Parts)
+        {
+            p.T.SetParent(go.transform, true);
+            g.Height = Mathf.Max(g.Height, p.Height);
+            g.Due = Mathf.Min(g.Due, p.Due);
+            Blocks.Remove(p);
+        }
+        Blocks.Add(g);
+        return g;
+    }
+
+    /// <summary>
+    /// 선행탑재 공정장 천장 크레인: 1) 완성된 그랜드 블록 → 반출대 (비어 있을 때) 2) 반입대 블록 → 정해진 정반 칸 자리.
+    /// 반입대와 반출대는 같은 자리(동문 안) 하나
+    /// </summary>
+    IEnumerator PeCraneLoop(int shop)
+    {
+        const float idleHook = 14f;
+        var crane = cranes[shop];
+        var tr = SiteRoutes.Shops[shop].Transfer;
+        while (true)
+        {
+            PeBay done = null;
+            foreach (var x in peBays) if (x.Grand != null && x.Progress >= 1f) { done = x; break; }
+            if (done != null && transferBlock[shop] == null && !peInbound)
+            {
+                transferIncoming[shop] = true;
+                var g = done.Grand;
+                crane.State = $"{g.Id} 집으러 감";
+                yield return CraneMove(crane, g.T.position.x, g.T.position.z);
+                yield return Hoist(crane, g.T.position.y + g.Height + 0.6f);
+                crane.Load = g;
+                done.Parts.Clear(); done.Placed = 0; done.Closed = false; done.SumL = 0f; done.Progress = 0f; done.Grand = null;
+                g.State = "크레인으로 운반 중";
+                crane.State = $"{g.Id} → 반출대";
+                yield return Hoist(crane, Mathf.Max(idleHook, SiteRoutes.StandTop + g.Height + 2f));
+                yield return CraneMove(crane, tr.Pos.x, tr.Pos.z);
+                yield return Hoist(crane, SiteRoutes.StandTop + g.Height + 0.6f);
+                crane.Load = null;
+                transferBlock[shop] = g;
+                grandOnTransfer = true;
+                transferTaken[shop] = false;
+                transferIncoming[shop] = false;
+                g.WaitSince = SimTime;
+                g.State = "반출대 · 도크로 운반 대기";
+                crane.State = "복귀";
+                yield return Hoist(crane, idleHook);
+                continue;
+            }
+            var b = transferBlock[shop];
+            if (b != null && !grandOnTransfer && peTarget.TryGetValue(b, out var bay))
+            {
+                transferIncoming[shop] = true;
+                crane.State = $"{b.Id} 집으러 감";
+                yield return CraneMove(crane, tr.Pos.x, tr.Pos.z);
+                yield return Hoist(crane, b.T.position.y + b.Height + 0.6f);
+                crane.Load = b;
+                transferBlock[shop] = null;
+                transferIncoming[shop] = false;
+                float before = 0f;
+                for (int i = 0; i < bay.Parts.Count && bay.Parts[i] != b; i++) before += LengthOf(bay.Parts[i]);
+                var dst = PartPos(bay, before, LengthOf(b));
+                b.State = "크레인으로 운반 중";
+                crane.State = $"{b.Id} → {bay.St.Name}";
+                yield return Hoist(crane, Mathf.Max(idleHook, SiteRoutes.StandTop + b.Height + 2f));
+                b.T.rotation = Quaternion.Euler(0f, bay.St.Yaw, 0f);   // 정반 길이 방향으로 맞춤
+                yield return CraneMove(crane, dst.x, dst.z);
+                yield return Hoist(crane, SiteRoutes.StandTop + b.Height + 0.6f);
+                crane.Load = null;
+                bay.Placed++;
+                peTarget.Remove(b);
+                b.State = $"선행탑재 {bay.St.Name} · " + (bay.Closed && bay.Placed == bay.Parts.Count ? "붙이기 시작" : "다음 블록 기다림");
+                crane.State = "복귀";
+                yield return Hoist(crane, idleHook);
+                continue;
+            }
+            crane.State = "대기";
+            yield return null;
         }
     }
 
@@ -587,6 +810,10 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float tempYardPenalty = 100000f;
     [Tooltip("처음부터 야적장에 블록을 채워 둘지 (끄면 모든 야적장이 빈 채로 시작, 2026-12-14). 바꾼 뒤 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard")]
     [SerializeField] bool startWithBlocks = false;
+    [Tooltip("선행탑재: 모인 블록을 이어 붙이는 시간 (시뮬레이션 초). TODO(팀 확정)")]
+    [SerializeField] float peJoinTime = 900f;
+    [Tooltip("선행탑재: 처음 두 블록이 모두 이 길이(m) 이하면 세 개까지 붙인다")]
+    [SerializeField] float peShortLength = 20f;
 
     /// <summary>블록 크기 등급과 칸이 있는 야적장의 등급이 다른 만큼 벌점 (ShipyardSiteLayout.YardSizeClass)</summary>
     float SizePenalty(SiteBlock b, int slot)
@@ -889,6 +1116,21 @@ public class ShipyardSim : MonoBehaviour
             {
                 int shop = SiteRoutes.Shops.FindIndex(x => x.Station == s);
                 if (shop < 0) break;
+                if (shop == peShop && peBays != null)
+                {
+                    foreach (var bay in peBays)
+                    {
+                        string parts = bay.Parts.Count == 0 ? "비어 있음" : string.Join(" + ", bay.Parts.ConvertAll(x => x.Id));
+                        string st = bay.Grand != null ? $"{bay.Grand.Id} {bay.Grand.State}"
+                            : bay.Parts.Count == 0 ? "" : bay.Closed ? $"블록 오는 중 ({bay.Placed}/{bay.Parts.Count})" : $"모으는 중 ({bay.Placed}개 놓음)";
+                        lines.Add($"{bay.St.Name} (정반): {parts}" + (st != "" ? $" · {st}" : ""));
+                    }
+                    if (shop < cranes.Count) lines.Add($"천장 크레인: {cranes[shop].State}");
+                    var pt = transferBlock[shop];
+                    lines.Add("반입·반출대: " + (pt != null ? $"{pt.Id} {pt.State}" : peInbound ? "야적장 블록 들어오는 중" : "비어 있음"));
+                    lines.Add($"그랜드 블록 완성 {GrandMade} · 도크로 {GrandOut} · 야적장에서 받은 블록 {ShippedOut}");
+                    break;
+                }
                 for (int i = 0; i < asmBlock.Length; i++)
                     if (SiteRoutes.AssemblyShop[i] == shop)
                         lines.Add($"{SiteRoutes.Assembly[i].Name} ({(SiteRoutes.Assembly[i].PinJig ? "핀 지그 · 곡블록" : "정반 · 평블록")}): "
@@ -897,7 +1139,7 @@ public class ShipyardSim : MonoBehaviour
                 if (shop < cranes.Count) lines.Add($"천장 크레인: {cranes[shop].State}");
                 var tb = transferBlock[shop];
                 lines.Add("반출대: " + (tb != null ? $"{tb.Id} {tb.State}" : transferIncoming[shop] ? "블록 들어오는 중" : "비어 있음"));
-                lines.Add($"조립 시작 누계 (두 공장) {Made}");
+                lines.Add($"조립 시작 누계 {Made}");
                 if (s.Fabrication)
                 {
                     if (rig.Forklifts != null)
@@ -923,7 +1165,7 @@ public class ShipyardSim : MonoBehaviour
                 break;
             }
             case SiteRole.Dock:
-                lines.Add($"탑재(반출) 누계 {ShippedOut}");
+                lines.Add(peShop >= 0 ? $"탑재 누계: 그랜드 블록 {GrandOut}개" : $"탑재(반출) 누계 {ShippedOut}");
                 foreach (var t in rig.Transporters) lines.Add($"트랜스포터 {t.Name}: {t.State}");
                 break;
         }

@@ -97,7 +97,8 @@ public class SiteShop
 /// <summary>
 /// 블록이 오가는 자리와 길 (ShipyardSiteLayout 좌표에 맞춤, 2026-12-14 배치도 기준). 빌더는 여기 받침대 위치에 받침대를 짓고, 시뮬레이션은 이 그래프로 길을 찾는다.
 ///
-///   조립 공장 2곳 (대조립 칸 2개씩, 크레인 전용) → 반출대 TR_ASM-W · TR_ASM-E (동문 안) → 도장 셀 C1 ~ C4 (남문 → 북문)
+///   동쪽 조립 공장 (대조립 칸 2개, 크레인 전용) → 반출대 TR_ASM-E (동문 안) → 도장 셀 C1 ~ C4 (남문 → 북문)
+///   선행탑재 공정장 (서쪽, 칸 2개) ← 반입·반출대 TR_PE: 야적장 블록이 들어오고 그랜드 블록이 도크로 나감 (2026-12-14)
 ///   → 야적장 3곳 (W · E1 · E2) 칸 → 도크 OUT (탑재로 반출)
 ///   트랜스포터 대기 자리 P1 ~ P5 (큰길 남쪽)
 ///
@@ -162,7 +163,7 @@ public static class SiteRoutes
         {
             if (s.Role != SiteRole.Assembly) continue;
             var shop = new SiteShop { Station = s };
-            shop.Transfer = new SiteStand { Name = $"반출대 ({s.Name})", Node = "TR_" + s.Code, Pos = new Vector3(s.Area.xMax - 12f, 0f, s.TransferZ), Yaw = -90f };
+            shop.Transfer = new SiteStand { Name = s.PreErection ? $"반입·반출대 ({s.Name})" : $"반출대 ({s.Name})", Node = "TR_" + s.Code, Pos = new Vector3(s.Area.xMax - 12f, 0f, s.TransferZ), Yaw = -90f };
             float roadX = RoadEastOf(s.Area.xMax);
             RoadNode("R_" + shop.Transfer.Node, roadX, s.TransferZ);
             g.Node(shop.Transfer.Node, shop.Transfer.Pos.x, shop.Transfer.Pos.z, endpointOnly: true);
@@ -170,7 +171,7 @@ public static class SiteRoutes
             for (int k = 0; k < s.AssemblyZ.Length; k++)
             {
                 // 블록 방향 = 반출대 방향(−90°)이라 크레인이 돌리지 않고 옮긴다
-                var st = new SiteStand { Name = $"{s.Name} 조립 {k + 1}", Pos = new Vector3(s.AssemblyX, 0f, s.AssemblyZ[k]), Yaw = -90f, PinJig = k == 1 };
+                var st = new SiteStand { Name = $"{s.Name} 조립 {k + 1}", Pos = new Vector3(s.AssemblyX, 0f, s.AssemblyZ[k]), Yaw = -90f, PinJig = k == 1 && !s.PreErection };
                 shop.Assembly.Add(st);
                 Assembly.Add(st);
                 AssemblyShop.Add(Shops.Count);

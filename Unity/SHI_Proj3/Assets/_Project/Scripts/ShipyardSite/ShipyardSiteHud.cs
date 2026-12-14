@@ -293,6 +293,8 @@ public class ShipyardSiteHud : MonoBehaviour
             // 1인칭에서는 공정 이름표가 벽·지붕 너머로 비쳐 헷갈리므로 안 그린다 (오른쪽 패널이 지금 공정을 알려 줌)
             Vector3 top = s.Center + Vector3.up * (s.Height + 10f);
             if (!IsFirstPerson) Tag(top, $"{s.No}  {s.Name}", label, 2000f);
+            if (!IsFirstPerson && s.Role == SiteRole.Yard)   // 야적장 가로 × 세로 · 넓이 (2026-12-14 사용자 요청)
+                Tag(s.Center + Vector3.up * (s.Height + 3f), $"가로 {s.Area.width:0} m × 세로 {s.Area.height:0} m · {s.Area.width * s.Area.height:N0} m²", subLabel, 2000f);
             foreach (var sub in s.SubAreas)
                 Tag(new Vector3(sub.At.x, 4f, sub.At.y), sub.Name, subLabel, subLabelDistance);
         }

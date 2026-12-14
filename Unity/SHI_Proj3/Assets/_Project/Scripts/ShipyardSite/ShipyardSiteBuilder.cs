@@ -694,7 +694,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         var shop = SiteRoutes.Shops.Find(x => x.Station == s);
         foreach (var st in shop.Assembly)
         {
-            if (st.PinJig) PinJigBed(g, st); else Platen(g, st);
+            if (st.PinJig) PinJigBed(g, st); else Platen(g, st, s.PreErection);
             float z = st.Pos.z;
             Box(g, "Scaffold", new Vector3(st.Pos.x, 3f, z + (z < s.TransferZ ? -11f : 11f)), new Vector3(16f, 6f, 1.2f), Yellow, collider: false);
         }
@@ -704,10 +704,10 @@ public class ShipyardSiteBuilder : MonoBehaviour
     /// <summary>
     /// 평블록 조립 칸: 평평한 정반 (강판 바닥, 윗면 StandTop). 블록 최대 크기(길이 × 폭) + 1 m씩
     /// </summary>
-    void Platen(Transform g, SiteStand st)
+    void Platen(Transform g, SiteStand st, bool preErection = false)
     {
         var q = Quaternion.Euler(0f, st.Yaw, 0f);
-        float L = BlockCatalog.MaxLength + 2f, B = BlockCatalog.MaxWidth + 2f, top = SiteRoutes.StandTop;
+        float L = (preErection ? 2f * BlockCatalog.MaxLength : BlockCatalog.MaxLength) + 2f, B =BlockCatalog.MaxWidth + 2f, top = SiteRoutes.StandTop;
         var bed = Box(g, "Platen", st.Pos + Vector3.up * (top - 0.15f), new Vector3(B, 0.3f, L), JigSteel);
         bed.transform.rotation = q;
         // 정반 밑 받침 기둥 (폭 3 × 길이 5)

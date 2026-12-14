@@ -60,6 +60,7 @@ public class SiteStation
     public float[] AssemblyZ = new float[0];   // 대조립 칸 z
     public float AssemblyX;      // 대조립 칸 x
     public Rect CraneBay;        // 움직이는 천장 크레인이 다니는 범위 (x, z)
+    public bool PreErection;     // 선행탑재 공정장: 블록을 만들지 않고 야적장 블록을 이어 붙여 그랜드 블록으로 (2026-12-14)
     public bool Fabrication;     // 강재 야적·절단·소조립 베이까지 있는 공장 (지게차 2대가 일함)
     public Rect SteelBay, CutBay, SubBay;
 
@@ -144,12 +145,12 @@ public static class ShipyardSiteLayout
     {
         new SiteStation
         {
-            No = 1, Name = "서쪽 조립 공장", Code = "ASM-W", Kind = SiteKind.Building, Role = SiteRole.Assembly, Area = R(-280f, 194f, -166f, 268f), Height = 28f,
+            No = 1, Name = "선행탑재 공정장", Code = "PE", Kind = SiteKind.Building, Role = SiteRole.Assembly, PreErection = true, Area = R(-280f, 194f, -166f, 268f), Height = 28f,
             Doors = new[] { new SiteDoor('E', 231f, 24f, 24f), new SiteDoor('S', -223f, 8f, 6f) },
-            TransferZ = 231f, AssemblyX = -215f, AssemblyZ = new[] { 212f, 250f }, CraneBay = R(-238f, 198f, -172f, 264f), SubBay = R(-280f, 194f, -240f, 268f),
-            SubAreas = new[] { new SiteSubArea("소·중조립", -260f, 231f), new SiteSubArea("대조립", -205f, 231f) },
-            Desc = "대조립: 부재·패널을 합쳐 길이 12 ~ 20 m, 무게 수백 t의 블록을 완성한다. 천장 크레인이 다 된 블록을 동문 반출대로 옮긴다. 초록 슬레이트 지붕.",
-            Input = "패널·중조립품", Output = "블록 (동문 → 도크 옆 길)",
+            TransferZ = 231f, AssemblyX = -205f, AssemblyZ = new[] { 212f, 250f }, CraneBay = R(-238f, 198f, -172f, 264f), SubBay = R(-280f, 194f, -240f, 268f),
+            SubAreas = new[] { new SiteSubArea("자재·의장품", -260f, 231f), new SiteSubArea("선행탑재 (그랜드 블록)", -205f, 231f) },
+            Desc = "선행탑재(PE): 야적장 블록 2개(작은 블록이면 3개)를 천장 크레인으로 나란히 놓고 이어 붙여 그랜드 블록을 만든다. 다 붙인 그랜드 블록은 동문 반입·반출대에서 트랜스포터로 도크에 올린다(탑재). 2026-12-14 서쪽 조립 공장을 바꿈.",
+            Input = "야적장 블록 (동문 반입대)", Output = "그랜드 블록 → 도크 (탑재)",
             WalkPoint = new Vector3(-150f, 0f, 231f), WalkYaw = -90f,
         },
         new SiteStation
@@ -204,7 +205,7 @@ public static class ShipyardSiteLayout
         {
             No = 7, Name = "도크", Code = "DOCK", Kind = SiteKind.Open, Role = SiteRole.Dock, Area = DockApron,
             Desc = "건조 도크: 바닥을 판 독 안에서 블록을 이어 붙여 배를 만든다(탑재). 골리앗 크레인이 도크 옆에 온 블록을 들어 올린다. 바다 쪽 끝에 갑문.",
-            Input = "야적장 블록 (탑재 순서)", Output = "선체",
+            Input = "그랜드 블록 (선행탑재 공정장에서)", Output = "선체",
             WalkPoint = new Vector3(-40f, 0f, 280f), WalkYaw = -90f,
         },
         // 2026-12-14 사용자 요청: 큰길 남쪽 빈 땅(예전 블록 견본 · 트랜스포터 대기 자리)을 임시 야적장으로. 정규 야적장 3곳이 꽉 찼을 때만 씀
@@ -236,16 +237,19 @@ public static class ShipyardSiteLayout
         }
     }
 
-    /// <summary>블록이 흐르는 길 (위에서 본 x, z). 조립 → 도장 → 야적장 → 도크</summary>
+    /// <summary>
+    /// 블록이 흐르는 길 (위에서 본 x, z). 조립(동쪽 공장) → 도장 → 야적장 → 선행탑재 공정장(서쪽)
+    /// 2026-12-14 사용자 요청: 야적장 → 도크 화살표 뺌, 서쪽 조립 공장 → 도장 화살표 뺌(선행탑재 공정장이 됨), 야적장 → 선행탑재 추가
+    /// </summary>
     public static readonly Vector2[][] FlowPaths =
     {
-        new Vector2[] { new(-240f, 231f), new(DockWestX, 231f), new(DockWestX, MainZ), new(DockEastX, MainZ), new(DockEastX, EastInnerZ), new(116f, EastInnerZ), new(116f, 334f) },
         new Vector2[] { new(30f, 235f), new(YardE2WestX, 235f), new(YardE2WestX, EastInnerZ), new(212f, EastInnerZ), new(212f, 334f) },
         new Vector2[] { new(164f, 334f), new(164f, ShoreZ), new(-276f, ShoreZ), new(-276f, 334f) },
         new Vector2[] { new(-170f, ShoreZ), new(-170f, 334f) },
         new Vector2[] { new(-24f, ShoreZ), new(-24f, 334f) },
         new Vector2[] { new(164f, ShoreZ), new(324f, ShoreZ), new(324f, 300f) },
-        new Vector2[] { new(DockEastX, 330f), new(DockEastX, 280f), new(-56f, 280f) },
+        new Vector2[] { new(-170f, 300f), new(-170f, WestInnerZ), new(DockWestX, WestInnerZ), new(DockWestX, 231f), new(-160f, 231f) },   // 서쪽 야적장 → 선행탑재
+        new Vector2[] { new(-160f, 225f), new(DockWestX + 6f, 225f), new(DockWestX + 6f, MainZ + 6f), new(DockEastX - 6f, MainZ + 6f), new(DockEastX - 6f, 270f) },   // 선행탑재 → 도크 (그랜드 블록 탑재)
     };
 
     public static Rect R(float x0, float z0, float x1, float z1) => Rect.MinMaxRect(x0, z0, x1, z1);
