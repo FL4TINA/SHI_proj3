@@ -31,7 +31,8 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 - **블록 전시**(`BlockShowcase`): 30종을 원래 크기로, 폭 넓은 순서로 줄 채움 6줄 (x −56 ~ 62, z 17 ~ 124)
 - **자전거·오토바이 주차장**: 하늘색 지붕(위에서 물처럼 보임) → 회색 캐노피 두 줄 (한쪽 자전거·거치대, 한쪽 오토바이·흰 칸 선), 아스팔트 바닥, 통로 점선, HUD 이름표 「자전거·오토바이 주차장」
 - 다시 실행: Bake Scene → `SHI/Shipyard Blocks/Put Blocks In Stockyard`(blockModels를 RB로 채움) → Fence Stockyard → Place Showcase → Fleet Place In Shipyard Site
-- 확인 (Play, 300×): 1일차 10:39에 조립 19 · 도장 11 · 반출 10, 적치 30 / 31칸, 콘솔 오류 0. 웹 빌드는 아직 안 함
+- 확인 (Play, 300×): 1일차 10:39에 조립 19 · 도장 11 · 반출 10, 적치 30 / 31칸, 콘솔 오류 0. 웹 빌드 · 데모 배포함 (데모 커밋 `72d2830`, `4dac1c7`)
+- **배포 주의**: 빌드를 복사하면 `shipyard/index.html`이 Unity 템플릿으로 덮이므로 loader · data · framework · wasm 주소 뒤에 `?v=<시각>`을 매번 다시 붙인다. 안 붙이면 이전 빌드를 캐시한 브라우저(Pages max-age 600)가 옛 파일과 새 파일을 섞어 시작할 때 `memory access out of bounds … callMain`으로 멈춤 (2026-12-14 겪음)
 
 ### F — 실제 야드 배치도대로 다시 짬 (2026-12-14)
 
