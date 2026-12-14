@@ -12,14 +12,15 @@ using UnityEngine;
 public class ShipyardBlockImport : AssetPostprocessor
 {
     public const string ModelFolder = "Assets/_Project/Art/ShipyardBlocks/ModelsRB/";
-    public const string LegacyFolder = "Assets/_Project/Art/ShipyardBlocks/Models/";   // 옛 블록 14종 (Blk_*, 2026-12-14부터 RB와 같이 씀. 전시는 RB만)
+    public const string LegacyFolder = "Assets/_Project/Art/ShipyardBlocks/Models/";   // 옛 블록 14종 (Blk_*, 2026-12-14부터 RB와 같이 씀. 전시도 같이)
     const string SiteScenePath = "Assets/_Project/Scenes/ShipyardSite.unity";
     const string RootName = "BlockShowcase";
     const string FontPath = "Assets/_Project/Art/Fonts/Pretendard-SemiBold.otf";
     const string PadMatPath = "Assets/_Project/Art/ShipyardBlocks/M_BlockShowcasePad.mat";
 
-    // 큰길 남쪽 빈 땅: 큰 건물(x −58까지)과 식당(x 66부터) 사이, 남쪽 도로(z 14까지)와 트랜스포터 대기 자리(z 130부터) 사이 (2026-12-14)
-    const float XMin = -56f, XMax = 62f, ZMin = 17f, ZMax = 126f;
+    // 조선소 남쪽 밖, 회사별 장비 전시(FleetPark, x −225 ~ −65 · z −205 ~ −75) 오른쪽(동쪽) (2026-12-14 사용자 요청: 44종 모두)
+    const float XMin = -50f, XMax = 110f, ZMin = -205f, ZMax = -62f;
+    const float GroupGap = 6f;   // 묶음 사이 m
     const float Gap = 3f, LabelRow = 4f;   // 블록 사이 m, 줄 앞 이름 칸 m
 
     void OnPreprocessModel()
@@ -50,21 +51,38 @@ public class ShipyardBlockImport : AssetPostprocessor
         foreach (var r in scene.GetRootGameObjects())
             if (r.name == RootName) Object.DestroyImmediate(r);
 
-        var models = AssetDatabase.FindAssets("t:Model", new[] { ModelFolder.TrimEnd('/') })
-            .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).ToList();
-        if (models.Count == 0) { Debug.LogError("BlockShowcase: FBX가 없음 " + ModelFolder); return; }
-
         var root = new GameObject(RootName).transform;
-        var pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        pad.name = "Pad";
-        pad.transform.SetParent(root, false);
-        pad.transform.localScale = new Vector3(XMax - XMin + 4f, 0.06f, ZMax - ZMin + 2f);
-        pad.transform.position = new Vector3((XMin + XMax) / 2f, 0.03f, (ZMin + ZMax) / 2f);
-        Object.DestroyImmediate(pad.GetComponent<Collider>());
-        pad.GetComponent<Renderer>().sharedMaterial = PadMaterial();
-        Label($"블록 종류 {models.Count} (RB, 원래 크기)", new Vector3(XMin, 0.1f, ZMin + 0.5f), 3.0f, root, TextAnchor.LowerLeft);
+        // 두 묶음: 팀 RB 30종 → 그 위(북쪽)에 옛 블록 14종. 묶음마다 바닥 띠 + 제목
+        float z = ZMin;
+        int placed = 0;
+        foreach (var (folder, title) in new[] { (ModelFolder, "팀 RB 블록 30종"), (LegacyFolder, "옛 Blender 블록 14종") })
+        {
+            var models = AssetDatabase.FindAssets("t:Model", new[] { folder.TrimEnd('/') })
+                .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).ToList();
+            if (models.Count == 0) { Debug.LogError("BlockShowcase: FBX가 없음 " + folder); continue; }
+            float z0 = z;
+            int n = PlaceGroup(models, root, ref z);
+            var pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pad.name = "Pad";
+            pad.transform.SetParent(root, false);
+            pad.transform.localScale = new Vector3(XMax - XMin + 4f, 0.06f, z - z0 + 2f);
+            pad.transform.position = new Vector3((XMin + XMax) / 2f, 0.03f, (z0 + z) / 2f);
+            Object.DestroyImmediate(pad.GetComponent<Collider>());
+            pad.GetComponent<Renderer>().sharedMaterial = PadMaterial();
+            Label($"{title} (원래 크기·자세)", new Vector3(XMin, 0.1f, z0 + 0.5f), 3.0f, root, TextAnchor.LowerLeft);
+            placed += n;
+            z += GroupGap;
+        }
+        if (z - GroupGap > ZMax) Debug.LogWarning($"BlockShowcase: 북쪽 끝이 구역 밖으로 나감 ({z - GroupGap:F1} > {ZMax})");
 
-        // 줄 나누기: 폭 큰 순서, 들어가는 첫 줄에
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"BlockShowcase: 블록 {placed}종 배치 (x {XMin} ~ {XMax}, z {ZMin} ~ {z - GroupGap:F0}), {SiteScenePath} 저장");
+    }
+
+    /// <summary>블록 묶음 하나를 z부터 북쪽으로 줄 나눠 놓는다 (폭 큰 순서로 들어가는 첫 줄에). z는 묶음 끝으로 옮겨짐</summary>
+    static int PlaceGroup(System.Collections.Generic.List<string> models, Transform root, ref float z)
+    {
         var items = models.Select(p => (path: p, go: AssetDatabase.LoadAssetAtPath<GameObject>(p)))
             .Select(m => (m.path, m.go, b: AssetBounds(m.go))).OrderByDescending(m => m.b.size.z).ThenByDescending(m => m.b.size.x).ToList();
         var rows = new System.Collections.Generic.List<System.Collections.Generic.List<(string path, GameObject go, Bounds b)>>();
@@ -77,7 +95,7 @@ public class ShipyardBlockImport : AssetPostprocessor
             used[r] += m.b.size.x + Gap;
         }
 
-        float rowZ = ZMin + LabelRow, rowDepth = 0f;
+        float rowZ = z + LabelRow + 3f, rowDepth = 0f;   // 앞 3 m는 묶음 제목
         int placed = 0;
         for (int r = 0; r < rows.Count; r++)
         {
@@ -86,22 +104,22 @@ public class ShipyardBlockImport : AssetPostprocessor
             float x = XMin;
             foreach (var m in rows[r].OrderBy(m => m.path))
             {
-                var id = Path.GetFileNameWithoutExtension(m.path);
+                var name = Path.GetFileNameWithoutExtension(m.path);
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(m.go, root);
                 go.transform.position = new Vector3(x - m.b.min.x, -m.b.min.y, rowZ - m.b.min.z);
                 float cx = x + m.b.size.x / 2f;
-                int sid = int.TryParse(id.Substring(2, 2), out var n) ? n : 0;
+                // 모양 번호: RB01_… → 1, Blk_01_… → 101 (BlockCatalog 번호)
+                int sid = name.StartsWith("RB") && int.TryParse(name.Substring(2, 2), out var a) ? a
+                    : name.StartsWith("Blk_") && int.TryParse(name.Substring(4, 2), out var o) ? 100 + o : 0;
                 var shape = BlockCatalog.Shapes.FirstOrDefault(sh => sh.Id == sid);
-                Label($"RB{sid:00} {(shape != null ? shape.Name : id)}", new Vector3(cx, 0.1f, rowZ - 0.6f), 1.4f, root, TextAnchor.UpperCenter);
+                string code = sid > 100 ? $"#{sid}" : $"RB{sid:00}";
+                Label($"{code} {(shape != null ? shape.Name : name)}" + (shape != null && shape.Curved ? " · 곡" : ""), new Vector3(cx, 0.1f, rowZ - 0.6f), 1.4f, root, TextAnchor.UpperCenter);
                 x += m.b.size.x + Gap;
                 placed++;
             }
         }
-        if (rowZ + rowDepth > ZMax) Debug.LogWarning($"BlockShowcase: 마지막 줄이 구역 밖으로 나감 ({rowZ + rowDepth:F1} > {ZMax})");
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
-        Debug.Log($"BlockShowcase: 블록 {placed}종 배치, {SiteScenePath} 저장");
+        z = rowZ + rowDepth;
+        return placed;
     }
 
     /// <summary>
