@@ -232,6 +232,7 @@ public class ShipyardSim : MonoBehaviour
     /// </summary>
     public void SpawnInitialYard(ShipyardSiteBuilder.SiteRig r)
     {
+        if (!startWithBlocks) return;   // 2026-12-14 사용자 요청: 모든 야적장을 빈 채로 시작
         if (blockModels == null || blockModels.Length == 0) return;
         int ny = SiteRoutes.YardSlots.Count;
         var pick = new System.Random(seed + 101);
@@ -584,6 +585,8 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float sizeMismatchPenalty = 1000f;
     [Tooltip("임시 야적장 칸 벌점 (거리 m). 아주 크게 → 정규 야적장 3곳이 모두 찼을 때만 씀")]
     [SerializeField] float tempYardPenalty = 100000f;
+    [Tooltip("처음부터 야적장에 블록을 채워 둘지 (끄면 모든 야적장이 빈 채로 시작, 2026-12-14). 바꾼 뒤 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard")]
+    [SerializeField] bool startWithBlocks = false;
 
     /// <summary>블록 크기 등급과 칸이 있는 야적장의 등급이 다른 만큼 벌점 (ShipyardSiteLayout.YardSizeClass)</summary>
     float SizePenalty(SiteBlock b, int slot)

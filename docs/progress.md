@@ -25,6 +25,8 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
   - 확인 (Play 300×, 4.6시간): 처음에 정규 칸이 꽉 차 있어 첫 도장 블록부터 임시 야적장으로 감, 정규 27/31 · 임시 8/12, 반목·잭 위에 놓임, 오류 0
 - **트랜스포터 대기 자리**: 큰길 남쪽 z 133 → 남쪽 도로 남쪽 z −9 (x 14 ~ 70 그대로, `SiteRoutes`)
 - **드론 스테이션**: (58, 0, 141) → (90, 0, 141) (임시 야적장 동쪽 통로 x 60을 비킴, `DroneSetup.ShipyardDockPos`, 메뉴 `SHI/Drone/3 Place In Shipyard Site`)
+- **모든 야적장을 빈 채로 시작** (같은 날 사용자 요청): `ShipyardSim.startWithBlocks = false` → `SpawnInitialYard`가 아무것도 안 놓음, Put Blocks In Stockyard로 장면의 처음 블록을 지움. 다시 채우려면 인스펙터에서 켜고 같은 메뉴. 확인 (Play 300×, 3.7시간): 정규 22 · 임시 0, 오류 0
+- 야적장 면적 (사각형 그대로): 서쪽 W 114 × 84 = 9,576 m² (8칸) · 동쪽 1 E1 112 × 84 = 9,408 m² (8칸) · 동쪽 2 E2 82 × 210 = 17,220 m² (15칸) · 임시 T 96 × 112 = 10,752 m² (12칸) → 합 46,956 m², 43칸. 칸 하나 20 × 32 m = 640 m² (칸 합 27,520 m², 나머지는 통로 8 m · 가장자리)
 - 다시 실행: Bake Scene → Put Blocks In Stockyard → Place Showcase → Fleet Place → Drone 3 Place → Bake Bottom Profiles
 
 ### I — 핀 지그 · 반목 · 서포트/스크류 잭 (2026-12-14)
