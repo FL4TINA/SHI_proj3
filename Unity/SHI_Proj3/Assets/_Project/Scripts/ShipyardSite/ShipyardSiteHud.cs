@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// 가상 조선소 화면 (IMGUI, 한글은 UiFont):
 ///  - 공정 이름표: 공장 위 공중에 번호 + 이름, 가까우면 공장 안 구역(절단·가공 등) 이름표도
-///  - 왼쪽 버튼 / 숫자키: 0 전체 보기, 1 ~ 3 공정으로 이동 (오빗이면 날아가고, 1인칭이면 그 공정 앞으로 순간이동)
+///  - 왼쪽 버튼 / 숫자키: 0 전체 보기, 1 ~ 7 공정으로 이동 (오빗이면 날아가고, 1인칭이면 그 공정 앞으로 순간이동)
 ///  - 오른쪽 패널: 고른 공정(1인칭이면 지금 서 있는 공정)의 설명·입력·출력과 공정 흐름
 ///  - 지붕: 1인칭에서는 보이고, 오빗에서는 숨겨 공장 안이 보이게 (R로 바꿈)
 ///  - 날씨 버튼 (W로 차례로 바꿈): 맑음·흐림·비·안개·눈, 달력 = 날짜마다 거제 실제 기록 (SiteWeather). 비·눈이면 공정 정지
@@ -25,7 +25,7 @@ public class ShipyardSiteHud : MonoBehaviour
     [Header("전체 보기 (남쪽 위에서 북쪽 바다를 보며)")]
     [SerializeField] Vector3 overviewLook = new(35f, 0f, 190f);
     [SerializeField, Range(10f, 85f)] float overviewPitch = 50f;
-    [SerializeField] float overviewDistance = 760f;
+    [SerializeField] float overviewDistance = 640f;
 
     [Header("공정 보기")]
     [SerializeField, Range(10f, 85f)] float stationPitch = 42f;
@@ -186,8 +186,8 @@ public class ShipyardSiteHud : MonoBehaviour
 
         if (!HudPanels.On(PHelp)) return;
         string help = IsFirstPerson
-            ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 3 공정으로 순간이동"
-            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 3 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면 켜고 끄기";
+            ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 7 공정으로 순간이동"
+            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 7 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면 켜고 끄기";
         GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
     }
 

@@ -20,7 +20,7 @@ public class ShipyardBlockImport : AssetPostprocessor
     const string PadMatPath = "Assets/_Project/Art/ShipyardBlocks/M_BlockShowcasePad.mat";
 
     // 적치장(x −60 ~ 200) 동쪽 빈 땅, 큰길 북쪽 ~ 안벽 도로 남쪽
-    const float XMin = 203f, XMax = 257f, ZMin = 147f, ZMax = 276f;
+    const float XMin = -54f, XMax = 0f, ZMin = 16f, ZMax = 145f;   // 큰길 남쪽, 큰 건물과 트랜스포터 대기 자리 사이 (2026-12-14 배치)
     const int PerRow = 3;
 
     static readonly (string kind, string label)[] Labels =

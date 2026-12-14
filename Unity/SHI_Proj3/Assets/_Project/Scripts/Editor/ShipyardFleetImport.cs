@@ -116,18 +116,18 @@ public class ShipyardFleetImport : AssetPostprocessor
     const string SiteScenePath = "Assets/_Project/Scenes/ShipyardSite.unity";
     const string ParkRootName = "FleetPark";
 
-    // 회사마다: 소형 장비 구역(적치장 서쪽 빈 땅, x −225 ~ −65), 구역 바닥 색
+    // 회사마다: 소형 장비 구역(조선소 남쪽 울타리 밖 땅, x −225 ~ −65), 구역 바닥 색 (2026-12-14 배치를 바꾸며 부지 밖으로 옮김)
     static readonly (string prefix, string label, float zMin, float zMax, Color pad)[] ParkBands =
     {
-        ("hd_",  "HD Hyundai Heavy (Ulsan)", 145f, 185f, new Color(0.47f, 0.50f, 0.55f)),   // 2줄
-        ("shi_", "Samsung Heavy (Geoje)",    187f, 237f, new Color(0.45f, 0.53f, 0.50f)),   // 3줄
-        ("hw_",  "Hanwha Ocean (Geoje)",     239f, 275f, new Color(0.55f, 0.51f, 0.46f)),   // 1줄
+        ("hd_",  "HD Hyundai Heavy (Ulsan)", -205f, -165f, new Color(0.47f, 0.50f, 0.55f)),   // 2줄
+        ("shi_", "Samsung Heavy (Geoje)",    -163f, -113f, new Color(0.45f, 0.53f, 0.50f)),   // 3줄
+        ("hw_",  "Hanwha Ocean (Geoje)",     -111f, -75f, new Color(0.55f, 0.51f, 0.46f)),   // 1줄
     };
     const float ParkXMin = -225f, ParkXMax = -65f;
 
     /// <summary>
     /// ShipyardSite 장면을 열고 장비 39개를 회사별로 둔다 (루트 FleetPark, 다시 누르면 새로 만듦).
-    ///  - 트랜스포터·SPMT·지게차·스키드 로더·받침대: 블록 적치장 서쪽 빈 땅, 회사마다 띠 하나(바닥 색·이름표)
+    ///  - 트랜스포터·SPMT·지게차·스키드 로더·받침대: 조선소 남쪽 울타리 밖, 회사마다 띠 하나(바닥 색·이름표)
     ///  - 해상 크레인: 안벽 북쪽 바다, 서쪽으로 회사 순서대로
     ///  - 골리앗 크레인(폭 약 200 m): 부지 서쪽 바깥 땅, 회사 순서대로
     /// 시뮬레이션(ShipyardSim)과는 상관없는 전시용 정적 오브젝트다.
@@ -144,9 +144,9 @@ public class ShipyardFleetImport : AssetPostprocessor
             .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p).ToList();
         var park = new GameObject(ParkRootName);
         int placed = 0;
-        float seaX = -30f;                                         // 해상 크레인: 여기서 서쪽(−x)으로
-        float goliathZ = 280f;                                     // 골리앗: 북쪽에서 남쪽(−z)으로
-        const float goliathX = -250f;                              // 골리앗 동쪽 끝 (부지 서쪽 경계 −230 바깥)
+        float seaX = -260f;                                        // 해상 크레인: 서쪽 LNG선 너머에서 서쪽(−x)으로
+        float goliathZ = 380f;                                     // 골리앗: 북쪽에서 남쪽(−z)으로
+        const float goliathX = -330f;                              // 골리앗 동쪽 끝 (부지 서쪽 경계 −310 바깥)
 
         foreach (var (prefix, label, zMin, zMax, pad) in ParkBands)
         {

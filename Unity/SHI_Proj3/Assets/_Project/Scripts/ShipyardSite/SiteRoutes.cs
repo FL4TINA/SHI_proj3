@@ -147,7 +147,7 @@ public static class SiteRoutes
             }
 
         // 2) 트랜스포터 대기 자리: 큰길 남쪽, 큰길을 바라봄
-        float[] parkX = { 8f, 22f, 36f };
+        float[] parkX = { 14f, 28f, 42f };
         for (int i = 0; i < 3; i++)
         {
             RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.MainZ);

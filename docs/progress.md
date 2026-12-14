@@ -13,7 +13,20 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 ## 1. 가상 조선소 (지금 작업)
 
-단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → **E 적치장 점검 드론(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+
+### F — 실제 야드 배치도대로 다시 짬 (2026-12-14)
+
+사용자가 실제 야드를 보고 손으로 그린 배치도를 1 px ≈ 0.4 m로 옮김 (전체 약 700 × 460 m, 북쪽이 바다). 기준 표는 `ShipyardSiteLayout.cs` 한 곳. TODO(팀 확정): 축척 없는 그림이라 치수는 모두 추정
+
+- **공정 7개** (`SiteStation.Role`): 1 서쪽 조립 공장 · 2 동쪽 조립 공장(강재·절단·소조립·대조립 베이, 지게차 2대) → 3 도장 공장(셀 4개, 남문으로 들어가 북문으로 나감) → 4 서쪽 야적장 · 5 동쪽 야적장 1 · 6 동쪽 야적장 2 → 7 도크(탑재). 공장 지붕은 초록 슬레이트색. 숫자키 1 ~ 7
+- **그 밖**: 도크(구덩이 깊이 12 m · 갑문 · 짓는 중인 선체 · 골리앗 크레인), 도크 양옆 길은 차선 구분선(점선 두 줄 + 양끝 실선), 자전거 주차장 3곳, 큰 건물(용도 모름) · 식당 · 본관(이름표만), 남동쪽 검문소, 바다에 LNG선 3척 + 안벽(부두) 하나
+- **길 그래프** (`SiteRoutes`): 도로 표(`SiteRoad`)의 교차점 + 받침대 · 통로가 닿는 점을 노드로 만들어 도로마다 차례로 잇는다. 조립 공장마다 반출대(`SiteShop`), 반출은 도크 동쪽 가장자리 OUT. 야적장은 같은 칸 생성기를 3곳에 (칸 22 × 18 m, 통로 8 m, 높이에 맞춰 줄 수 최대) → W 15 · E1 15 · E2 24 = **54칸**
+- **시뮬레이션** (`ShipyardSim`): 천장 크레인 · 반출대가 공장마다 (`Rig.Cranes`), 반출대 → 셀은 오래 기다린 공장부터. 공정 패널 상태 줄은 `StationStatus(SiteStation)`
+- 지게차 자리(`SiteForkRoutes`)는 동쪽 조립 공장 베이 사각형에서 계산. 드론 촬영 구역 = 야적장 3곳을 덮는 사각형(`YardBounds`: 줄 8개, 432장, 5.2 km). 울타리는 야적장마다 (출입구 12개). 블록 전시(`BlockShowcase`)는 큰길 남쪽(x −54 ~ 0), 장비 전시(`FleetPark`)는 남쪽 울타리 밖 · 해상 크레인은 서쪽 LNG선 너머로 옮김
+- 다시 실행한 메뉴 (순서): `Tools/Shipyard Site/Bake Scene` → `SHI/Shipyard Fleet/Use SHI Equipment In Site` → `SHI/Shipyard Blocks/Refill Stockyard` → `SHI/Shipyard Site/Fence Stockyard` → `SHI/Shipyard Blocks/Place Showcase In Shipyard Site` → `SHI/Shipyard Fleet/Place In Shipyard Site`. 그 뒤 장면의 Player 위치 · 카메라 · HUD 전체 보기 값(바라보는 점 (35, 0, 190), 거리 640)을 직접 맞춤
+- 확인 (Play, 300×): 1시간 남짓에 조립 12 · 도장 6 · 반출 2, 두 공장 · 셀 4개 · 야적장 3곳 · 도크까지 모든 길 이어짐(길 없음 0). 처음 적치장이 꽉 차 있어 반출로 칸이 빌 때까지 셀에서 기다리는 것은 전과 같음
+- 웹 빌드는 아직 안 함
 
 ### E — 적치장 점검 드론 (2026-12-14)
 
@@ -82,7 +95,7 @@ W/S 앞뒤 · A/D 좌우 · Q/E 기수 · Space 상승(스테이션에서는 문
 8. **적치장 울타리** (`Editor/ShipyardYardFence.cs`, 메뉴 `SHI/Shipyard Site/Fence Stockyard`): 높이 2 m 철창(기둥·가로대 메시 + 창살 알파 텍스처), 출입구는 남·북 각각 양끝 세로 통로 2개(폭 9 m)만. 막힌 구간 BoxCollider → 1인칭으로 못 넘음
 9. Play 중 스크립트가 다시 컴파일되면 시뮬레이션이 오류를 쏟지 않고 멈추고 경고 한 줄 ("Play를 다시 시작")
 
-#### 칸 배치·블록을 바꾼 뒤 다시 실행할 메뉴 (순서대로)
+#### 칸 배치·블록을 바꾼 뒤 다시 실행할 메뉴 (순서대로, 전체는 F 참고)
 1. `SHI/Shipyard Blocks/Refill Stockyard` — 적치장 블록 다시 채우기
 2. `SHI/Shipyard Site/Fence Stockyard` — 울타리 (통로 위치를 따라감)
 - 장면 전체 다시 굽기(`Tools ▸ Shipyard Site ▸ Bake Scene`)를 하면 울타리·장비 교체·블록이 지워지므로 그 뒤에 `Use SHI Equipment In Site` → 위 두 메뉴를 다시

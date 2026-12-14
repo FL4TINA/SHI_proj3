@@ -191,7 +191,7 @@ public class DroneHud : MonoBehaviour
     Rect MosaicBox(float w, float h, Rect pip)
     {
         var plan = survey.Plan;
-        float aspect = plan.Area.width / Mathf.Max(1f, plan.Area.height);
+        float aspect = plan != null ? plan.Area.width / Mathf.Max(1f, plan.Area.height) : 1f;   // Play 중 다시 컴파일되면 Plan이 비어 있음
         float mw;
         if (!Overlay) { mw = Mathf.Min(520f, w * 0.38f); return new Rect(w - mw - 24f, 40f, mw + 20f, mw / aspect + 96f); }
         float left = 360f, right = pip.width > 0f ? pip.width + 34f : 20f;

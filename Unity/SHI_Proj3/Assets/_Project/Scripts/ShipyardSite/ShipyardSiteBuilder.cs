@@ -680,7 +680,13 @@ public class ShipyardSiteBuilder : MonoBehaviour
     {
         Rect b = ShipyardSiteLayout.DockBasin, apron = ShipyardSiteLayout.DockApron;
         float d = ShipyardSiteLayout.DockDepth;
-        Slab(g, "Apron", apron, 0f, 0.03f, Concrete, collider: false);
+        // 둘레 바닥(에이프런): 구덩이를 덮지 않게 네 조각
+        foreach (var r in new[]
+        {
+            Rect.MinMaxRect(apron.xMin, apron.yMin, apron.xMax, b.yMin), Rect.MinMaxRect(apron.xMin, b.yMax, apron.xMax, apron.yMax),
+            Rect.MinMaxRect(apron.xMin, b.yMin, b.xMin, b.yMax), Rect.MinMaxRect(b.xMax, b.yMin, apron.xMax, b.yMax),
+        })
+            Slab(g, "Apron", r, 0f, 0.03f, Concrete, collider: false);
         Slab(g, "DockFloor", b, -d - 1f, -d, new Color(0.5f, 0.5f, 0.48f));
         foreach (var (c, size) in new[]
         {
