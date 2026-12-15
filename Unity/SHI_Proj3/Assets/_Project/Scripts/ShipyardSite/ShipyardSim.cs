@@ -1324,6 +1324,37 @@ public class ShipyardSim : MonoBehaviour
         return pa != pb ? pa < pb : string.CompareOrdinal(a.Name, b.Name) > 0;
     }
 
+    /// <summary>
+    /// 60초 막혔을 때 그냥 지나가기 전에 (2026-12-15): 막은 차도 기다리는 중이면 그 차에게 물러나라고 한다 (우선순위와 상관없이).
+    /// 두 번까지 부탁하고(부탁마다 yieldAfter초 더 기다림), 그래도 막히면 그냥 간다
+    /// </summary>
+    /// <summary>
+    /// 지금 물러나야 하나: 1) 다른 차가 비켜 달라고 함 2) 서로 막는 고리에서 내가 우선순위가 낮음 (yieldAfter초 뒤)
+    /// 3) 60초 막혔는데 막은 차가 비켜 주는 중인데도 못 비킴 (뒤가 막힘) → 내가 물러나 자리를 만듦 (2026-12-15, 두 번까지)
+    /// </summary>
+    bool MustBackOff(SiteTransporter t, SiteTransporter by, float waited, ref int asked)
+    {
+        if (by == null) return false;
+        if (yieldNow.Remove(t)) return true;
+        if (waited > yieldAfter && InCycle(t, by) && YieldsTo(t, by)) return true;
+        if (waited >= blockTimeout && yielding.Contains(by) && asked < 2) { asked++; SelfYields++; return true; }
+        return false;
+    }
+    public int SelfYields;
+
+    bool AskToYield(SiteTransporter t, SiteTransporter by, ref float waited, ref int asked)
+    {
+        if (by == null || asked >= 2 || !stuck.Contains(by) || yielding.Contains(by) || working.Contains(by)) return false;
+        asked++;
+        yieldNow.Add(by);
+        waited = blockTimeout - yieldAfter;
+        ForcedYields++;
+        if (logOverlaps) Debug.Log($"[비켜 달라] {SimTime / 3600f:0.00}h {t.Name} → {by.Name} ({by.State})");
+        return true;
+    }
+    readonly HashSet<SiteTransporter> yieldNow = new();
+    public int ForcedYields;
+
     /// <summary>물러날 방향: 왔던 길 (지난 경유점 쪽)</summary>
     static Vector3 BackDir(SiteTransporter t, List<Vector3> wp, int i)
     {
@@ -1340,21 +1371,36 @@ public class ShipyardSim : MonoBehaviour
     IEnumerator BackOff(SiteTransporter t, SiteTransporter other, Vector3 back)
     {
         yielding.Add(t); stuck.Remove(t); YieldCount++;
-        float moved = 0f;
-        while (moved < backOffDist)
+        // 물러났는데도 상대가 여전히 나 때문에 막혀 있으면 더 물러남 (2026-12-15: 26 m 한 번으로는 못 비킬 때가 있었음.
+        //   1차로 통로에서는 상대가 따라 들어오므로 통로를 빠져나갈 때까지. 8번 = 약 200 m)
+        for (int round = 0; round < 8; round++)
         {
-            float step = Mathf.Min(backOffDist - moved, emptySpeed * dt);
-            if (step <= 0f) { yield return null; continue; }
-            Vector3 np = t.Root.position + back * step;
-            if (WouldHit(t, np, t.Yaw)) break;   // 뒤도 막힘
-            t.Root.position = np; moved += step;
-            Metrics.Drive(t.Load != null, step);
-            yield return null;
+            float moved = 0f;
+            while (moved < backOffDist)
+            {
+                float step = Mathf.Min(backOffDist - moved, emptySpeed * dt);
+                if (step <= 0f) { yield return null; continue; }
+                Vector3 np = t.Root.position + back * step;
+                if (WouldHit(t, np, t.Yaw)) break;   // 뒤도 막힘
+                t.Root.position = np; moved += step;
+                Metrics.Drive(t.Load != null, step);
+                yield return null;
+            }
+            float w = 0f;
+            bool more = false;
+            while (w < 60f && (stuck.Contains(other) || w < 10f))
+            {
+                w += dt;
+                if (w > 5f && moved > 1f && BlockedByMe(other, t)) { more = true; break; }   // 아직 나 때문 → 더 물러남
+                yield return null;
+            }
+            if (!more) break;
         }
-        float w = 0f;
-        while (w < 60f && (stuck.Contains(other) || w < 10f)) { w += dt; yield return null; }
         yielding.Remove(t);
     }
+
+    bool BlockedByMe(SiteTransporter other, SiteTransporter me) =>
+        stuck.Contains(other) && blockedBy.TryGetValue(other, out var b) && b == me;
 
     static Vector3 RightOf(Vector3 a, Vector3 b)
     {
@@ -1394,11 +1440,14 @@ public class ShipyardSim : MonoBehaviour
         if (path == null) yield break;
         var wp = Waypoints(t, path);
         int reroutes = 0;
+        float waitCarry = 0f;
+        int asked = 0;   // 비켜 달라고 하거나 내가 물러난 횟수 (한 번 달리는 동안)   // 돌아가는 길로 바꿔도 기다린 시간은 이어 감 (2026-12-15: 0으로 되돌려 비켜 줄 차가 못 비키고 상대가 먼저 60초를 채웠음)
         for (int i = 1; i < path.Count; i++)
         {
             Vector3 target = wp[i];
-            float waited = 0f;
-            bool rerouted = false;
+            float waited = waitCarry;
+            waitCarry = 0f;
+            bool rerouted = false, retrace = false;
             Vector3 d = target - t.Root.position;
             d.y = 0f;
             if (d.magnitude > 0.01f)
@@ -1412,12 +1461,19 @@ public class ShipyardSim : MonoBehaviour
                         {
                             var by = hitBy;
                             stuck.Add(t); blockedBy[t] = by;
-                            if (waited > yieldAfter && by != null && InCycle(t, by) && YieldsTo(t, by))
-                            { yield return BackOff(t, by, BackDir(t, wp, i)); waited = 0f; continue; }
-                            if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; break; }
+                            if (MustBackOff(t, by, waited, ref asked))
+                            {
+                                var before = t.Root.position;
+                                yield return BackOff(t, by, BackDir(t, wp, i));
+                                if ((t.Root.position - before).sqrMagnitude > 1f) { wp.Insert(i, before); path.Insert(i, path[i - 1]); retrace = true; break; }
+                                waited = 0f; continue;
+                            }
+                            if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; waitCarry = waited; break; }
                             waited += dt;
                             if (by != null && working.Contains(by)) waited = Mathf.Min(waited, yieldAfter);   // 골리앗 기다리는 차는 곧 떠남 → 그냥 지나가지 않음
-                            if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node} (막은 차 {by?.Name} {by?.State})"); }
+                            if (by != null && yielding.Contains(by)) waited = Mathf.Min(waited, blockTimeout - yieldAfter);   // 상대가 물러나는 중 → 시간 안 셈 (2026-12-15)
+                            if (waited >= blockTimeout && AskToYield(t, by, ref waited, ref asked)) { yield return null; continue; }
+                            if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node} (막은 차 {by?.Name} {by?.State}) {Why(t, by)}"); }
                             yield return null; continue;
                         }
                         stuck.Remove(t);
@@ -1425,6 +1481,7 @@ public class ShipyardSim : MonoBehaviour
                         yield return null;
                     }
                 if (rerouted) { i = 0; continue; }   // 새 길 처음부터 (i++ → 1)
+                if (retrace) { i--; continue; }      // 물러나기 전 자리로 먼저 돌아감 (2026-12-15: 물러난 자리에서 다음 점으로 비스듬히 가로질러 대기 자리 차와 겹쳤음)
                 while (true)
                 {
                     Vector3 rest = target - t.Root.position;
@@ -1440,12 +1497,19 @@ public class ShipyardSim : MonoBehaviour
                     {
                         var by = hitBy;
                         stuck.Add(t); blockedBy[t] = by;
-                        if (waited > yieldAfter && by != null && InCycle(t, by) && YieldsTo(t, by))
-                        { yield return BackOff(t, by, BackDir(t, wp, i)); waited = 0f; continue; }
-                        if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; break; }
+                        if (MustBackOff(t, by, waited, ref asked))
+                        {
+                            var before = t.Root.position;
+                            yield return BackOff(t, by, BackDir(t, wp, i));
+                            if ((t.Root.position - before).sqrMagnitude > 1f) { wp.Insert(i, before); path.Insert(i, path[i - 1]); retrace = true; break; }
+                            waited = 0f; continue;
+                        }
+                        if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; waitCarry = waited; break; }
                         waited += dt;
                         if (by != null && working.Contains(by)) waited = Mathf.Min(waited, yieldAfter);
-                        if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]} (막은 차 {by?.Name} {by?.State})"); }
+                        if (by != null && yielding.Contains(by)) waited = Mathf.Min(waited, blockTimeout - yieldAfter);   // 상대가 물러나는 중 → 시간 안 셈 (긴 1차로 통로를 빠져나가는 데 60초 넘게 걸림)
+                        if (waited >= blockTimeout && AskToYield(t, by, ref waited, ref asked)) { yield return null; continue; }
+                        if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]} (막은 차 {by?.Name} {by?.State}) {Why(t, by)}"); }
                         yield return null; continue;
                     }
                     stuck.Remove(t);
@@ -1454,6 +1518,7 @@ public class ShipyardSim : MonoBehaviour
                     yield return null;
                 }
                 if (rerouted) { i = 0; continue; }
+                if (retrace) { i--; continue; }
             }
             t.Node = path[i];
         }
@@ -1464,6 +1529,14 @@ public class ShipyardSim : MonoBehaviour
     /// 막은 차를 돌아가는 길 (2026-12-15): 막은 차가 서 있는 노드와 지금 가려던 노드를 빼고 목적지까지 다시 찾는다.
     /// 새 길이 지금 남은 길보다 3배 + 400 m 넘게 길면 안 씀. 찾으면 path · wp를 바꾸고 마지막으로 지난 노드로 돌아가는 것부터 시작
     /// </summary>
+    /// <summary>디버그: 그냥 지나가기 직전 두 차 상태 (logOverlaps일 때만)</summary>
+    string Why(SiteTransporter t, SiteTransporter by)
+    {
+        if (by == null) return "막은 차 없음";
+        string bb = blockedBy.TryGetValue(by, out var x) && x != null ? x.Name : "-";
+        return $"[상대 멈춤 {stuck.Contains(by)} · 비켜 주는 중 {yielding.Contains(by)} · 상대를 막은 차 {bb} · 고리 {InCycle(t, by)} · 내가 비킴 {YieldsTo(t, by)} · 상대 골리앗 {working.Contains(by)} · 상대 일 {by.Busy} · 거리 {Vector3.Distance(t.Root.position, by.Root.position):0} m · 내 자리 {t.Root.position.x:0},{t.Root.position.z:0} 상대 {by.Root.position.x:0},{by.Root.position.z:0}]";
+    }
+
     bool TryReroute(SiteTransporter t, ref List<string> path, ref List<Vector3> wp, int i, SiteTransporter by)
     {
         string goal = path[path.Count - 1];

@@ -181,7 +181,7 @@ public static class SiteRoutes
         for (int i = 0; i < parkX.Length; i++)
         {
             RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.SouthZ);
-            g.Node($"P{i + 1}", parkX[i], -20f, endpointOnly: true);   // 차 앞끝 z −9: 도로 차로(z 3)를 지나는 차와 6 m 떨어짐   // 2026-12-15: −9 → −16 (차 앞끝이 도로 가장자리 z 0에서 3 m 떨어짐 → 지나가는 차와 안 겹침)
+            g.Node($"P{i + 1}", parkX[i], -24f, endpointOnly: true);   // 2026-12-15: −20 → −24. 차 앞끝 z −13: 남쪽 차로(z 2)에서 제자리로 도는 차(반지름 11.5 m)가 닿지 않음   // 2026-12-15: −9 → −16 (차 앞끝이 도로 가장자리 z 0에서 3 m 떨어짐 → 지나가는 차와 안 겹침)
             g.Link($"M_P{i + 1}", $"P{i + 1}");
         }
 
