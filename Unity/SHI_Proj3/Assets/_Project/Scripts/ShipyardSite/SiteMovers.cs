@@ -13,6 +13,7 @@ public class SiteBlock
     public GameObject Go;
     public Transform T => Go.transform;
     public float Height;          // 높이 m (받침 바닥 → 맨 위)
+    public float WeightT;         // 중량 t (그랜드 블록은 이어 붙인 블록의 합). 트랜스포터 허용 하중과 비교 (2026-12-15)
     public float BornTime;        // 조립 시작 시각 (시뮬레이션 초)
     public float YardTime;        // 적치장에 놓인 시각
     public string State = "";     // 화면 표시용: 조립 중, 도장 중, 적치 ...
@@ -103,7 +104,7 @@ public class SiteBlock
     /// <summary>장면에 있는 블록 오브젝트(구운 것 포함)를 감싼다</summary>
     public static SiteBlock From(SiteBlockInfo info)
     {
-        var b = new SiteBlock { Id = info.Id, Go = info.gameObject, Height = info.Height, mpb = new MaterialPropertyBlock() };
+        var b = new SiteBlock { Id = info.Id, Go = info.gameObject, Height = info.Height, WeightT = info.WeightT, mpb = new MaterialPropertyBlock() };
         var list = new System.Collections.Generic.List<(Renderer, int, Color)>();
         foreach (var r in info.GetComponentsInChildren<Renderer>())
         {
@@ -175,6 +176,9 @@ public class SiteTransporter
     public string Name;
     public Transform Root, Deck;
     public string Home;          // 대기 자리 (그래프 노드)
+    public float CapacityT;      // 허용 하중 t (150 · 250 · 350 t급, 2026-12-15 팀 요청). 0이면 350으로 봄
+    [System.NonSerialized] public SiteTransporter Leader;   // 합동 운반 중이면 이끄는 차 (이 차는 그 뒤에 붙어 감)
+    [System.NonSerialized] public System.Collections.Generic.List<SiteTransporter> Followers = new();   // 합동 운반 중 뒤에 붙은 차
     // 아래는 실행 중 상태 (저장 안 함). ShipyardSim.Start에서 Reset
     [System.NonSerialized] public string Node;   // 지금 서 있는(마지막으로 지난) 그래프 노드
     [System.NonSerialized] public bool Busy;
@@ -185,6 +189,7 @@ public class SiteTransporter
     public void Reset()
     {
         Node = Home; Busy = false; Load = null; State = "대기";
+        Leader = null; Followers = new System.Collections.Generic.List<SiteTransporter>();
         SetLift(0f);
     }
 

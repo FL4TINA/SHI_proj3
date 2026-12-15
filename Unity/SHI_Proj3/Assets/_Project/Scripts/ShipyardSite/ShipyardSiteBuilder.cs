@@ -124,7 +124,13 @@ public class ShipyardSiteBuilder : MonoBehaviour
         for (int i = 0; i < SiteRoutes.Parking.Length; i++)
         {
             var t = Transporter(dyn, SiteRoutes.Graph.World(SiteRoutes.Parking[i]), 0f);   // 도로(북쪽)를 바라봄. 대기 자리 간격 14 m < 차 길이 22 m라 옆으로 두면 겹침
-            t.Name = $"T{i + 1}";
+            float cap = ShipyardSiteLayout.TransporterCapacityT[i];
+            t.CapacityT = cap;
+            t.Name = $"T{i + 1} {cap:0}t";
+            // 등급 표시판 (앞 · 뒤): 150 t 초록, 250 t 파랑, 350 t 빨강
+            var cc = cap <= 150f ? new Color(0.2f, 0.7f, 0.3f) : cap <= 250f ? new Color(0.25f, 0.5f, 0.9f) : new Color(0.85f, 0.2f, 0.2f);
+            foreach (float zz in new[] { 11.3f, -11.3f })
+                Box(t.Root, "ClassPlate", new Vector3(0f, 1.4f, zz), new Vector3(5f, 1.2f, 0.2f), cc, local: true, collider: false, shadows: false);
             t.Home = SiteRoutes.Parking[i];
             Rig.Transporters.Add(t);
         }
@@ -805,6 +811,30 @@ public class ShipyardSiteBuilder : MonoBehaviour
         // 야적장마다 바깥 테두리 선만. 칸은 SiteRoutes가 정한다 (줄 통로 동서 방향, 양끝 세로 통로에서 들어감, 칸 크기는 BlockCatalog 가장 큰 블록 + 여유). 울타리는 Editor/ShipyardYardFence 메뉴로 침.
         // 칸에는 받침대가 없다: 블록은 바닥에 바로 놓인다 (ShipyardSim)
         Outline(g, new Rect(a.xMin + 1f, a.yMin + 1f, a.width - 2f, a.height - 2f), ZoneLine);
+        // 가운데 통로 (2026-12-15 팀 요청): 노란 테두리 + 가운데 점선 = 사람 · 트랜스포터 통로, 블록을 두지 않음
+        foreach (var m in SiteRoutes.MidAisles)
+        {
+            if (!a.Overlaps(m)) continue;
+            Outline(g, new Rect(m.xMin + 0.5f, m.yMin + 0.5f, m.width - 1f, m.height - 1f), Yellow);
+            bool alongZ = m.height > m.width;
+            float len = alongZ ? m.height : m.width;
+            for (float t = 6f; t < len - 6f; t += 10f)
+            {
+                Vector3 p = alongZ ? new Vector3(m.center.x, ShipyardSiteLayout.MarkY, m.yMin + t) : new Vector3(m.xMin + t, ShipyardSiteLayout.MarkY, m.center.y);
+                Box(g, "PassageDash", p, alongZ ? new Vector3(0.3f, 0.02f, 4f) : new Vector3(4f, 0.02f, 0.3f), Line, collider: false, shadows: false);
+            }
+        }
+        // 가운데 관측 건물 (동쪽 야적장 1): 콘크리트 몸통 + 유리 관측층 + 지붕
+        var bs = s.YardCenterBuilding;
+        if (bs.x > 0f)
+        {
+            Rect r = s.CenterBuildingRect;
+            float body = bs.y - 5f;
+            Box(g, "ObservationTower", new Vector3(r.center.x, body / 2f, r.center.y), new Vector3(bs.x - 4f, body, bs.z - 4f), Concrete, shadows: true);
+            Box(g, "ObservationDeck", new Vector3(r.center.x, body + 2f, r.center.y), new Vector3(bs.x, 4f, bs.z), new Color(0.35f, 0.55f, 0.7f), shadows: true);
+            Box(g, "ObservationRoof", new Vector3(r.center.x, body + 4.4f, r.center.y), new Vector3(bs.x + 1f, 0.8f, bs.z + 1f), new Color(0.4f, 0.42f, 0.44f), collider: false);
+            Box(g, "TowerDoor", new Vector3(r.center.x, 1.5f, r.yMin + 1.95f), new Vector3(3f, 3f, 0.2f), Ink, collider: false, shadows: false);
+        }
     }
 
     // ───────────────────────── 도크 ─────────────────────────
@@ -881,7 +911,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void BuildFlow()
     {
         var g = Group("Flow");
-        float y = 0.08f;
+        float y = 0.2f;   // 도로 선(0.14)보다 위
         for (int pi = 0; pi < ShipyardSiteLayout.FlowPaths.Length; pi++)
         {
         var p = ShipyardSiteLayout.FlowPaths[pi];

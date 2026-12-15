@@ -703,6 +703,7 @@ public class ShipyardSim : MonoBehaviour
         {
             p.T.SetParent(go.transform, true);
             g.Height = Mathf.Max(g.Height, p.Height);
+            g.WeightT += p.WeightT;
             g.Due = Mathf.Min(g.Due, p.Due);
             Blocks.Remove(p);
         }
@@ -862,37 +863,183 @@ public class ShipyardSim : MonoBehaviour
         get { int n = 0; if (slotBlock != null) foreach (var b in slotBlock) if (b != null) n++; return n; }
     }
 
-    /// <summary>먼저 생긴 일감부터, 출발지까지 길이 가장 짧은 빈 트랜스포터에게. 일 없는 차는 30초 뒤 대기 자리로</summary>
+    // ── 트랜스포터 등급 · 합동 운반 (2026-12-15 팀 요청) ──
+    //  150 t급 3대 · 250 t급 2대 · 350 t급 1대. 일감마다 블록 중량 이상인 차 중 가장 작은 등급(같으면 가까운 차)이 맡는다
+    //  가장 큰 차(350 t)보다 무거운 블록(대부분 그랜드 블록)은 2 ~ 3대가 앞뒤로 붙어 함께 옮긴다 (합산 하중, 대수 · 합이 가장 작은 조합)
+    //  TODO(팀 확정): 받침대 · 인양 장구 무게는 아직 안 넣음 (블록 중량만 비교)
+    public int TandemMoves, OverCapacityMoves;
+    public static float CapacityOf(SiteTransporter t) => t.CapacityT > 0f ? t.CapacityT : 350f;
+    static bool SameTeam(SiteTransporter a, SiteTransporter b) =>
+        a.Leader == b || b.Leader == a || (a.Leader != null && a.Leader == b.Leader);
+
+    /// <summary>중량 w를 함께 들 차 조합: 대수가 가장 적고, 그다음 허용 하중 합이 가장 작은 것. 첫 차 = 가장 큰 차(이끄는 차)</summary>
+    static List<SiteTransporter> PickTeam(List<SiteTransporter> cars, float w)
+    {
+        List<SiteTransporter> best = null;
+        float bestSum = float.MaxValue;
+        int n = cars.Count;
+        for (int size = 2; size <= Mathf.Min(3, n) && best == null; size++)
+            for (int mask = 0; mask < (1 << n); mask++)
+            {
+                if (CountBits(mask) != size) continue;
+                float sum = 0f;
+                var team = new List<SiteTransporter>();
+                for (int k = 0; k < n; k++) if ((mask & (1 << k)) != 0) { sum += CapacityOf(cars[k]); team.Add(cars[k]); }
+                if (sum >= w && sum < bestSum) { bestSum = sum; best = team; }
+            }
+        if (best == null) { best = new List<SiteTransporter>(cars); }   // 다 합쳐도 모자람 → 전부 (초과 운반으로 셈)
+        best.Sort((x, y) => CapacityOf(y).CompareTo(CapacityOf(x)));
+        return best;
+    }
+
+    static int CountBits(int m) { int c = 0; while (m != 0) { c += m & 1; m >>= 1; } return c; }
+
+    /// <summary>
+    /// 먼저 생긴 일감부터. 한 대로 되는 일감: 중량 이상인 빈 차 중 가장 작은 등급, 같으면 출발지까지 길이 가장 짧은 차.
+    /// 맞는 차가 다 일하는 중이면 다음 일감으로 넘어감. 합동 일감: 필요한 차를 찜해 두고(다른 일감이 못 가져감) 다 비면 출발.
+    /// 일 없는 차는 30초 뒤 대기 자리로
+    /// </summary>
     void AssignTasks()
     {
-        while (pending.Count > 0)
+        float maxCap = 0f;
+        foreach (var t in rig.Transporters) maxCap = Mathf.Max(maxCap, CapacityOf(t));
+        var reserved = new HashSet<SiteTransporter>();
+        for (int ti = 0; ti < pending.Count; ti++)
         {
-            var task = pending[0];
-            SiteTransporter best = null;
-            float bestD = float.MaxValue;
-            foreach (var t in rig.Transporters)
+            var task = pending[ti];
+            float w = task.Block.WeightT;
+            if (w <= maxCap)
             {
-                if (t.Busy) continue;
-                var p = SiteRoutes.Graph.Path(t.Node, task.From.Node);
-                if (p == null) continue;
-                float d = SiteRoutes.Graph.Length(p);
-                if (d < bestD) { bestD = d; best = t; }
+                SiteTransporter best = null;
+                float bestCap = float.MaxValue, bestD = float.MaxValue;
+                foreach (var t in rig.Transporters)
+                {
+                    if (t.Busy || reserved.Contains(t) || CapacityOf(t) < w) continue;
+                    var p = SiteRoutes.Graph.Path(t.Node, task.From.Node);
+                    if (p == null) continue;
+                    float d = SiteRoutes.Graph.Length(p), cap = CapacityOf(t);
+                    if (cap < bestCap - 0.1f || (Mathf.Abs(cap - bestCap) < 0.1f && d < bestD)) { bestCap = cap; bestD = d; best = t; }
+                }
+                if (best == null) continue;
+                pending.RemoveAt(ti--);
+                best.Busy = true;
+                StartCoroutine(RunTask(best, task));
             }
-            if (best == null) break;
-            pending.RemoveAt(0);
-            best.Busy = true;
-            StartCoroutine(RunTask(best, task));
+            else
+            {
+                var free = new List<SiteTransporter>();
+                foreach (var t in rig.Transporters) if (!reserved.Contains(t)) free.Add(t);
+                var team = PickTeam(free, w);
+                bool ready = true;
+                foreach (var t in team) { reserved.Add(t); if (t.Busy) ready = false; }
+                if (!ready) continue;   // 찜만 해 두고 다음 일감 (찜한 차는 다른 일감에 안 줌)
+                pending.RemoveAt(ti--);
+                float sum = 0f;
+                foreach (var t in team) { t.Busy = true; sum += CapacityOf(t); }
+                if (sum < w) OverCapacityMoves++;
+                StartCoroutine(RunTeamTask(team, task));
+            }
         }
         foreach (var t in rig.Transporters)
         {
             if (t.Busy) { idleSince.Remove(t); continue; }
             if (!idleSince.ContainsKey(t)) idleSince[t] = SimTime;
-            if (t.Node != t.Home && SimTime - idleSince[t] > 30f && pending.Count == 0)
+            if (t.Node != t.Home && SimTime - idleSince[t] > 30f && !reserved.Contains(t) && !CanServeAny(t))
             {
                 t.Busy = true;
                 StartCoroutine(GoHome(t));
             }
         }
+    }
+
+    bool CanServeAny(SiteTransporter t)
+    {
+        foreach (var task in pending) if (CapacityOf(t) >= task.Block.WeightT) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// 합동 운반: 모두 출발지 앞 노드로 모인 뒤 이끄는 차 뒤에 일렬로 붙는다(LateUpdate가 따라 움직임).
+    /// 이끄는 차가 블록을 싣고 옮긴 뒤 내려놓으면 흩어진다
+    /// </summary>
+    IEnumerator RunTeamTask(List<SiteTransporter> team, Task task)
+    {
+        var lead = team[0];
+        string names = string.Join(" + ", team.ConvertAll(x => x.Name));
+        foreach (var t in team) { onTask.Add(t); if (t != lead) t.Leader = lead; t.State = $"{task.Block.Id} 합동 운반 모이는 중 ({names})"; }
+        var toFrom = SiteRoutes.Graph.Path(lead.Node, task.From.Node);
+        string meet = toFrom != null && toFrom.Count >= 2 ? toFrom[toFrom.Count - 2] : lead.Node;
+        int arrived = 0;
+        for (int k = 1; k < team.Count; k++) StartCoroutine(DriveCount(team[k], SiteRoutes.Graph.Path(team[k].Node, meet), () => arrived++));
+        Coroutine raise = task.From.OnGround ? MoveBlockY(task.Block, SiteRoutes.StandTop) : null;
+        if (toFrom != null && toFrom.Count >= 2) yield return Drive(lead, toFrom.GetRange(0, toFrom.Count - 1));
+        while (arrived < team.Count - 1) yield return null;
+        if (raise != null) yield return raise;
+        // 일렬로 붙음 (이끄는 차 뒤 22.5 m 간격)
+        foreach (var t in team) if (t != lead) lead.Followers.Add(t);
+        SyncFollowers(lead);
+        if (toFrom != null && toFrom.Count >= 2) yield return Drive(lead, toFrom.GetRange(toFrom.Count - 2, 2));
+        foreach (var t in team) t.State = $"{task.Block.Id} 합동 운반 ({names})";
+        yield return Deck(lead, up: true, task.Block);
+        if (task.From.OnGround) RemoveSupports(task.Block);
+        task.OnPicked?.Invoke();
+        string dest = task.To != null ? task.To.Name : "도크 (탑재)";
+        task.Block.State = $"합동 운반 중 → {dest}";
+        string to = task.To != null ? task.To.Node : SiteRoutes.OutNode;
+        var toDest = SiteRoutes.Graph.Path(lead.Node, to);
+        yield return Drive(lead, toDest);
+        if (task.To != null)
+        {
+            yield return Deck(lead, up: false, task.Block);
+            if (task.To.OnGround && toDest != null && toDest.Count >= 2)
+            {
+                yield return Drive(lead, SiteRoutes.Graph.Path(lead.Node, toDest[toDest.Count - 2]));
+                AddSupports(task.Block, task.To);
+                MoveBlockY(task.Block, task.To.Top);
+            }
+        }
+        else
+        {
+            lead.Load = null;
+            yield return Deck(lead, up: false, null);
+        }
+        task.OnDropped?.Invoke();
+        Metrics.Moves++;
+        TandemMoves++;
+        // 흩어짐: 뒤차는 이끄는 차가 마지막으로 지난 노드에서 다시 길을 찾는다
+        lead.Followers.Clear();
+        foreach (var t in team)
+        {
+            onTask.Remove(t);
+            if (t != lead) { t.Leader = null; t.Node = lead.Node; t.SetLift(0f); }
+            t.State = "대기";
+            t.Busy = false;
+        }
+    }
+
+    IEnumerator DriveCount(SiteTransporter t, List<string> path, System.Action done)
+    {
+        yield return Drive(t, path);
+        done();
+    }
+
+    const float TeamGap = 22.5f;   // 합동 운반 차 사이 (차 길이 22 m + 0.5 m)
+
+    /// <summary>뒤차를 이끄는 차 뒤에 일렬로 세우고 짐칸 높이를 맞춘다</summary>
+    void SyncFollowers(SiteTransporter lead)
+    {
+        for (int k = 0; k < lead.Followers.Count; k++)
+        {
+            var f = lead.Followers[k];
+            f.Root.SetPositionAndRotation(lead.Root.position - lead.Root.forward * TeamGap * (k + 1), lead.Root.rotation);
+            f.SetLift(lead.Lift);
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (rig == null || !Ready) return;
+        foreach (var t in rig.Transporters) if (t.Followers != null && t.Followers.Count > 0) SyncFollowers(t);
     }
 
     readonly HashSet<SiteTransporter> onTask = new();
@@ -1240,7 +1387,7 @@ public class ShipyardSim : MonoBehaviour
             for (int j = i + 1; j < ts.Count; j++)
             {
                 int key = i * 16 + j;
-                bool now = CarsOverlap(ts[i].Root, ts[j].Root);
+                bool now = !SameTeam(ts[i], ts[j]) && CarsOverlap(ts[i].Root, ts[j].Root);   // 합동 운반 중인 차끼리는 붙어 있는 게 정상
                 if (now && overlapping.Add(key))
                 {
                     OverlapEvents++;
@@ -1261,11 +1408,14 @@ public class ShipyardSim : MonoBehaviour
         float r = yaw * Mathf.Deg2Rad;
         Vector2 f = new(Mathf.Sin(r), Mathf.Cos(r));
         Vector2 p0 = new(me.Root.position.x, me.Root.position.z), f0 = new(me.Root.forward.x, me.Root.forward.z);
+        int cars = 1 + (me.Followers != null ? me.Followers.Count : 0);   // 합동 운반이면 뒤에 붙은 차까지 (이끄는 차 뒤 TeamGap 간격)
         foreach (var o in rig.Transporters)
         {
-            if (o == me) continue;
+            if (o == me || SameTeam(me, o)) continue;
             Vector2 po = new(o.Root.position.x, o.Root.position.z), fo = new(o.Root.forward.x, o.Root.forward.z);
-            if (CarsOverlap(p, f, po, fo, 0.3f) && !CarsOverlap(p0, f0, po, fo, 0.3f)) { hitBy = o; return true; }
+            for (int k = 0; k < cars; k++)
+                if (CarsOverlap(p - f * TeamGap * k, f, po, fo, 0.3f) && !CarsOverlap(p0 - f0.normalized * TeamGap * k, f0, po, fo, 0.3f))
+                { hitBy = o.Leader ?? o; return true; }
         }
         return false;
     }
@@ -1274,7 +1424,7 @@ public class ShipyardSim : MonoBehaviour
     {
         foreach (var o in rig.Transporters)
         {
-            if (o == me) continue;
+            if (o == me || SameTeam(me, o)) continue;
             Vector3 v = o.Root.position - me.Root.position;
             v.y = 0f;
             float ahead = Vector3.Dot(v, dir);
@@ -1282,7 +1432,7 @@ public class ShipyardSim : MonoBehaviour
             if (Mathf.Abs(Vector3.Dot(of.normalized, dir)) < 0.7f) continue;   // 가로지르는 차는 WouldHit이 맡음 (서로 앞이라 보고 함께 멈추는 것 방지)
             if (Vector3.Dot(of.normalized, dir) < -0.7f && Vector3.Cross(dir, v).magnitude > 2f) continue;   // 맞은편 차로로 오는 차
             float side = Vector3.Cross(dir, v).magnitude;
-            if (ahead > 0.5f && ahead < 26f && side < 5.5f) { hitBy = o; return true; }   // 같은 차로 앞차 (맞은편 차로는 8 m 옆)
+            if (ahead > 0.5f && ahead < 26f && side < 5.5f) { hitBy = o.Leader ?? o; return true; }   // 같은 차로 앞차 (맞은편 차로는 8 m 옆)
         }
         return false;
     }

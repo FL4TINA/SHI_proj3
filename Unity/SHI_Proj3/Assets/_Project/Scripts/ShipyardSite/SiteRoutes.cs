@@ -122,7 +122,9 @@ public static class SiteRoutes
     public static readonly List<Rect> YardZones = new();
     /// <summary>야적장마다 울타리 출입구 x (남·북 변 같은 자리)</summary>
     public static readonly List<float[]> YardGates = new();
-    public static readonly string[] Parking = { "P1", "P2", "P3", "P4", "P5" };   // 트랜스포터 5대 (2026-12-14 팀 요청, SHI 400 t급)
+    /// <summary>야적장 가운데 통로 (세로 · 가로, 그리기용, 2026-12-15)</summary>
+    public static readonly List<Rect> MidAisles = new();
+    public static readonly string[] Parking = { "P1", "P2", "P3", "P4", "P5", "P6" };   // 트랜스포터 6대 (2026-12-15 팀 요청: 150 t급 3 · 250 t급 2 · 350 t급 1)
     public const string OutNode = "OUT";
     public static readonly Vector3 OutPos = new(-56f, 0f, 280f);   // 도크 동쪽 가장자리 (골리앗 크레인이 들어 올림)
 
@@ -164,7 +166,7 @@ public static class SiteRoutes
             }
 
         // 2) 트랜스포터 대기 자리: 남쪽 도로 남쪽(z −9), 도로를 바라봄 (2026-12-14: 큰길 남쪽 → 임시 야적장 자리를 비우려고 옮김)
-        float[] parkX = { 14f, 28f, 42f, 56f, 70f };
+        float[] parkX = { 14f, 28f, 42f, 56f, 70f, 84f };
         for (int i = 0; i < parkX.Length; i++)
         {
             RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.SouthZ);
@@ -258,31 +260,44 @@ public static class SiteRoutes
         YardZones.Add(yard);
         float margin = BlockCatalog.MarginDefault;
         float rowDepth = BlockCatalog.MaxLength + 2f * margin, laneW = BlockCatalog.LaneWidth, pitch = BlockCatalog.MaxWidth + 2f * margin;
-        int cols = Mathf.FloorToInt((yard.width - 2f * laneW) / pitch);
+        float midW = ShipyardSiteLayout.MidPassageWidth;
+        int cols = Mathf.FloorToInt((yard.width - 2f * laneW - (s.YardMidAisle ? midW : 0f)) / pitch);
+        int westCols = s.YardMidAisle ? (cols + 1) / 2 : cols;   // 가운데 세로 통로 서쪽 열 수
 
-        // 줄 수: 통로 n개면 2n줄(52n m) 또는 2n − 1줄(52n − 22 m, 남쪽 끝이 통로)
+        // 줄 수: 통로 n개면 2n줄(52n m) 또는 2n − 1줄(52n − 22 m, 남쪽 끝이 통로). 가운데 가로 통로(M)가 있으면 그만큼 빼고 셈
+        float avail = yard.height - (s.YardMidLane ? midW : 0f);
         string seq = "";
         for (int n = 1; n < 20; n++)
         {
             string full = string.Concat(Enumerable.Repeat("RLR", n));
-            if (n * 2f * rowDepth + n * laneW <= yard.height + 0.01f) { seq = full; continue; }
-            if ((2 * n - 1) * rowDepth + n * laneW <= yard.height + 0.01f) seq = full.Substring(1);
+            if (n * 2f * rowDepth + n * laneW <= avail + 0.01f) { seq = full; continue; }
+            if ((2 * n - 1) * rowDepth + n * laneW <= avail + 0.01f) seq = full.Substring(1);
             break;
         }
+        if (s.YardMidLane)
+        {
+            // 등을 맞댄 두 줄(RR) 사이 중 가운데에 가까운 곳에 가로 통로를 끼움
+            int best = -1;
+            for (int k = 1; k < seq.Length; k++)
+                if (seq[k - 1] == 'R' && seq[k] == 'R' && (best < 0 || Mathf.Abs(k - seq.Length / 2f) < Mathf.Abs(best - seq.Length / 2f))) best = k;
+            if (best < 0) best = seq.Length / 2;
+            seq = seq.Insert(best, "M");
+        }
         float used = 0f;
-        foreach (char ch in seq) used += ch == 'R' ? rowDepth : laneW;
+        foreach (char ch in seq) used += ch == 'R' ? rowDepth : ch == 'M' ? midW : laneW;
         float zCur = yard.yMin + (yard.height - used) / 2f;
         var laneZ = new List<float>();
         var rowsZ = new List<(float z, int lane, float yaw)>();
         for (int k = 0; k < seq.Length; k++)
         {
             char ch = seq[k];
-            float d = ch == 'R' ? rowDepth : laneW;
-            if (ch == 'L') laneZ.Add(zCur + d / 2f);
+            float d = ch == 'R' ? rowDepth : ch == 'M' ? midW : laneW;
+            if (ch == 'L' || ch == 'M') laneZ.Add(zCur + d / 2f);
+            if (ch == 'M') MidAisles.Add(Rect.MinMaxRect(yard.xMin, zCur, yard.xMax, zCur + d));
             if (ch == 'R')
             {
                 // 바로 옆 통로: 북쪽에 통로가 있으면 북쪽에서 들어감(180°), 아니면 남쪽 통로에서(0°)
-                bool north = k + 1 < seq.Length && seq[k + 1] == 'L';
+                bool north = k + 1 < seq.Length && (seq[k + 1] == 'L' || seq[k + 1] == 'M');
                 int lane = north ? laneZ.Count : laneZ.Count - 1;
                 rowsZ.Add((zCur + d / 2f, lane, north ? 180f : 0f));
             }
@@ -291,7 +306,11 @@ public static class SiteRoutes
 
         float vW = yard.xMin + laneW / 2f, vE = yard.xMax - laneW / 2f;
         YardGates.Add(new[] { vW, vE });
-        float x0 = yard.center.x - (cols - 1) * pitch / 2f;
+        float usedX = cols * pitch + (s.YardMidAisle ? midW : 0f);
+        float x0 = yard.center.x - usedX / 2f + pitch / 2f;
+        float ColX(int c) => x0 + c * pitch + (s.YardMidAisle && c >= westCols ? midW : 0f);
+        Rect bld = s.CenterBuildingRect;
+        bool hasBld = bld.width > 0f;
         var laneNodes = new List<(float x, string n)>[laneZ.Count];
         for (int l = 0; l < laneZ.Count; l++) laneNodes[l] = new List<(float, string)>();
         string pre = s.Code;
@@ -320,12 +339,33 @@ public static class SiteRoutes
             chain.Sort((a, b) => g.Pos[a].y.CompareTo(g.Pos[b].y));
             g.Link(chain.ToArray());
         }
+        if (s.YardMidAisle)
+        {
+            // 가운데 세로 통로: 줄 통로마다 노드 + 북쪽 도로로 나감
+            float vM = x0 + westCols * pitch - pitch / 2f + midW / 2f;
+            var chain = new List<string>();
+            for (int l = 0; l < laneZ.Count; l++)
+            {
+                string n = $"{pre}_VM{l}";
+                g.Node(n, vM, laneZ[l]); laneNodes[l].Add((vM, n)); chain.Add(n);
+            }
+            RoadNode($"{pre}_NM", vM, s.YardNorthRoadZ);
+            chain.Add($"{pre}_NM");
+            g.Link(chain.ToArray());
+            MidAisles.Add(Rect.MinMaxRect(vM - midW / 2f, yard.yMin, vM + midW / 2f, yard.yMax));
+        }
         for (int c = 0; c < cols; c++)
         {
-            float x = x0 + c * pitch;
-            for (int l = 0; l < laneZ.Count; l++) { string n = $"{pre}_L{l}_{c}"; g.Node(n, x, laneZ[l]); laneNodes[l].Add((x, n)); }
+            float x = ColX(c);
+            for (int l = 0; l < laneZ.Count; l++)
+            {
+                if (hasBld && bld.Contains(new Vector2(x, laneZ[l]))) continue;   // 건물 자리
+                string n = $"{pre}_L{l}_{c}"; g.Node(n, x, laneZ[l]); laneNodes[l].Add((x, n));
+            }
             for (int r = 0; r < rowsZ.Count; r++)
             {
+                if (hasBld && bld.Overlaps(new Rect(x - pitch / 2f, rowsZ[r].z - rowDepth / 2f, pitch, rowDepth))) continue;   // 건물과 겹치는 칸은 뺌
+                if (hasBld && !g.Pos.ContainsKey($"{pre}_L{rowsZ[r].lane}_{c}")) continue;
                 var slot = new SiteStand
                 {
                     Name = $"{pre}-{(char)('A' + r)}{c + 1:00}", Node = $"{pre}_Y{r}_{c}",
@@ -339,7 +379,16 @@ public static class SiteRoutes
         foreach (var list in laneNodes)
         {
             list.Sort((p, q) => p.x.CompareTo(q.x));
-            g.Link(list.ConvertAll(p => p.n).ToArray());
+            for (int k = 0; k + 1 < list.Count; k++)
+            {
+                // 가운데 건물을 가로지르는 통로 구간은 잇지 않음
+                if (hasBld)
+                {
+                    float z = g.Pos[list[k].n].y;
+                    if (z > bld.yMin && z < bld.yMax && list[k].x < bld.xMax && list[k + 1].x > bld.xMin) continue;
+                }
+                g.Link(list[k].n, list[k + 1].n);
+            }
         }
     }
 }

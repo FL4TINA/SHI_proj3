@@ -216,46 +216,64 @@ public class ShipyardFleetImport : AssetPostprocessor
     const float GoliathLegOutset = 4f;
 
     /// <summary>
-    /// 서쪽 야적장 골리앗 크레인 (2026-12-14 팀 요청 「서쪽 야적장에 삼성중공업 골리앗 추가」): SHI 800 t 골리앗 모델을
-    /// 야적장 폭(+ 양옆 4 m)에 맞춰 같은 비율로 줄여(원래 경간 195 m → 약 123 m) 양옆 레일 위에 세운다. 레일 따라 z로 오간다 (GoliathTravel).
-    /// TODO(팀 확정): 실제 경간 195 m는 이 야적장(114 m)보다 넓어 줄였다. 야적장을 넓히거나 모델 경간만 줄일지 팀 결정
+    /// 야적장 골리앗 크레인. 2026-12-14 팀 요청 「서쪽 야적장에 삼성중공업 골리앗」 → 2026-12-15 팀 요청 「모든 적치장에 골리앗」 (임시 야적장 포함).
+    /// SHI 800 t 골리앗 모델을 야적장 폭(+ 양옆 여유)에 맞춰 같은 비율로 줄여 양옆 레일 위에 세운다. 레일 따라 z로 오간다 (GoliathTravel).
+    /// 다리 자리: 바깥이 비어 있으면 야적장 가장자리에서 GoliathLegOutset m 바깥, 공장 · 건물 벽이 붙어 있으면 1 m 안쪽.
+    /// TODO(팀 확정): 실제 경간 195 m는 야적장보다 넓어 줄였다
     /// </summary>
     static string PlaceYardGoliath(System.Collections.Generic.List<string> models)
     {
         var path = models.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p) == YardGoliathModel);
-        var yard = ShipyardSiteLayout.Stations.FirstOrDefault(s => s.Role == SiteRole.Yard && s.Code == "W");
-        if (path == null || yard == null) return "야적장 골리앗 못 놓음 (모델 또는 서쪽 야적장 없음)";
-        var a = yard.Area;
+        if (path == null) return "야적장 골리앗 못 놓음 (모델 없음)";
         var root = new GameObject(YardGoliathRoot).transform;
-        float x0 = a.xMin - GoliathLegOutset, x1 = a.xMax + GoliathLegOutset, cx = (x0 + x1) / 2f;
-        float railZ0 = a.yMin - 3f, railZ1 = a.yMax + 3f;
-
-        // 레일 2줄 (바닥에 붙은 납작한 강재 띠)
         var railMat = PadMaterial("rail", new Color(0.22f, 0.23f, 0.25f));
-        foreach (float x in new[] { x0, x1 })
+        var sb = new System.Text.StringBuilder("야적장 골리앗");
+        foreach (var yard in ShipyardSiteLayout.Stations.Where(s => s.Role == SiteRole.Yard))
         {
-            var r = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            r.name = "Rail";
-            r.transform.SetParent(root, false);
-            r.transform.localScale = new Vector3(1.2f, 0.25f, railZ1 - railZ0);
-            r.transform.position = new Vector3(x, 0.125f, (railZ0 + railZ1) / 2f);
-            Object.DestroyImmediate(r.GetComponent<Collider>());
-            r.GetComponent<Renderer>().sharedMaterial = railMat;
-        }
+            var a = yard.Area;
+            float x0 = Blocked(a.xMin - GoliathLegOutset, a.center.y, yard) ? a.xMin + 1f : a.xMin - GoliathLegOutset;
+            float x1 = Blocked(a.xMax + GoliathLegOutset, a.center.y, yard) ? a.xMax - 1f : a.xMax + GoliathLegOutset;
+            float cx = (x0 + x1) / 2f;
+            float railZ0 = a.yMin + 1f, railZ1 = a.yMax - 1f;
+            var yr = new GameObject("Goliath_" + yard.Code).transform;
+            yr.SetParent(root, false);
 
-        // 크레인: 경간(x)을 다리 사이에 맞춰 같은 비율로
-        var go = Spawn(path, root);
-        go.name = YardGoliathModel;
-        var b = Bounds(go);
-        float k = (x1 - x0) / b.size.x;
-        go.transform.localScale = Vector3.one * k;
-        b = Bounds(go);
-        float zMin = railZ0 + b.extents.z, zMax = railZ1 - b.extents.z;
-        go.transform.position += new Vector3(cx - b.center.x, -0.1f - b.min.y, (zMin + zMax) / 2f - b.center.z);
-        var tr = go.AddComponent<GoliathTravel>();
-        tr.zMin = zMin; tr.zMax = zMax;
-        BigLabel("Samsung Heavy  shi_goliath_800 (x" + k.ToString("0.00") + ")", new Vector3(x0, 0.2f, railZ0 - 6f), 3.2f, root);
-        return $"서쪽 야적장 골리앗 경간 {x1 - x0:F0} m · 높이 {b.size.y:F0} m (배율 {k:F2})";
+            // 레일 2줄 (바닥에 붙은 납작한 강재 띠)
+            foreach (float x in new[] { x0, x1 })
+            {
+                var r = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                r.name = "Rail";
+                r.transform.SetParent(yr, false);
+                r.transform.localScale = new Vector3(1.2f, 0.25f, railZ1 - railZ0);
+                r.transform.position = new Vector3(x, 0.125f, (railZ0 + railZ1) / 2f);
+                Object.DestroyImmediate(r.GetComponent<Collider>());
+                r.GetComponent<Renderer>().sharedMaterial = railMat;
+            }
+
+            // 크레인: 경간(x)을 다리 사이에 맞춰 같은 비율로
+            var go = Spawn(path, yr);
+            go.name = YardGoliathModel;
+            var b = Bounds(go);
+            float k = (x1 - x0) / b.size.x;
+            go.transform.localScale = Vector3.one * k;
+            b = Bounds(go);
+            float zMin = railZ0 + b.extents.z, zMax = railZ1 - b.extents.z;
+            go.transform.position += new Vector3(cx - b.center.x, -0.1f - b.min.y, (zMin + zMax) / 2f - b.center.z);
+            var tr = go.AddComponent<GoliathTravel>();
+            tr.zMin = zMin; tr.zMax = zMax;
+            BigLabel("Samsung Heavy  shi_goliath_800 (x" + k.ToString("0.00") + ")", new Vector3(x0, 0.2f, railZ0 + 2f), 3.2f, yr);
+            sb.Append($" · {yard.Code} 경간 {x1 - x0:F0} m 높이 {b.size.y:F0} m");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>점(x, z)이 다른 공정 · 건물 안이면 true (골리앗 다리를 거기 세울 수 없음)</summary>
+    static bool Blocked(float x, float z, SiteStation self)
+    {
+        var p = new Vector2(x, z);
+        foreach (var s in ShipyardSiteLayout.Stations) if (s != self && s.Kind == SiteKind.Building && s.Area.Contains(p)) return true;   // 도크 앞마당 같은 야외 바닥은 괜찮음
+        foreach (var f in ShipyardSiteLayout.Facilities) if (f.Area.Contains(p)) return true;
+        return false;
     }
 
     static GameObject Spawn(string path, Transform parent)

@@ -68,6 +68,12 @@ public class SiteStation
     public float YardSouthRoadZ, YardNorthRoadZ;
     public string YardSouthSides = "WE";        // 남쪽 도로로 나가는 세로 통로 ('W' 서쪽 끝 · 'E' 동쪽 끝). 2026-12-15: 남쪽 도로를 지운 야적장은 일부만 / 없음
     public float YardWestRoadX = float.NaN;    // 줄 통로 서쪽 끝을 이 세로 도로에 잇는다 (출입구). NaN = 안 이음
+    // 2026-12-15 팀 요청: 야적장 가운데를 비움 (사람 · 트랜스포터가 드나드는 통로) 또는 가운데에 건물
+    public bool YardMidAisle;                  // 가운데 남북(세로) 통로, 폭 MidPassageWidth. 북쪽 도로로 나감
+    public bool YardMidLane;                   // 가운데 동서(가로) 통로, 폭 MidPassageWidth. 양끝 세로 통로에 이어짐
+    public Vector3 YardCenterBuilding;         // 가운데 건물 크기 (x 폭, y 높이, z 깊이). 0이면 없음. 그 자리 칸은 뺌
+    public Rect CenterBuildingRect => YardCenterBuilding.x <= 0f ? default
+        : new Rect(Area.center.x - YardCenterBuilding.x / 2f, Area.center.y - YardCenterBuilding.z / 2f, YardCenterBuilding.x, YardCenterBuilding.z);
 
     public Vector3 Center => new(Area.center.x, 0f, Area.center.y);
 }
@@ -95,7 +101,7 @@ public static class ShipyardSiteLayout
     public const float QuayZ = 400f;                                 // 안벽. 이 너머가 바다
     public const float SeaY = -3f;                                   // 바다 수면 높이
 
-    public const float RoadY = 0.02f, MarkY = 0.04f;
+    public const float RoadY = 0.08f, MarkY = 0.14f;   // 2026-12-15: 0.02 · 0.04 → 웹(WebGL) 깊이 정밀도가 낮아 바닥(0 ~ 0.04)과 겹쳐 깨져서 띄움
 
     // 도로 가운데 선
     public const float SouthZ = 7f, MainZ = 155f, ShoreZ = 389f;
@@ -119,6 +125,10 @@ public static class ShipyardSiteLayout
     /// </summary>
     public static readonly Rect[] Aprons = { R(-166f, MainZ + 7f, -140f, 268f), R(100f, 272f, 228f, 292f) };
     public const float PeApronX = -144f, PaintApronZ = 282f;
+    /// <summary>야적장 가운데 통로 폭: 트랜스포터(차폭 6.5 m) + 사람 보행로 (팀 가정). TODO(팀 확정)</summary>
+    public const float MidPassageWidth = 12f;
+    /// <summary>트랜스포터 등급별 허용 하중 t (2026-12-15 팀 요청: 150 t급 3대 · 250 t급 2대 · 350 t급 1대). 대기 자리 P1 ~ P6 순서</summary>
+    public static readonly float[] TransporterCapacityT = { 150f, 150f, 150f, 250f, 250f, 350f };
     public static float E2AisleX => 228f + BlockCatalog.LaneWidth / 2f;   // 동쪽 야적장 2 서쪽 세로 통로 (조립 공장 동문 반출대 · 도장 앞마당이 여기에 이어짐)
     /// <summary>앞마당 안 길 (길 찾기에만 씀, 그리지 않음). 도로와 같이 왕복 2차로</summary>
     public static readonly SiteRoad[] ApronLanes = { new(false, PeApronX, MainZ, 262f, 8f), new(true, PaintApronZ, 100f, E2AisleX, 8f) };
@@ -193,6 +203,7 @@ public static class ShipyardSiteLayout
         {
             No = 4, Name = "서쪽 야적장", Code = "W", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-280f, 268f, -140f, 376f),   // 2026-12-15: 남쪽은 선행탑재 공정장 벽(z 268), 동쪽은 도크 앞마당(x −140)까지 넓힘
             YardSouthRoadZ = 262f, YardSouthSides = "E", YardNorthRoadZ = ShoreZ,   // 동쪽 통로 남쪽 끝 → 선행탑재 앞마당
+            YardMidAisle = true,   // 2026-12-15 팀 요청: 가운데 세로 통로
             Desc = "탑재 날짜가 올 때까지 블록을 임시로 둔다. 어디에 두느냐에 따라 꺼낼 때 앞 블록을 치워야 하는 비용이 달라진다. 우리 프로젝트의 최적화 대상.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
             WalkPoint = new Vector3(-210f, 0f, ShoreZ), WalkYaw = 180f,
@@ -201,6 +212,7 @@ public static class ShipyardSiteLayout
         {
             No = 5, Name = "동쪽 야적장 1", Code = "E1", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-28f, 272f, 100f, 376f),   // 2026-12-15: 남쪽은 조립 공장 벽(z 272), 동쪽은 도장 공장 벽(x 100)까지 넓힘
             YardSouthSides = "", YardNorthRoadZ = ShoreZ, YardWestRoadX = DockEastX,   // 남쪽 도로 없음 → 줄 통로 서쪽 끝을 도크 동쪽 길에 이음
+            YardCenterBuilding = new Vector3(16f, 20f, 16f),   // 2026-12-15 팀 요청: 가운데 관측 건물 (16 × 16 m, 높이 20 m). TODO(팀 확정)
             Desc = "도크 바로 옆 야적장. 도크까지 가장 가까워 곧 탑재할 블록을 두기 좋다.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
             WalkPoint = new Vector3(36f, 0f, ShoreZ), WalkYaw = 180f,
@@ -208,6 +220,7 @@ public static class ShipyardSiteLayout
         new SiteStation
         {
             No = 6, Name = "동쪽 야적장 2", Code = "E2", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(228f, 166f, 328f, 376f),   // 2026-12-15: 서쪽은 조립 · 도장 공장 벽(x 228)까지 넓힘
+            YardMidLane = true,   // 2026-12-15 팀 요청: 가운데 가로 통로
             YardSouthRoadZ = MainZ, YardNorthRoadZ = ShoreZ,
             Desc = "남북으로 긴 가장 큰 야적장. 도크에서 멀어 오래 둘 블록에 알맞다.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",

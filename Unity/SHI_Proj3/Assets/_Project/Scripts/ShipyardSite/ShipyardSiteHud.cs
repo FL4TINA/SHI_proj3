@@ -59,6 +59,7 @@ public class ShipyardSiteHud : MonoBehaviour
     float buttonsBottom = 300f;       // 왼쪽 버튼 아래 끝 (지표 패널을 그 밑에서 시작)
 
     SiteStation selected;
+    bool rightPanel;               // 오른쪽 패널(공정 · 블록)이 떠 있나 → 위 시각 막대 폭
     SiteBlockInfo pickedBlock;     // 2026-12-15: 클릭한 블록 (크기 · 높이 · 무게 패널)
     Vector2 pressPos; bool pressed;
     bool roofsInOrbit;
@@ -112,6 +113,8 @@ public class ShipyardSiteHud : MonoBehaviour
     {
         if (cam == null) cam = Camera.main;
         if (cam == null || roofLayer < 0) return;
+        // 2026-12-15: 웹(WebGL)은 깊이 정밀도가 낮아 멀리서 도로 · 바닥이 깨져 보임 → 높이 볼수록 near를 키움 (1인칭 0.3 m)
+        cam.nearClipPlane = IsFirstPerson ? 0.3f : Mathf.Clamp(cam.transform.position.y * 0.02f, 0.3f, 8f);
         bool show = IsFirstPerson || roofsInOrbit;
         int bit = 1 << roofLayer;
         cam.cullingMask = show ? cam.cullingMask | bit : cam.cullingMask & ~bit;
@@ -180,6 +183,7 @@ public class ShipyardSiteHud : MonoBehaviour
         if (HudPanels.On(PMenu)) DrawMenu();
         else buttonsBottom = 12f;   // 메뉴를 끄면 지표 패널이 위로 올라감
 
+        rightPanel = pickedBlock != null || (panel != null && HudPanels.On(PStation));
         if (pickedBlock != null) DrawBlockPanel(pickedBlock);   // 클릭해서 고른 것이라 「화면」 켜고 끄기와 상관없이 보임
         else if (panel != null && HudPanels.On(PStation)) DrawPanel(panel);
         if (sim != null && sim.Ready)
@@ -414,6 +418,10 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.Label($"길이 × 폭  <b>{b.LengthM:0.#} × {b.WidthM:0.#} m</b>  (바닥 {b.LengthM * b.WidthM:0} m²)", body);
         GUILayout.Label($"높이  <b>{b.HeightM:0.0} m</b>", body);
         GUILayout.Label($"무게  <b>{b.WeightT:0.#} t</b>", body);
+        // 맡을 트랜스포터 (2026-12-15: 150 · 250 · 350 t급, 넘으면 합동 운반)
+        float need = b.WeightT, fit = float.MaxValue;
+        foreach (float c in ShipyardSiteLayout.TransporterCapacityT) if (c >= need && c < fit) fit = c;
+        GUILayout.Label(fit < float.MaxValue ? $"운반  {fit:0} t급 트랜스포터" : "운반  트랜스포터 2대 이상 합동", small);
         GUILayout.Space(4);
         if (sb != null && !string.IsNullOrEmpty(sb.State)) GUILayout.Label($"지금  {sb.State}", small);
         string slot = b.NearestYardSlot();
@@ -465,9 +473,11 @@ public class ShipyardSiteHud : MonoBehaviour
     /// <summary>위 가운데: 시각 · 속도 버튼 · 흐름 숫자</summary>
     void DrawSimBar()
     {
-        // 왼쪽 버튼(190)과 오른쪽 패널(최대 360) 사이에 둔다. 좁은 화면이면 아래쪽 도움말 위로
-        float left = 214f, right = Mathf.Min(360f, Screen.width * 0.35f) + 24f;
+        // 왼쪽 버튼(190)과 오른쪽 패널(최대 360, 없으면 「화면」 버튼 자리 120) 사이에 둔다. 좁은 화면이면 아래쪽 도움말 위로
+        // 2026-12-15: 웹 화면(960)에서 300× 버튼이 잘려서 → 패널이 없으면 넓게, 좁으면 버튼을 줄임
+        float left = 214f, right = rightPanel ? Mathf.Min(360f, Screen.width * 0.35f) + 24f : 120f;
         float w = Mathf.Min(560f, Screen.width - left - right);
+        bool compact = w < 450f;
         float h = sim.WorkStop ? 100f : 80f;
         Rect area = w >= 380f ? new Rect(left, 10, w, h) : new Rect(12, Screen.height - 40 - h, Mathf.Min(560f, Screen.width - 24f), h);
         if (!HudPanels.On(PTime))
@@ -479,12 +489,13 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.BeginArea(area);
         GUILayout.BeginVertical(panelBox);
         GUILayout.BeginHorizontal();
-        GUILayout.Label($"<b>{sim.Clock}</b>", body, GUILayout.Width(120));
+        GUILayout.Label($"<b>{sim.Clock}</b>", body, GUILayout.Width(compact ? 88 : 120));
         foreach (float sp in Speeds)
         {
             string text = sp == 0f ? "정지" : $"{sp:0}×";
             bool on = Mathf.Approximately(sim.Speed, sp);
-            if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(sp >= 100f ? 50 : 44)) && !on) sim.Speed = sp;
+            float bw = compact ? (sp >= 100f ? 44 : 38) : (sp >= 100f ? 50 : 44);
+            if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(bw)) && !on) sim.Speed = sp;
         }
         GUILayout.EndHorizontal();
         if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 공정 정지 중</b></color> (멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
