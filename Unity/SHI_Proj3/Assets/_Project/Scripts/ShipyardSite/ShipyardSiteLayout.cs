@@ -139,6 +139,8 @@ public static class ShipyardSiteLayout
 
     // 바다: 안벽(부두)과 FLNG선 3척 (가운데 x, 가운데 z, 길이(z), 폭). 2026-12-14 LNG선 → FLNG선 (더 길고 넓음)
     public static readonly Rect Jetty = R(108f, 400f, 130f, 615f);
+    /// <summary>안벽(부두) 전부, 서쪽부터. 2026-12-15: 제일 왼쪽(서쪽) 배 바로 오른쪽에 하나 추가 (배 폭 42 m → 선체 x −244 ~ −202, 4 m 띄움)</summary>
+    public static readonly Rect[] Jetties = { R(-198f, 400f, -176f, 615f), Jetty };
     public static readonly Vector4[] Ships = { new(-223f, 525f, 210f, 42f), new(162f, 530f, 210f, 42f), new(290f, 530f, 210f, 42f) };
 
     public static readonly SiteStation[] Stations =
@@ -240,15 +242,19 @@ public static class ShipyardSiteLayout
     /// <summary>
     /// 블록이 흐르는 길 (위에서 본 x, z). 조립(동쪽 공장) → 도장 → 야적장 → 선행탑재 공정장(서쪽)
     /// 2026-12-14 사용자 요청: 야적장 → 도크 화살표 뺌, 서쪽 조립 공장 → 도장 화살표 뺌(선행탑재 공정장이 됨), 야적장 → 선행탑재 추가
+    /// 2026-12-15 팀 요청: 정문(검문소) → 자재 → 동쪽 조립 공장 서문(강재 야적장) 추가, 동쪽 야적장 1 · 2 → 선행탑재 추가 (세 야적장 모두)
     /// </summary>
     public static readonly Vector2[][] FlowPaths =
     {
+        new Vector2[] { new(EastX, -40f), new(EastX, MainZ - 6f), new(DockEastX + 6f, MainZ - 6f), new(DockEastX + 6f, 235f), new(-20f, 235f) },   // 정문 → 자재 → 동쪽 조립 공장
         new Vector2[] { new(30f, 235f), new(YardE2WestX, 235f), new(YardE2WestX, EastInnerZ), new(212f, EastInnerZ), new(212f, 334f) },
         new Vector2[] { new(164f, 334f), new(164f, ShoreZ), new(-276f, ShoreZ), new(-276f, 334f) },
         new Vector2[] { new(-170f, ShoreZ), new(-170f, 334f) },
         new Vector2[] { new(-24f, ShoreZ), new(-24f, 334f) },
         new Vector2[] { new(164f, ShoreZ), new(324f, ShoreZ), new(324f, 300f) },
         new Vector2[] { new(-170f, 300f), new(-170f, WestInnerZ), new(DockWestX, WestInnerZ), new(DockWestX, 231f), new(-160f, 231f) },   // 서쪽 야적장 → 선행탑재
+        new Vector2[] { new(20f, 300f), new(20f, EastInnerZ), new(DockEastX, EastInnerZ), new(DockEastX, MainZ), new(DockWestX, MainZ), new(DockWestX, 231f) },   // 동쪽 야적장 1 → 선행탑재
+        new Vector2[] { new(262f, 215f), new(YardE2WestX, 215f), new(YardE2WestX, MainZ), new(DockEastX, MainZ) },   // 동쪽 야적장 2 → (큰길) → 선행탑재
         new Vector2[] { new(-160f, 225f), new(DockWestX + 6f, 225f), new(DockWestX + 6f, MainZ + 6f), new(DockEastX - 6f, MainZ + 6f), new(DockEastX - 6f, 270f) },   // 선행탑재 → 도크 (그랜드 블록 탑재)
     };
 

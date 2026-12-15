@@ -182,15 +182,25 @@ public class ShipyardSiteBuilder : MonoBehaviour
         // 바다: 안벽 너머 넓게
         var sea = Box(g, "Sea", new Vector3(0f, ShipyardSiteLayout.SeaY - 0.5f, ShipyardSiteLayout.QuayZ + 600f), new Vector3(2400f, 1f, 1200f), Sea);
         sea.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-        var jetty = ShipyardSiteLayout.Jetty;
-        Railing(g, new Vector3(site.xMin, 0f, ShipyardSiteLayout.QuayZ - 0.3f), new Vector3(jetty.xMin, 0f, ShipyardSiteLayout.QuayZ - 0.3f));
-        Railing(g, new Vector3(jetty.xMax, 0f, ShipyardSiteLayout.QuayZ - 0.3f), new Vector3(site.xMax, 0f, ShipyardSiteLayout.QuayZ - 0.3f));
-        // 안벽(부두): 바다 쪽으로 뻗은 콘크리트 판 + 양옆 난간 + 계선주
-        Slab(g, "Jetty", jetty, ShipyardSiteLayout.SeaY - 4f, 0f, Concrete);
-        Railing(g, new Vector3(jetty.xMin + 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMin + 0.3f, 0f, jetty.yMax));
-        Railing(g, new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMax));
-        for (float z = jetty.yMin + 15f; z < jetty.yMax; z += 25f)
-            Cylinder(g, "Bollard", new Vector3(jetty.xMax - 1.5f, 0.5f, z), 0.4f, 1f, Vector3.up, Ink);
+        // 해안 난간: 안벽 자리만 비움 (안벽은 서쪽부터 차례로)
+        float railZ = ShipyardSiteLayout.QuayZ - 0.3f, rx = site.xMin;
+        foreach (var jt in ShipyardSiteLayout.Jetties)
+        {
+            Railing(g, new Vector3(rx, 0f, railZ), new Vector3(jt.xMin, 0f, railZ));
+            rx = jt.xMax;
+        }
+        Railing(g, new Vector3(rx, 0f, railZ), new Vector3(site.xMax, 0f, railZ));
+        // 안벽(부두): 바다 쪽으로 뻗은 콘크리트 판 + 양옆 난간 + 계선주 (배가 묶이는 쪽 가장자리)
+        foreach (var jetty in ShipyardSiteLayout.Jetties)
+        {
+            Slab(g, "Jetty", jetty, ShipyardSiteLayout.SeaY - 4f, 0f, Concrete);
+            Railing(g, new Vector3(jetty.xMin + 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMin + 0.3f, 0f, jetty.yMax));
+            Railing(g, new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMin), new Vector3(jetty.xMax - 0.3f, 0f, jetty.yMax));
+            bool shipWest = System.Array.Exists(ShipyardSiteLayout.Ships, s => s.x < jetty.xMin && s.x + s.w / 2f > jetty.xMin - 10f);
+            float bx = shipWest ? jetty.xMin + 1.5f : jetty.xMax - 1.5f;
+            for (float z = jetty.yMin + 15f; z < jetty.yMax; z += 25f)
+                Cylinder(g, "Bollard", new Vector3(bx, 0.5f, z), 0.4f, 1f, Vector3.up, Ink);
+        }
         // FLNG선 3척 (의장 중, 배경): 길이 방향 = z. 선체 밑은 물속
         foreach (var sh in ShipyardSiteLayout.Ships) Flng(g, new Vector3(sh.x, 0f, sh.y), sh.z, sh.w);
     }
