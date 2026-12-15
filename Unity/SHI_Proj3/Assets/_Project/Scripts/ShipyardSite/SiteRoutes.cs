@@ -51,7 +51,10 @@ public class SiteGraph
     public System.Func<string, string, float> EdgeFactor;
 
     /// <summary>최단 경로 (다익스트라, 거리 = 직선 길이). from·to를 뺀 받침대 노드는 지나가지 않는다. 길이 없으면 null</summary>
-    public List<string> Path(string from, string to)
+    public List<string> Path(string from, string to) => Path(from, to, null);
+
+    /// <summary>avoid 노드를 지나가지 않는 최단 경로 (막힌 차를 돌아갈 때, 2026-12-15). from · to는 avoid에 있어도 됨</summary>
+    public List<string> Path(string from, string to, HashSet<string> avoid)
     {
         var dist = new Dictionary<string, float>();
         var prev = new Dictionary<string, string>();
@@ -71,6 +74,7 @@ public class SiteGraph
             if (u != from && endpointOnly.Contains(u)) continue;   // 받침대는 들어갈 수만 있고 지나갈 수 없음
             foreach (var v in adj[u])
             {
+                if (avoid != null && v != to && avoid.Contains(v)) continue;
                 float d = dist[u] + Vector2.Distance(Pos[u], Pos[v]) * (EdgeFactor != null ? EdgeFactor(u, v) : 1f);
                 if (d < dist[v]) { dist[v] = d; prev[v] = u; open.Add(v); }
             }
@@ -168,11 +172,13 @@ public static class SiteRoutes
             }
 
         // 2) 트랜스포터 대기 자리: 남쪽 도로 남쪽(z −9), 도로를 바라봄 (2026-12-14: 큰길 남쪽 → 임시 야적장 자리를 비우려고 옮김)
-        float[] parkX = { 14f, 28f, 42f, 56f, 70f, 84f };
+        // 2026-12-15: x 14 ~ 84 (14 m 간격) → 100 ~ 220 (24 m 간격). 임시 야적장 동쪽 통로(x 54) 바로 밑이라 드나드는 차와 겹쳤고,
+        //   간격이 차 길이(22 m)보다 좁아 옆 자리 차가 돌 때 서로 막았음
+        float[] parkX = { 100f, 124f, 148f, 172f, 196f, 220f };
         for (int i = 0; i < parkX.Length; i++)
         {
             RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.SouthZ);
-            g.Node($"P{i + 1}", parkX[i], -16f, endpointOnly: true);   // 2026-12-15: −9 → −16 (차 앞끝이 도로 가장자리 z 0에서 3 m 떨어짐 → 지나가는 차와 안 겹침)
+            g.Node($"P{i + 1}", parkX[i], -20f, endpointOnly: true);   // 차 앞끝 z −9: 도로 차로(z 3)를 지나는 차와 6 m 떨어짐   // 2026-12-15: −9 → −16 (차 앞끝이 도로 가장자리 z 0에서 3 m 떨어짐 → 지나가는 차와 안 겹침)
             g.Link($"M_P{i + 1}", $"P{i + 1}");
         }
 

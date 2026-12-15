@@ -1103,8 +1103,11 @@ public class ShipyardSim : MonoBehaviour
             yield return Drive(t, toFrom.GetRange(0, toFrom.Count - 1));
             yield return Deck(t, up: true, null);
             t.State = $"{task.Block.Id} 골리앗 기다림 (싣기)";
+            working.Add(t);
             var job = CallGoliath(new GJob { Pick = true, Slot = task.From, Block = task.Block, Car = t, OnPicked = task.OnPicked });
             while (!job.Done) yield return null;
+            working.Remove(t);
+            t.State = $"{task.Block.Id} 싣고 출발";
         }
         else
         {
@@ -1121,9 +1124,11 @@ public class ShipyardSim : MonoBehaviour
             var toSlot = SiteRoutes.Graph.Path(t.Node, task.To.Node);
             if (toSlot != null && toSlot.Count >= 2) yield return Drive(t, toSlot.GetRange(0, toSlot.Count - 1));
             t.State = $"{task.Block.Id} 골리앗 기다림 (내리기)";
+            working.Add(t);
             var job = CallGoliath(new GJob { Pick = false, Slot = task.To, Block = task.Block, Car = t, OnDropped = task.OnDropped });
             while (!job.Released) yield return null;
             yield return Deck(t, up: false, null);
+            working.Remove(t);   // 짐칸까지 내린 뒤 (그 전에 빼면 뒤차가 바로 그냥 지나감)
         }
         else
         {
@@ -1223,6 +1228,11 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float blockTimeout = 60f, yieldAfter = 20f, backOffDist = 26f;
     public int YieldCount;
     readonly HashSet<SiteTransporter> stuck = new(), yielding = new();
+    /// <summary>일부러 서 있는 차 (칸 앞 통로에서 골리앗 기다림). 이 차에 막히면 그냥 지나가지 않고 기다리거나 돌아간다</summary>
+    readonly HashSet<SiteTransporter> working = new();
+    public int Reroutes;
+    [Tooltip("앞이 막히고 이만큼(시뮬레이션 초) 지나면 막은 차를 피하는 다른 길을 찾는다")]
+    [SerializeField] float rerouteAfter = 12f;
     SiteTransporter hitBy;   // WouldHit · Blocked가 마지막으로 찾은 막는 차
     readonly Dictionary<SiteTransporter, SiteTransporter> blockedBy = new();
 
@@ -1315,10 +1325,12 @@ public class ShipyardSim : MonoBehaviour
     {
         if (path == null) yield break;
         var wp = Waypoints(t, path);
+        int reroutes = 0;
         for (int i = 1; i < path.Count; i++)
         {
             Vector3 target = wp[i];
             float waited = 0f;
+            bool rerouted = false;
             Vector3 d = target - t.Root.position;
             d.y = 0f;
             if (d.magnitude > 0.01f)
@@ -1334,14 +1346,17 @@ public class ShipyardSim : MonoBehaviour
                             stuck.Add(t); blockedBy[t] = by;
                             if (waited > yieldAfter && by != null && InCycle(t, by) && YieldsTo(t, by))
                             { yield return BackOff(t, by, BackDir(t, wp, i)); waited = 0f; continue; }
+                            if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; break; }
                             waited += dt;
-                            if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node}"); }
+                            if (by != null && working.Contains(by)) waited = Mathf.Min(waited, yieldAfter);   // 골리앗 기다리는 차는 곧 떠남 → 그냥 지나가지 않음
+                            if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node} (막은 차 {by?.Name} {by?.State})"); }
                             yield return null; continue;
                         }
                         stuck.Remove(t);
                         t.Yaw = Mathf.MoveTowardsAngle(t.Yaw, want, turnSpeed * dt);
                         yield return null;
                     }
+                if (rerouted) { i = 0; continue; }   // 새 길 처음부터 (i++ → 1)
                 while (true)
                 {
                     Vector3 rest = target - t.Root.position;
@@ -1359,8 +1374,10 @@ public class ShipyardSim : MonoBehaviour
                         stuck.Add(t); blockedBy[t] = by;
                         if (waited > yieldAfter && by != null && InCycle(t, by) && YieldsTo(t, by))
                         { yield return BackOff(t, by, BackDir(t, wp, i)); waited = 0f; continue; }
+                        if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; break; }
                         waited += dt;
-                        if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]}"); }
+                        if (by != null && working.Contains(by)) waited = Mathf.Min(waited, yieldAfter);
+                        if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]} (막은 차 {by?.Name} {by?.State})"); }
                         yield return null; continue;
                     }
                     stuck.Remove(t);
@@ -1368,10 +1385,35 @@ public class ShipyardSim : MonoBehaviour
                     Metrics.Drive(t.Load != null, step);
                     yield return null;
                 }
+                if (rerouted) { i = 0; continue; }
             }
             t.Node = path[i];
         }
         stuck.Remove(t);
+    }
+
+    /// <summary>
+    /// 막은 차를 돌아가는 길 (2026-12-15): 막은 차가 서 있는 노드와 지금 가려던 노드를 빼고 목적지까지 다시 찾는다.
+    /// 새 길이 지금 남은 길보다 3배 + 400 m 넘게 길면 안 씀. 찾으면 path · wp를 바꾸고 마지막으로 지난 노드로 돌아가는 것부터 시작
+    /// </summary>
+    bool TryReroute(SiteTransporter t, ref List<string> path, ref List<Vector3> wp, int i, SiteTransporter by)
+    {
+        string goal = path[path.Count - 1];
+        var avoid = new HashSet<string> { path[i] };
+        if (by != null && by.Node != null) avoid.Add(by.Node);
+        if (avoid.Contains(goal) || t.Node == null) return false;
+        var G = SiteRoutes.Graph;
+        var alt = G.Path(t.Node, goal, avoid);
+        if (alt == null) return false;
+        float left = Vector3.Distance(t.Root.position, wp[i]) + G.Length(path.GetRange(i, path.Count - i));
+        if (G.Length(alt) > left * 3f + 400f) return false;
+        alt.Insert(0, t.Node);   // 지금 자리 → 마지막으로 지난 노드 → 새 길
+        path = alt;
+        wp = Waypoints(t, path);
+        stuck.Remove(t); blockedBy.Remove(t);
+        Reroutes++;
+        if (logOverlaps) Debug.Log($"[돌아감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {goal} (막은 차 {by?.Name}, 뺀 노드 {string.Join(",", avoid)})");
+        return true;
     }
 
     // ── 트랜스포터 겹침 검사 (2026-12-15): 차체(길이 22 × 폭 6.5 m) 사각형이 겹친 횟수. 지표 · 디버그용 ──

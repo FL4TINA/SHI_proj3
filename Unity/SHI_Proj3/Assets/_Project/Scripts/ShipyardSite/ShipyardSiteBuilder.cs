@@ -123,7 +123,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         BuildFlow();
         for (int i = 0; i < SiteRoutes.Parking.Length; i++)
         {
-            var t = Transporter(dyn, SiteRoutes.Graph.World(SiteRoutes.Parking[i]), 0f);   // 도로(북쪽)를 바라봄. 대기 자리 간격 14 m < 차 길이 22 m라 옆으로 두면 겹침
+            var t = Transporter(dyn, SiteRoutes.Graph.World(SiteRoutes.Parking[i]), 0f);   // 도로(북쪽)를 바라봄. 대기 자리 간격 24 m (차 길이 22 m)
             float cap = ShipyardSiteLayout.TransporterCapacityT[i];
             t.CapacityT = cap;
             t.Name = $"T{i + 1} {cap:0}t";
