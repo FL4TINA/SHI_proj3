@@ -23,6 +23,9 @@ public static class SiteSupports
     const float JackMax = 5.5f;                // 잭이 닿을 수 있는 가장 높은 밑면 m
     const float KeelGap = 0.3f;                // 밑면이 바닥에서 이만큼 안이면 반목, 더 높으면 잭
 
+    // 받침 무게 t (2026-12-15 팀 답: 반목 55 kg · 잭 95 kg · 지그 325 kg). 지그 = 세운 블록을 버티는 서포트로 봄 TODO(팀 확정)
+    public const float KeelT = 0.055f, JackT = 0.095f, JigT = 0.325f;
+
     // 재질 번호 (ShipyardSiteBuilder.SiteRig.SupportMats 순서)
     public const int MConcrete = 0, MTimber = 1, MYellow = 2, MSteel = 3;
 
@@ -30,6 +33,48 @@ public static class SiteSupports
     /// 적치장 칸의 블록 받침을 만든다. 블록은 이미 칸 자리(pos, yaw)에 있다고 보고, 바닥 높이 KeelTop 기준으로 놓는다.
     /// 반환: 받침 오브젝트 (이름 Supports_블록번호). 받침 수는 out으로
     /// </summary>
+    /// <summary>적치장에 놓일 때 깔 받침 수 (BuildYard와 같은 규칙, 메시는 안 만듦)</summary>
+    public static void CountYard(SiteBlockInfo info, BlockBottomProfiles prof, out int keels, out int jacks, out int shores)
+    {
+        keels = jacks = shores = 0;
+        float W = info.WidthM, L = info.LengthM, H = info.HeightM;
+        bool standing = BlockCatalog.ShapeOf(info.ShapeId).Standing;
+        int nx = standing ? 1 : Mathf.Clamp(Mathf.RoundToInt(W / 3.5f) + 1, 2, 6);
+        int nz = Mathf.Max(2, Mathf.FloorToInt((L - 2f * Margin) / RowStep) + 1);
+        float hx = W / 2f - Margin, hz = L / 2f - Margin;
+        for (int i = 0; i < nx; i++)
+        {
+            float x = Mathf.Lerp(-hx, hx, nx == 1 ? 0.5f : i / (float)(nx - 1));
+            if (W >= 9f && Mathf.Abs(x) < LaneHalf) continue;
+            for (int k = 0; k < nz; k++)
+            {
+                float z = Mathf.Lerp(-hz, hz, nz == 1 ? 0.5f : k / (float)(nz - 1));
+                float v = standing || prof == null || prof.Of(info.ShapeId) == null ? 0f : prof.Sample(info.ShapeId, x, z, W, L);
+                if (v < 0f) continue;
+                float bottom = KeelTop + v * H;
+                if (v * H <= KeelGap) keels++;
+                else if (bottom <= JackMax) jacks++;
+            }
+        }
+        if (standing) shores = 6;
+    }
+
+    /// <summary>받침 무게 t (반목 · 잭 · 지그 수 × 무게)</summary>
+    public static float WeightT(int keels, int jacks, int shores) => keels * KeelT + jacks * JackT + shores * JigT;
+
+    /// <summary>받침 무게 상한 t (모두 잭이라고 보고, 세운 블록이면 지그 6개 더함). 블록을 뽑을 때 하중 상한 검사에 씀</summary>
+    public static float UpperWeightT(float L, float B)
+    {
+        float worst = 0f;
+        foreach (var (w, l) in new[] { (B, L), (L, B) })
+        {
+            int nx = Mathf.Clamp(Mathf.RoundToInt(w / 3.5f) + 1, 2, 6);
+            int nz = Mathf.Max(2, Mathf.FloorToInt((l - 2f * Margin) / RowStep) + 1);
+            worst = Mathf.Max(worst, nx * nz * JackT);
+        }
+        return worst + 6 * JigT;
+    }
+
     public static GameObject BuildYard(Transform parent, SiteBlockInfo info, Vector3 pos, float yaw, BlockBottomProfiles prof, Material[] mats,
         out int keels, out int jacks, out int shores)
     {

@@ -52,7 +52,12 @@ public static class BlockCatalog
     public const float CurvedRatio = 0.15f, HeightJitter = 0.3f, HeightMin = 2f, HeightMax = 5f;
     public const float WeightJitter = 0.05f;   // 중량 ± 5 % (판 두께·의장품 차이)
     public const float MarginDefault = 1f;     // 블록 사방 여유 m (민감도 0, 2.5)
-    public const float LaneWidth = 8f;         // 통로 폭: 트랜스포터 차폭 5 ~ 6 m + 양옆 1 m (팀 가정)
+    public const float LaneWidth = 8f;
+    /// <summary>
+    /// 블록 + 받침 무게 상한 t = 가장 큰 트랜스포터(350 t급). 2026-12-15 팀 답 「1대가 블록 하나」 + 사용자 선택 「무게 상한」:
+    /// 뽑은 블록이 넘으면 다시 뽑는다 (넘는 비율 약 0.1 %라 카탈로그 비율은 거의 그대로)
+    /// </summary>
+    public const float MaxCarryT = 350f;         // 통로 폭: 트랜스포터 차폭 5 ~ 6 m + 양옆 1 m (팀 가정)
 
     public static readonly SizeType[] Types =
     {
@@ -190,19 +195,34 @@ public static class BlockCatalog
     /// <summary>문서 순서대로 하나 뽑는다 (rng 시드를 고정하면 같은 결과)</summary>
     public static Pick Sample(Random rng)
     {
-        var t = Choose(Types, x => x.Share, rng);
-        var al = Shapes.Where(s => s.Codes.Contains(t.Code)).ToArray();
-        float k = CurvedWeightFactor;
-        var sh = Choose(al, s => s.Weight * (s.Curved ? k : 1f), rng);
-        return Finish(t, sh, rng);
+        Pick p = default;
+        for (int guard = 0; guard < 100; guard++)
+        {
+            var t = Choose(Types, x => x.Share, rng);
+            var al = Shapes.Where(s => s.Codes.Contains(t.Code)).ToArray();
+            float k = CurvedWeightFactor;
+            var sh = Choose(al, s => s.Weight * (s.Curved ? k : 1f), rng);
+            p = Finish(t, sh, rng);
+            if (UnderCap(p)) break;
+        }
+        return p;
     }
+
+    /// <summary>블록 + 받침(상한) 무게가 MaxCarryT 이하</summary>
+    public static bool UnderCap(Pick p) => p.WeightT + SiteSupports.UpperWeightT(p.Type.L, p.Type.B) <= MaxCarryT;
 
     /// <summary>모양을 정해 두고 크기 코드만 그 모양에 허용된 것 중에서 출현 비율로 뽑는다 (처음 적치장에 모양을 하나씩 놓을 때)</summary>
     public static Pick SampleForShape(int shapeId, Random rng)
     {
         var sh = ShapeOf(shapeId);
-        var t = Choose(Types.Where(x => sh.Codes.Contains(x.Code)).ToArray(), x => x.Share, rng);
-        return Finish(t, sh, rng);
+        Pick p = default;
+        for (int guard = 0; guard < 100; guard++)
+        {
+            var t = Choose(Types.Where(x => sh.Codes.Contains(x.Code)).ToArray(), x => x.Share, rng);
+            p = Finish(t, sh, rng);
+            if (UnderCap(p)) break;
+        }
+        return p;
     }
 
     static Pick Finish(SizeType t, Shape sh, Random rng)

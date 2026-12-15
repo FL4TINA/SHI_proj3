@@ -120,6 +120,8 @@ public static class SiteRoutes
     /// <summary>Assembly[i]가 있는 공장 (Shops 번호)</summary>
     public static readonly List<int> AssemblyShop = new();
     public static readonly List<Rect> YardZones = new();
+    /// <summary>야적장마다 통로 · 출입구 폭 m (YardZones 순서). 블록 폭이 이보다 작아야 그 야적장에 둠 (2026-12-15 팀 답)</summary>
+    public static readonly List<float> YardAisleW = new();
     /// <summary>야적장마다 울타리 출입구 x (남·북 변 같은 자리)</summary>
     public static readonly List<float[]> YardGates = new();
     /// <summary>야적장 가운데 통로 (세로 · 가로, 그리기용, 2026-12-15)</summary>
@@ -242,7 +244,7 @@ public static class SiteRoutes
         float best = float.MaxValue;
         foreach (var r in ShipyardSiteLayout.DriveLanes) if (!r.AlongX && r.At > x && r.At < best) best = r.At;
         foreach (var s in ShipyardSiteLayout.Stations)
-            if (s.Role == SiteRole.Yard) { float vx = s.Area.xMin + BlockCatalog.LaneWidth / 2f; if (vx > x && vx < best) best = vx; }
+            if (s.Role == SiteRole.Yard) { float vx = s.YardWestAisleX; if (vx > x && vx < best) best = vx; }
         return best;
     }
 
@@ -252,20 +254,39 @@ public static class SiteRoutes
     /// 양끝 세로 통로가 남·북 도로에 이어진다 (울타리 출입구). 칸 이름 = 야적장 코드-줄 글자 열 번호 (예: E2-C03)
     /// 칸이 가장 큰 블록에 맞춰져 있어 작은 블록이 놓이면 칸 안에 빈 땅이 남는다 (크기별 빈칸 채우기는 팀 적치 최적화의 몫)
     /// </summary>
+    /// <summary>야적장 남(북)쪽 끝 바로 바깥이 공장 · 건물(Building)인가 (가로 25 · 50 · 75 % 세 점 모두)</summary>
+    static bool WallBeyond(Rect yard, bool south)
+    {
+        float z = south ? yard.yMin - 2f : yard.yMax + 2f;
+        foreach (float f in new[] { 0.25f, 0.5f, 0.75f })
+        {
+            var p = new Vector2(Mathf.Lerp(yard.xMin, yard.xMax, f), z);
+            bool hit = false;
+            foreach (var st in ShipyardSiteLayout.Stations) if (st.Kind == SiteKind.Building && st.Area.Contains(p)) { hit = true; break; }
+            if (!hit) return false;
+        }
+        return true;
+    }
+
     static void Yard(SiteStation s)
     {
         var g = Graph;
         Rect yard = s.Area;
         int zone = YardZones.Count;
         YardZones.Add(yard);
-        float margin = BlockCatalog.MarginDefault;
-        float rowDepth = BlockCatalog.MaxLength + 2f * margin, laneW = BlockCatalog.LaneWidth, pitch = BlockCatalog.MaxWidth + 2f * margin;
-        float midW = ShipyardSiteLayout.MidPassageWidth;
+        YardAisleW.Add(s.YardAisleWidth);
+        // 2026-12-15 팀 답: 블록 사이 1 m (칸 사방 0.5 m), 통로 · 출입구 폭은 야적장마다 (15 · 20 m), 칸 폭은 그 야적장에 들어갈 수 있는 가장 넓은 블록 기준
+        float margin = ShipyardSiteLayout.BlockGap / 2f;
+        float rowDepth = BlockCatalog.MaxLength + 2f * margin, laneW = s.YardAisleWidth, pitch = s.YardMaxBlockWidth + 2f * margin;
+        float midW = laneW;
+        // 남 · 북 끝이 공장 건물 벽이면 그 쪽 줄은 벽에 붙여도 됨. 울타리 쪽은 블록과 1 m (칸 여유 0.5 + 0.5)
+        bool wallS = WallBeyond(yard, south: true), wallN = WallBeyond(yard, south: false);
+        float fence = margin;
         int cols = Mathf.FloorToInt((yard.width - 2f * laneW - (s.YardMidAisle ? midW : 0f)) / pitch);
         int westCols = s.YardMidAisle ? (cols + 1) / 2 : cols;   // 가운데 세로 통로 서쪽 열 수
 
         // 줄 수: 통로 n개면 2n줄(52n m) 또는 2n − 1줄(52n − 22 m, 남쪽 끝이 통로). 가운데 가로 통로(M)가 있으면 그만큼 빼고 셈
-        float avail = yard.height - (s.YardMidLane ? midW : 0f);
+        float avail = yard.height - 2f * fence - (s.YardMidLane ? midW : 0f);
         string seq = "";
         for (int n = 1; n < 20; n++)
         {
@@ -285,7 +306,9 @@ public static class SiteRoutes
         }
         float used = 0f;
         foreach (char ch in seq) used += ch == 'R' ? rowDepth : ch == 'M' ? midW : laneW;
-        float zCur = yard.yMin + (yard.height - used) / 2f;
+        float zCur = wallS && seq[0] == 'R' ? yard.yMin - margin
+            : wallN && seq[seq.Length - 1] == 'R' ? yard.yMax + margin - used
+            : yard.yMin + (yard.height - used) / 2f;
         var laneZ = new List<float>();
         var rowsZ = new List<(float z, int lane, float yaw)>();
         for (int k = 0; k < seq.Length; k++)
