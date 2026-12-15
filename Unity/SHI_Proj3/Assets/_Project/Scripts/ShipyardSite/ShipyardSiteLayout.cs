@@ -59,6 +59,7 @@ public class SiteStation
     public float TransferZ;      // 반출대 z (동쪽 문 안쪽) = 공장 가운데 통로 z
     public float[] AssemblyZ = new float[0];   // 대조립 칸 z
     public float AssemblyX;      // 대조립 칸 x
+    public Vector2[] AssemblyAt = new Vector2[0];   // 칸 (x, z)를 하나씩 줄 때 (선행탑재 6면, v1.2). 비어 있으면 AssemblyX × AssemblyZ
     public Rect CraneBay;        // 움직이는 천장 크레인이 다니는 범위 (x, z)
     public bool PreErection;     // 선행탑재 공정장: 블록을 만들지 않고 야적장 블록에 선행 의장 (2026-12-15 그랜드 블록 없음)
     public bool Fabrication;     // 강재 야적·절단·소조립 베이까지 있는 공장 (지게차 2대가 일함)
@@ -136,8 +137,21 @@ public static class ShipyardSiteLayout
     public const float PeApronX = -144f, PaintApronZ = 282f;
     /// <summary>블록 사이 이격 m (2026-12-15 팀 답: 최소 1 m). 칸 = 그 야적장에 두는 가장 큰 블록 + 사방 절반. 울타리와도 이만큼 떨어지고, 공장 건물 벽에만 붙인다</summary>
     public const float BlockGap = 1f;
-    /// <summary>트랜스포터 등급별 허용 하중 t (2026-12-15 팀 요청: 150 t급 3대 · 250 t급 2대 · 350 t급 1대). 대기 자리 P1 ~ P6 순서</summary>
-    public static readonly float[] TransporterCapacityT = { 150f, 150f, 150f, 250f, 250f, 350f };
+
+    // ── 생산 규모 (v1.2, 2026-12-15 지시문 · v1.2 그림 「계획 일정 유지」) ──
+    /// <summary>조립 자리 수. 공장에 다 그리면 안 들어가서(가장 큰 블록 기준 약 2.8만 m², 공장 1.9만 m²) 동시에 조립하는 수로만 센다 (사용자 선택 「논리 48」). 화면의 칸 2개는 조립이 끝난 블록이 크레인을 기다리는 자리</summary>
+    public const int AssemblyPositions = 48;
+    /// <summary>선행탑재 정반 한 면 (x 길이 · z 폭) m, 6면 가운데 (x, z)</summary>
+    public const float PeBayLength = 35f, PeBayWidth = 26f;
+    public static readonly Vector2[] PeBays =
+    {
+        new(-261.5f, 208f), new(-225.5f, 208f), new(-189.5f, 208f),
+        new(-261.5f, 254f), new(-225.5f, 254f), new(-189.5f, 254f),
+    };
+    /// <summary>그랜드 블록 하나를 이루는 블록 수 (v1.2: 2 ~ 4), 무게(블록 + 받침) 상한 = 가장 큰 트랜스포터 (사용자 선택)</summary>
+    public const int GrandMinParts = 2, GrandMaxParts = 4;
+    /// <summary>트랜스포터 등급별 허용 하중 t (v1.2 (2026-12-15 지시문 · v1.2 그림): 150 t급 3대 · 300 t급 2대 · 400 t급 1대, 예전 250 · 350 t급). 대기 자리 P1 ~ P6 순서</summary>
+    public static readonly float[] TransporterCapacityT = { 150f, 150f, 150f, 300f, 300f, 400f };
     public static float E2AisleX => 228f + 20f / 2f;   // 동쪽 야적장 2 통로 폭 20 m의 절반   // 동쪽 야적장 2 서쪽 세로 통로 (조립 공장 동문 반출대 · 도장 앞마당이 여기에 이어짐)
     /// <summary>앞마당 안 길 (길 찾기에만 씀, 그리지 않음). 도로와 같이 왕복 2차로</summary>
     public static readonly SiteRoad[] ApronLanes = { new(false, PeApronX, MainZ, 262f, 8f), new(true, PaintApronZ, 100f, E2AisleX, 8f) };
@@ -178,10 +192,11 @@ public static class ShipyardSiteLayout
         {
             No = 1, Name = "선행탑재 공정장", Code = "PE", Kind = SiteKind.Building, Role = SiteRole.Assembly, PreErection = true, Area = R(-280f, 194f, -166f, 268f), Height = 28f,
             Doors = new[] { new SiteDoor('E', 231f, 24f, 24f), new SiteDoor('S', -223f, 8f, 6f) },
-            TransferZ = 231f, AssemblyX = -205f, AssemblyZ = new[] { 212f, 250f }, CraneBay = R(-238f, 198f, -172f, 264f), SubBay = R(-280f, 194f, -240f, 268f),
-            SubAreas = new[] { new SiteSubArea("자재·의장품", -260f, 231f), new SiteSubArea("선행탑재 (선행 의장)", -205f, 231f) },
-            Desc = "선행탑재(PE): 야적장 블록을 하나씩 천장 크레인으로 정반에 놓고 의장품을 미리 단다(선행 의장). 끝난 블록은 동문 반입·반출대에서 트랜스포터로 도크에 올린다(탑재). 2026-12-15 팀 답: 그랜드 블록은 만들지 않음.",
-            Input = "야적장 블록 (동문 반입대)", Output = "선행 의장 끝난 블록 → 도크 (탑재)",
+            // v1.2 (2026-12-15 지시문 · v1.2 그림): 정반 6면 = 2줄(남 · 북) × 3열, 가운데 동서 통로(z 222 ~ 240)에 반입·반출대. 면 하나 35 × 26 m
+            TransferZ = 231f, AssemblyAt = PeBays, CraneBay = R(-279f, 196f, -172f, 266f),
+            SubAreas = new[] { new SiteSubArea("선행탑재 정반 6면 (블록 2 ~ 4개 결합 · 선행 의장)", -225f, 231f) },
+            Desc = "선행탑재(PE): 야적장 블록 2 ~ 4개를 정반 한 면에 모아 결합(그랜드 블록)하고 의장품을 미리 단다(선행 의장). 끝난 그랜드 블록은 동문 반입·반출대에서 트랜스포터로 도크에 올린다(탑재). v1.2: 정반 6면, 그랜드 블록 400 t 이하.",
+            Input = "야적장 블록 (동문 반입대)", Output = "선행 의장 끝난 그랜드 블록 → 도크 (탑재)",
             WalkPoint = new Vector3(-150f, 0f, 231f), WalkYaw = -90f,
         },
         new SiteStation

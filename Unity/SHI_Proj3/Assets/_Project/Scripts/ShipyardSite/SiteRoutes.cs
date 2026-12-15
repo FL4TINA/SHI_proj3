@@ -130,7 +130,7 @@ public static class SiteRoutes
     public static readonly List<float[]> YardGates = new();
     /// <summary>야적장 가운데 통로 (세로 · 가로, 그리기용, 2026-12-15)</summary>
     public static readonly List<Rect> MidAisles = new();
-    public static readonly string[] Parking = { "P1", "P2", "P3", "P4", "P5", "P6" };   // 트랜스포터 6대 (2026-12-15 팀 요청: 150 t급 3 · 250 t급 2 · 350 t급 1)
+    public static readonly string[] Parking = { "P1", "P2", "P3", "P4", "P5", "P6" };   // 트랜스포터 6대 (2026-12-15 팀 요청: 150 t급 3 · 250 t급 2 · 350 t급 1 → v1.2: 150 t급 3 · 300 t급 2 · 400 t급 1)
     public const string OutNode = "OUT";
     // 도크 동쪽 가장자리, 도크 골리앗 바로 밑 (2026-12-15: (−56, 280) → (−59, 270)). 차는 남북으로 서서(도로와 나란히) 기다림:
     //   동서로 서면 앞끝(x −45)이 도로 서쪽 차로(x −45 ± 3.25)에 걸려, 골리앗을 기다리는 동안(약 160 s) 지나가는 차와 겹쳤음
@@ -195,10 +195,12 @@ public static class SiteRoutes
             RoadNode("R_" + shop.Transfer.Node, roadX, s.TransferZ);
             g.Node(shop.Transfer.Node, shop.Transfer.Pos.x, shop.Transfer.Pos.z, endpointOnly: true);
             g.Link("R_" + shop.Transfer.Node, shop.Transfer.Node);
-            for (int k = 0; k < s.AssemblyZ.Length; k++)
+            int nBay = s.AssemblyAt.Length > 0 ? s.AssemblyAt.Length : s.AssemblyZ.Length;
+            for (int k = 0; k < nBay; k++)
             {
                 // 블록 방향 = 반출대 방향(−90°)이라 크레인이 돌리지 않고 옮긴다
-                var st = new SiteStand { Name = $"{s.Name} 조립 {k + 1}", Pos = new Vector3(s.AssemblyX, 0f, s.AssemblyZ[k]), Yaw = -90f, PinJig = k == 1 && !s.PreErection };
+                var at = s.AssemblyAt.Length > 0 ? s.AssemblyAt[k] : new Vector2(s.AssemblyX, s.AssemblyZ[k]);
+                var st = new SiteStand { Name = s.PreErection ? $"{s.Name} 정반 {k + 1}" : $"{s.Name} 조립 {k + 1}", Pos = new Vector3(at.x, 0f, at.y), Yaw = -90f, PinJig = k == 1 && !s.PreErection };
                 shop.Assembly.Add(st);
                 Assembly.Add(st);
                 AssemblyShop.Add(Shops.Count);

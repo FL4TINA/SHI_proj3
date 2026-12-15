@@ -178,7 +178,7 @@ public class SiteTransporter
     public string Name;
     public Transform Root, Deck;
     public string Home;          // 대기 자리 (그래프 노드)
-    public float CapacityT;      // 허용 하중 t (150 · 250 · 350 t급, 2026-12-15 팀 요청). 0이면 350으로 봄
+    public float CapacityT;      // 허용 하중 t (v1.2: 150 · 300 · 400 t급). 0이면 BlockCatalog.MaxCarryT
     // 아래는 실행 중 상태 (저장 안 함). ShipyardSim.Start에서 Reset
     [System.NonSerialized] public string Node;   // 지금 서 있는(마지막으로 지난) 그래프 노드
     [System.NonSerialized] public bool Busy;

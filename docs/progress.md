@@ -1,7 +1,7 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-14
+마지막 갱신: 2026-12-15
 
 **지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
 CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기준이고, 조선소 쪽 기준은 이 문서와 코드 안의 표(`ShipyardSiteLayout`, `SiteRoutes`, `Core/BlockCatalog`)다.
@@ -14,6 +14,20 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 ## 1. 가상 조선소 (지금 작업)
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+
+### T — 명세 v1.2 반영 (2026-12-15 지시문 · v1.2 그림)
+
+명세 문서: [shipyard-simulator-spec-v1.2.html](shipyard-simulator-spec-v1.2.html). 값이 서로 다르면 지시문 · v1.2 그림 > 팀 답 > 계획 자료 > 가정
+- **트랜스포터 150 t × 3 · 300 t × 2 · 400 t × 1** (`ShipyardSiteLayout.TransporterCapacityT`, 표시판 초록 · 파랑 · 빨강). 블록 + 받침 무게 상한 `BlockCatalog.MaxCarryT` 350 → 400
+- **속도 적재 4 km/h · 빈 차 8 km/h** (`loadedKmh` · `emptyKmh`, 예전 2 · 3 m/s 필드는 없앰)
+- **비 오는 날 조립 · 의장 · 도장 계속**: 시간을 공장 안 `dtIn`(조립 · 핀 지그 · 천장 크레인 · 도장 · 선행 의장 · 지게차)과 야외 `dt`(트랜스포터 · 골리앗)로 나눔. 비 · 눈이면 `dt`만 0. TODO(팀 확정): 야외는 멈춤 · 눈 = 비로 가정
+- **조립 자리 48개** (사용자 선택 「논리 48」, `AssemblyPositions`): 공장에 다 그리면 안 들어가서(가장 큰 블록 기준 약 2.8만 m² vs 공장 1.9만 m²) 동시에 조립하는 수로만 셈 (`asmPool`). 끝난 블록은 화면 칸 2개(정반 · 핀 지그)에 나타나 크레인을 기다림. 자리 하나 8시간(`assemblyTimePerPosition`, TODO(팀 확정)) → 10분에 하나꼴
+  - 계획 일정 유지: 블록 조립 진행은 계획의 조립 시작 가능 시각부터 셈. mock 계획 `SITE-MOCK-02` (Tools/Shipyard Site/Generate Mock Plan, 240개): 처음 48개는 release가 음수(공장이 돌던 상태), 이후 10분마다
+- **선행탑재 정반 6면 · 블록 2 ~ 4개 결합** (사용자 선택 「그랜드 400 t 이하」): 공장 안 2줄 × 3열(`PeBays`, 면 35 × 26 m), 가운데 통로에 반입·반출대. 면마다 두 줄로 길이 방향 결합, 그랜드 폭 22 m(동문 24 m) · 무게 400 t 이하. 4개가 되거나 · 들어갈 블록이 없거나 · 30분(`peGatherWait`) 새 블록이 없으면 닫고 결합 → 그랜드 블록 오브젝트 `G-001 …`(블록들을 자식으로) → 도크. 1개뿐이면 90분 뒤 혼자 (`PeSingles`)
+- 다시 굽기: Tools/Shipyard Site/Bake Scene → Put Blocks In Stockyard → Place Showcase → Fleet Place In Shipyard Site → Drone 3 → Bake Bottom Profiles → 저장
+- 확인 (300배속 18.1 h, 비 강제 4,600 s 포함): 트랜스포터 T1 ~ T3 150 t · T4 · T5 300 t · T6 400 t, 겹침 0 · 과하중 0 · 골리앗 과부하 0. 조립 시작 117 · 도장 66 · 선행탑재 반출 22 · 그랜드 12개 도크로 (결합 5개 = 블록 13개, 혼자 7개: 200 t 넘는 블록은 짝 없음). 비: 트랜스포터 그대로, 조립 · 도장 계속
+  - **남은 문제: 생산 > 반출.** 48자리 시간당 6개 vs 선행탑재 반입·반출대 1곳 시간당 약 1.2개 → 18 h에 야적장 40칸 다 참, 조립 끝난 40개 대기. 반입대 늘리기 · 도크 직행 · 칸 수 중 팀과 정할 것
+- 최종 명세: [shipyard-simulator-spec-final.html](shipyard-simulator-spec-final.html)
 
 ### S — 트랜스포터 겹침 한 번 더 줄임 (2026-12-15)
 

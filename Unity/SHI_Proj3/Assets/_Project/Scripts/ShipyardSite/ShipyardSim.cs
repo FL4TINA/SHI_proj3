@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// 가상 조선소 블록 흐름 시뮬레이션. 시간은 "시뮬레이션 초"로 세고, 화면 속도(Speed)를 곱해 흐른다.
 ///
-///   1 조립   대조립 칸 2개에서 블록이 납작한 판부터 제 높이로 자란다 (assemblyTime)
+///   1 조립   조립 자리 48개(v1.2, 동시에 조립하는 수)에서 블록을 만들고, 끝나면 화면의 칸 2개에 나타난다 (assemblyTimePerPosition)
 ///   2 크레인  다 된 블록을 천장 크레인이 들어 동문 안 반출대에 내려놓는다 (반출대가 비어 있을 때만)
 ///   3 운반   빈 도장 셀이 있으면 트랜스포터가 반출대 → 셀로 나른다
 ///   4 도장   셀에서 프라이머색 → 도장색 (paintTime). 표시등: 회색 빔 · 파랑 들어오는 중 · 주황 도장 중 · 초록 끝
@@ -32,14 +32,17 @@ public class ShipyardSim : MonoBehaviour
     static int keepSeed = -1;   // 칸 고르기 규칙을 바꿔 다시 돌릴 때는 같은 시드 → 같은 블록으로 규칙만 비교
 
     [Header("공정 시간 (시뮬레이션 초)")]
-    [SerializeField] float assemblyTime = 600f;
     [SerializeField] float paintTime = 900f;
-    [SerializeField] float respawnDelay = 60f;
     [SerializeField] float startHour = 8f;
 
     [Header("장비 속도")]
-    [SerializeField] float loadedSpeed = 2f;      // m/s (실제 SPMT는 짐 싣고 시속 5 km 안팎)
-    [SerializeField] float emptySpeed = 3f;
+    // v1.2 (2026-12-15 지시문 · v1.2 그림): 기존 값 적재 4 km/h · 빈 차 8 km/h (예전 2 · 3 m/s). km/h로 두고 m/s로 바꿔 씀
+    [Tooltip("트랜스포터 블록 실었을 때 km/h (v1.2: 4)")]
+    [SerializeField] float loadedKmh = 4f;
+    [Tooltip("트랜스포터 빈 차 km/h (v1.2: 8)")]
+    [SerializeField] float emptyKmh = 8f;
+    float loadedSpeed => loadedKmh / 3.6f;   // m/s
+    float emptySpeed => emptyKmh / 3.6f;
     [SerializeField] float turnSpeed = 12f;       // 도/s
     [SerializeField] float liftSpeed = 0.1f;      // m/s
     [SerializeField] float bridgeSpeed = 0.8f;    // 천장 크레인 다리 m/s
@@ -91,13 +94,14 @@ public class ShipyardSim : MonoBehaviour
     public float Speed = 5f;
     public float SimTime { get; private set; }
     public int Made, PaintedCount, ShippedOut;
-    /// <summary>비·눈 오는 날은 공정 정지 (2026-12-13): 시계·납기는 흐르고, 조립·도장·크레인·트랜스포터·지게차는 그 자리에서 멈춘다</summary>
+    /// <summary>비·눈 오는 날은 야외 작업 정지 (2026-12-13, v1.2에서 바뀜): 시계·납기는 흐르고, 트랜스포터·골리앗은 그 자리에서 멈춘다. 공장 안 조립·의장·도장·천장 크레인·지게차는 계속</summary>
     public bool WorkStop => weather != null && SiteWeather.StopsWork(weather.Current);
-    public float WorkStopTime { get; private set; }   // 날씨로 멈춘 시뮬레이션 초 누계
+    public float WorkStopTime { get; private set; }   // 날씨로 야외 작업이 멈춘 시뮬레이션 초 누계
     SiteWeather weather;
     public readonly List<SiteBlock> Blocks = new();
 
-    float dt;
+    float dt;     // 야외 (트랜스포터 · 골리앗 · 받침대 블록 오르내림): 비 · 눈이면 0
+    float dtIn;   // 공장 안 (조립 · 핀 지그 · 천장 크레인 · 도장 · 선행 의장 · 지게차): v1.2 비 오는 날에도 계속
     System.Random rng;
     ShipyardSiteBuilder.SiteRig rig;
     List<BridgeCrane> cranes;   // 조립 공장마다 1대 (SiteRoutes.Shops 순서)
@@ -106,7 +110,7 @@ public class ShipyardSim : MonoBehaviour
 
     // 자리마다 놓인 블록과 예약 상태
     SiteBlock[] asmBlock;
-    float[] asmProgress, asmEmptySince;
+    float[] asmProgress;
     SiteBlock[] transferBlock;   // 공장마다 반출대 하나
     bool[] transferIncoming, transferTaken;
     SiteBlock[] cellBlock;
@@ -126,6 +130,11 @@ public class ShipyardSim : MonoBehaviour
         public bool Closed;                            // 더 받지 않음 → 다 놓이면 붙이기 시작
         public float SumL, Progress;
         public SiteBlock Grand;
+        // v1.2 결합 (2026-12-15): 면 하나에 블록을 두 줄(폭 방향)로, 줄마다 길이 방향으로 잇는다
+        public readonly float[] LaneL = new float[2], LaneW = new float[2];
+        public float WeightT;                                     // 모인 블록 + 받침 무게 t
+        public readonly Dictionary<SiteBlock, Vector3> At = new(); // 블록마다 정반 위 자리 (받을 때 정함)
+        public float LastAdd;                                     // 마지막으로 블록을 받은 시각
     }
     int peShop = -1;                     // 선행탑재 공정장 (SiteRoutes.Shops 번호), 없으면 −1 → 예전처럼 야적장 → 도크
     PeBay[] peBays;
@@ -134,7 +143,6 @@ public class ShipyardSim : MonoBehaviour
     int nextGrand = 1;
     public int GrandMade, GrandOut;
     public bool HasPreErection => peShop >= 0;
-    float PeMaxLength => BlockCatalog.MaxLength;   // 2026-12-15 팀 답 「그랜드 블록 없음」: 정반 칸마다 블록 하나
     readonly Dictionary<SiteTransporter, float> idleSince = new();
 
     class Task
@@ -177,12 +185,10 @@ public class ShipyardSim : MonoBehaviour
         rng = new System.Random(Seed);
 
         int na = SiteRoutes.Assembly.Count, nc = SiteRoutes.PaintCells.Count, ny = SiteRoutes.YardSlots.Count;
-        asmBlock = new SiteBlock[na]; asmProgress = new float[na]; asmEmptySince = new float[na];
-        for (int i = 0; i < na; i++) asmEmptySince[i] = -respawnDelay * (1f - (i % 2) * 0.5f - (SiteRoutes.AssemblyShop[i] * 0.25f));   // 칸마다 엇갈려 시작
+        asmBlock = new SiteBlock[na]; asmProgress = new float[na];
         cellBlock = new SiteBlock[nc]; cellProgress = new float[nc]; cellReserved = new bool[nc]; cellTaken = new bool[nc];
         slotBlock = new SiteBlock[ny]; slotReserved = new bool[ny]; slotTaken = new bool[ny];
-        pinJigQueue = new List<(BlockCatalog.Pick, SitePlanBlockDto)>[ns];
-        for (int k = 0; k < ns; k++) pinJigQueue[k] = new();
+        asmPool.Clear(); asmPoolStarted = false;
         foreach (var j in rig.Jigs) j.Step(null, bottomProfiles, 0f, snap: true);
 
         // 적치장에 처음부터 있는 블록: 구운 장면이면 장면의 블록을 쓰고, 아니면 여기서 만든다. 놓인 지 0 ~ 2시간으로 둔다
@@ -239,7 +245,7 @@ public class ShipyardSim : MonoBehaviour
             g.Set(g.X, g.Z, GoliathRestY);
             StartCoroutine(GoliathLoop(g));
         }
-        forklifts = new SiteForkliftRunner(rig.Forklifts, () => dt);   // 강재·부재 운반 (지게차 2대)
+        forklifts = new SiteForkliftRunner(rig.Forklifts, () => dtIn);   // 공장 안 → 비 와도 일함 (v1.2)   // 강재·부재 운반 (지게차 2대)
         foreach (var r in forklifts.Routines()) StartCoroutine(r);
         Ready = true;
     }
@@ -358,13 +364,16 @@ public class ShipyardSim : MonoBehaviour
         if (weather == null) weather = GetComponent<SiteWeather>();
         float step = Time.deltaTime * Speed;
         SimTime += step;
-        dt = WorkStop ? 0f : step;   // 공정은 dt로만 움직이므로 0이면 모두 멈춤
+        // v1.2 (2026-12-15 지시문 · v1.2 그림): 비 오는 날 조립 · 의장 · 도장은 계속 → 공장 안은 dtIn, 야외 장비만 dt = 0으로 멈춤.
+        //   TODO(팀 확정): 눈도 비와 같게 봄, 야외(트랜스포터 · 골리앗 · 드론)는 멈춘다고 가정
+        dt = WorkStop ? 0f : step;
+        dtIn = step;
         if (WorkStop) WorkStopTime += step;
         for (int i = 0; i < rig.Transporters.Count; i++)
             if (onTask.Contains(rig.Transporters[i])) Metrics.TaskTime[i] += dt;
         Metrics.Sample(SimTime, YardCount / (float)slotBlock.Length);
         Assembly();
-        foreach (var j in rig.Jigs) if (j.Cell < asmBlock.Length) j.Step(asmBlock[j.Cell], bottomProfiles, dt);
+        foreach (var j in rig.Jigs) if (j.Cell < asmBlock.Length) j.Step(asmBlock[j.Cell], bottomProfiles, dtIn);
         Painting();
         PreErection();
         MakeTasks();
@@ -377,54 +386,63 @@ public class ShipyardSim : MonoBehaviour
     /// <summary>곡블록(세우지 않는 것)은 핀 지그 칸에서만 조립한다</summary>
     static bool NeedsPinJig(BlockCatalog.Pick p) => p.Shape.Curved && !p.Shape.Standing;
 
-    /// <summary>
-    /// 다음에 조립할 블록 하나 뽑기 (계획이 있으면 계획 순서 · 조립 시작 가능 시각). 없으면 false.
-    /// 정반 칸이 곡블록을 뽑으면 그 공장의 핀 지그 대기 줄에 넣고 다시 뽑는다 → 뽑는 순서(카탈로그 비율)는 그대로, 곡블록만 핀 지그 칸으로 감
-    /// </summary>
-    bool DrawBlock(int cell, out BlockCatalog.Pick pick, out SitePlanBlockDto pb)
+    // ── 조립 자리 48개 (v1.2, 2026-12-15 지시문 · v1.2 그림 「계획 일정 유지」, 사용자 선택 「논리 48」) ──
+    //  공장에 48칸을 다 그리면 안 들어가서, 동시에 조립하는 블록 수(자리)로만 센다. 조립이 끝난 블록은 화면의 칸 2개
+    //  (평블록 정반 · 곡블록 핀 지그)에 나타나 천장 크레인을 기다린다. 처음에는 공장이 돌고 있던 상태로 시작 (진행률을 엇갈려 채움)
+    class AsmJob { public BlockCatalog.Pick Pick; public SitePlanBlockDto Pb; public float Progress, Born; }
+    readonly List<AsmJob> asmPool = new();
+    bool asmPoolStarted;
+    [Tooltip("조립 자리 하나에서 블록 하나를 조립하는 시간 (시뮬레이션 초). 48자리라 블록이 나오는 간격 = 이 값 / 48. TODO(팀 확정)")]
+    [SerializeField] float assemblyTimePerPosition = 8f * 3600f;   // 8시간 / 48자리 → 10분에 하나꼴 (mock 계획 Tools/Shipyard Site/Generate Mock Plan과 같은 값)
+    public int AsmInProgress { get { int n = 0; foreach (var j in asmPool) if (j.Progress < 1f) n++; return n; } }
+    public int AsmDoneWaiting => asmPool.Count - AsmInProgress;
+
+    /// <summary>다음에 조립할 블록 하나 뽑기 (계획이 있으면 계획 순서 · 조립 시작 가능 시각). 없으면 false</summary>
+    bool DrawBlock(out BlockCatalog.Pick pick, out SitePlanBlockDto pb)
     {
-        var st = SiteRoutes.Assembly[cell];
-        var queue = pinJigQueue[SiteRoutes.AssemblyShop[cell]];
         pick = default; pb = null;
-        if (st.PinJig && queue.Count > 0) { (pick, pb) = queue[0]; queue.RemoveAt(0); return true; }
-        for (int guard = 0; guard < 50; guard++)
+        if (Plan != null)
         {
-            pb = null;
-            if (Plan != null)
-            {
-                // 계획 순서대로, 조립 시작 가능 시각이 된 블록만. 계획이 끝나면 더 만들지 않음
-                if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) return false;
-                pb = planNew[PlanStarted++];
-            }
-            pick = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
-            if (st.PinJig || !NeedsPinJig(pick)) return true;
-            queue.Add((pick, pb));   // 곡블록 → 핀 지그 칸 차례를 기다림
+            // 계획 순서대로, 조립 시작 가능 시각이 된 블록만. 계획이 끝나면 더 만들지 않음
+            if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) return false;
+            pb = planNew[PlanStarted++];
         }
-        return false;
+        pick = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
+        return true;
     }
 
     void Assembly()
     {
+        // 1) 빈 조립 자리에 새 블록
+        while (asmPool.Count < ShipyardSiteLayout.AssemblyPositions && DrawBlock(out var pick, out var pb))
+        {
+            // 계획이 있으면 조립 시작 가능 시각부터 진행한 것으로 (계획 일정 유지: 0 전에 시작한 블록은 그만큼 진행된 채로).
+            //   계획이 없으면 처음 채울 때만 엇갈려 → 공장이 이미 돌던 상태
+            float start = pb != null ? Mathf.Clamp01((SimTime - pb.release_min * 60f) / assemblyTimePerPosition)
+                : asmPoolStarted ? 0f : asmPool.Count / (float)ShipyardSiteLayout.AssemblyPositions;
+            asmPool.Add(new AsmJob { Pick = pick, Pb = pb, Progress = start, Born = SimTime });
+            Made++;
+        }
+        asmPoolStarted = true;
+        // 2) 조립 (공장 안 → 비 와도 계속)
+        foreach (var j in asmPool) if (j.Progress < 1f) j.Progress = Mathf.Min(1f, j.Progress + dtIn / assemblyTimePerPosition);
+        // 3) 끝난 블록 → 비어 있는 화면 칸 (곡블록은 핀 지그 칸만, 평블록은 정반 먼저 · 핀 지그 칸이 비면 거기도)
         for (int i = 0; i < asmBlock.Length; i++)
         {
+            if (SiteRoutes.AssemblyShop[i] == peShop || asmBlock[i] != null) continue;
             var st = SiteRoutes.Assembly[i];
-            if (SiteRoutes.AssemblyShop[i] == peShop) continue;   // 선행탑재 공정장은 블록을 만들지 않음
-            if (asmBlock[i] == null)
-            {
-                if (SimTime - asmEmptySince[i] < respawnDelay) continue;
-                if (!DrawBlock(i, out var pick, out var pb)) continue;
-                var b = NewBlock(st, pb, pick);
-                asmBlock[i] = b;
-                asmProgress[i] = 0f;
-                b.SetGrowth(0f);
-                Made++;
-                continue;
-            }
-            if (asmProgress[i] >= 1f) continue;
-            asmProgress[i] = Mathf.Min(1f, asmProgress[i] + dt / assemblyTime);
-            asmBlock[i].SetGrowth(asmProgress[i]);
-            asmBlock[i].State = asmProgress[i] < 1f ? $"조립 중 {asmProgress[i]:P0}" : "조립 끝 · 크레인 대기";
+            int k = asmPool.FindIndex(j => j.Progress >= 1f && (st.PinJig || !NeedsPinJig(j.Pick)));
+            if (k < 0) continue;
+            var job = asmPool[k];
+            asmPool.RemoveAt(k);
+            var b = NewBlock(st, job.Pb, job.Pick);
+            b.BornTime = job.Born;
+            b.SetGrowth(1f);
+            asmBlock[i] = b;
+            asmProgress[i] = 1f;
         }
+        for (int i = 0; i < asmBlock.Length; i++)
+            if (asmBlock[i] != null && SiteRoutes.AssemblyShop[i] != peShop) asmBlock[i].State = "조립 끝 · 크레인 대기";
     }
 
     /// <summary>천장 크레인 (조립 공장 shop): 그 공장에서 조립 끝난 블록을 반출대가 비면 옮긴다 (한 번에 하나)</summary>
@@ -447,7 +465,6 @@ public class ShipyardSim : MonoBehaviour
             yield return Hoist(crane, b.T.position.y + b.Height + 0.6f);
             crane.Load = b;
             asmBlock[i] = null;
-            asmEmptySince[i] = SimTime;
             b.State = "크레인으로 운반 중";
             crane.State = $"{b.Id} → 반출대";
             yield return Hoist(crane, carryHook);
@@ -468,8 +485,8 @@ public class ShipyardSim : MonoBehaviour
     {
         while (true)
         {
-            float cx = Mathf.MoveTowards(crane.X, x, bridgeSpeed * dt);
-            float cz = Mathf.MoveTowards(crane.Z, z, trolleySpeed * dt);
+            float cx = Mathf.MoveTowards(crane.X, x, bridgeSpeed * dtIn);
+            float cz = Mathf.MoveTowards(crane.Z, z, trolleySpeed * dtIn);
             crane.Set(cx, cz, crane.HookY);
             if (Mathf.Abs(cx - Mathf.Clamp(x, crane.XMin, crane.XMax)) < 0.01f && Mathf.Abs(cz - Mathf.Clamp(z, crane.ZMin, crane.ZMax)) < 0.01f) yield break;
             yield return null;
@@ -480,7 +497,7 @@ public class ShipyardSim : MonoBehaviour
     {
         while (Mathf.Abs(crane.HookY - y) > 0.005f)
         {
-            crane.Set(crane.X, crane.Z, Mathf.MoveTowards(crane.HookY, y, hoistSpeed * dt));
+            crane.Set(crane.X, crane.Z, Mathf.MoveTowards(crane.HookY, y, hoistSpeed * dtIn));
             yield return null;
         }
     }
@@ -649,7 +666,7 @@ public class ShipyardSim : MonoBehaviour
             if (b == null) { SetLamp(i, cellReserved[i] ? LampIncoming : LampOff); continue; }
             if (cellProgress[i] < 1f)
             {
-                cellProgress[i] = Mathf.Min(1f, cellProgress[i] + dt / paintTime);
+                cellProgress[i] = Mathf.Min(1f, cellProgress[i] + dtIn / paintTime);
                 b.SetPaint(cellProgress[i]);
                 b.State = $"도장 중 {cellProgress[i]:P0}";
                 SetLamp(i, LampWork);
@@ -766,70 +783,131 @@ public class ShipyardSim : MonoBehaviour
         return info != null ? info.LengthM : BlockCatalog.MaxLength;
     }
 
-    /// <summary>정반 위 블록 자리: 칸 한쪽 끝부터 길이 방향으로 이어 놓는다 (앞 블록들 길이 합 before)</summary>
-    Vector3 PartPos(PeBay bay, float before, float len)
+    static float WidthOf(SiteBlock b)
     {
-        var dir = Quaternion.Euler(0f, bay.St.Yaw, 0f) * Vector3.forward;
-        return bay.Center + dir * (-bay.SumL / 2f + before + len / 2f);   // 칸 가운데에
+        var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
+        return info != null ? info.WidthM : BlockCatalog.MaxWidth;
     }
 
-    /// <summary>블록을 받을 선행탑재 칸: 모으는 중인 칸 먼저, 없으면 빈 칸</summary>
-    PeBay OpenBay()
+    // ── 선행탑재 결합 (v1.2, 2026-12-15 지시문 · v1.2 그림 「블록 2 ~ 4개 결합」 + 사용자 선택 「그랜드 400 t 이하」) ──
+    //  정반 한 면(35 × 26 m)에 블록을 두 줄(폭 방향)로 놓고, 줄마다 길이 방향으로 잇는다.
+    //  그랜드 폭은 동문(폭 24 m)을 지나야 해서 22 m까지. 무게(블록 + 받침 합)는 가장 큰 트랜스포터(400 t) 이하 → 한 대가 도크로 옮김
+    const float GrandMaxWidth = 22f;
+    float GrandWidthLimit => Mathf.Min(ShipyardSiteLayout.PeBayWidth, GrandMaxWidth);
+    [Tooltip("선행탑재: 블록이 2개 이상 모인 면은 이만큼(초) 새 블록이 안 오면 닫고 결합 시작. 1개뿐이면 3배 기다린 뒤 혼자 진행 (짝 없는 블록). TODO(팀 확정)")]
+    [SerializeField] float peGatherWait = 1800f;
+    public int PeSingles;   // 짝을 못 찾아 혼자 선행 의장한 블록 수
+
+    /// <summary>블록 b(길이 L · 폭 B · 무게 w)가 이 면에 더 들어가나. 들어가면 줄 번호(0 · 1), 아니면 −1</summary>
+    int FitLane(PeBay bay, float L, float B, float w)
     {
-        foreach (var x in peBays) if (!x.Closed && x.Parts.Count > 0) return x;
-        foreach (var x in peBays) if (x.Parts.Count == 0 && x.Grand == null) return x;
-        return null;
+        if (bay.Closed || bay.Grand != null || bay.Parts.Count >= ShipyardSiteLayout.GrandMaxParts) return -1;
+        if (bay.WeightT + w > BlockCatalog.MaxCarryT) return -1;
+        float bl = ShipyardSiteLayout.PeBayLength, wl = GrandWidthLimit;
+        // 줄 0: 줄 1이 비었을 때만 넓힐 수 있음 (줄 1 자리는 이미 정해짐)
+        float w0 = Mathf.Max(bay.LaneW[0], B);
+        if (bay.LaneL[0] + L <= bl + 0.01f && w0 + bay.LaneW[1] <= wl + 0.01f && (bay.LaneL[1] <= 0f || B <= bay.LaneW[0] + 0.01f)) return 0;
+        if (bay.LaneL[0] > 0f && bay.LaneL[1] + L <= bl + 0.01f && bay.LaneW[0] + Mathf.Max(bay.LaneW[1], B) <= wl + 0.01f) return 1;
+        return -1;
+    }
+
+    /// <summary>면에 블록을 받는다: 줄 lane의 끝 자리를 정해 둔다 (정반 위, 블록 바닥 가운데)</summary>
+    void AddToBay(PeBay bay, SiteBlock b, int lane)
+    {
+        float L = LengthOf(b), B = WidthOf(b);
+        float u = -ShipyardSiteLayout.PeBayLength / 2f + bay.LaneL[lane] + L / 2f;
+        float v = -GrandWidthLimit / 2f + (lane == 0 ? 0f : bay.LaneW[0]) + B / 2f;
+        var q = Quaternion.Euler(0f, bay.St.Yaw, 0f);
+        bay.At[b] = bay.Center + q * new Vector3(v, 0f, u);
+        bay.LaneL[lane] += L;
+        bay.LaneW[lane] = Mathf.Max(bay.LaneW[lane], B);
+        bay.WeightT += b.CarryT;
+        bay.SumL = Mathf.Max(bay.LaneL[0], bay.LaneL[1]);
+        bay.Parts.Add(b);
+        bay.LastAdd = SimTime;
+        peTarget[b] = bay;
+    }
+
+    static void ResetBay(PeBay bay)
+    {
+        bay.Parts.Clear(); bay.Placed = 0; bay.Closed = false; bay.SumL = 0f; bay.Progress = 0f; bay.Grand = null;
+        bay.LaneL[0] = bay.LaneL[1] = bay.LaneW[0] = bay.LaneW[1] = 0f; bay.WeightT = 0f; bay.At.Clear();
     }
 
     /// <summary>
-    /// 야적장 → 선행탑재 반입대 (한 번에 하나). 떠날 때: 계획이 있으면 반출 시각(납기에 반입대 도착), 없으면 적치율이 shipOutAbove 이상일 때 가장 오래 둔 블록.
-    /// 칸에 남은 길이에 들어가는 블록을 먼저 고르고, 둘 이상 모였는데 맞는 블록이 없으면 그 칸은 닫고 붙이기 시작
+    /// 야적장 → 선행탑재 반입대 (한 번에 하나). 떠날 때: 계획이 있으면 반출 시각(납기에 반입대 도착), 없으면 적치율이 shipOutAbove 이상일 때.
+    /// 블록마다 모으는 중인 면 중 들어가는 곳(블록이 가장 많이 모인 면 먼저), 없으면 빈 면. 면은 4개가 되거나 · 들어갈 블록이 없거나 · 오래 기다리면 닫고 결합
     /// </summary>
     void SendToPreErection()
     {
         int sh = peShop;
-        if (peInbound || grandOnTransfer || transferBlock[sh] != null || transferIncoming[sh]) return;
-        var bay = OpenBay();
-        if (bay == null) return;
         var tr = SiteRoutes.Shops[sh].Transfer;
-        float room = PeMaxLength - bay.SumL;
-        int pick = -1; bool pickFits = false;
+        // 고를 수 있는 블록 (납기 · 오래 둔 순)
+        var ready = new List<int>();
         for (int k = 0; k < slotBlock.Length; k++)
         {
             var c = slotBlock[k];
             if (c == null || slotTaken[k]) continue;
-            bool ready = Plan != null
+            bool ok = Plan != null
                 ? c.Due - Dist(SiteRoutes.YardSlots[k].Node, tr.Node) / loadedSpeed - shipOutMargin <= SimTime
                 : YardFill >= shipOutAbove;
-            if (!ready) continue;
-            bool fits = LengthOf(c) <= room + 0.01f;
-            bool better = pick < 0 || (fits && !pickFits)
-                || (fits == pickFits && (Plan != null ? c.Due < slotBlock[pick].Due : c.YardTime < slotBlock[pick].YardTime));
-            if (better) { pick = k; pickFits = fits; }
+            if (ok) ready.Add(k);
         }
-        if (pick < 0) return;
-        if (!pickFits) { if (bay.Parts.Count >= 2) bay.Closed = true; return; }
+        ready.Sort((a, c) => Plan != null ? slotBlock[a].Due.CompareTo(slotBlock[c].Due) : slotBlock[a].YardTime.CompareTo(slotBlock[c].YardTime));
 
-        var b = slotBlock[pick];
-        int slot = pick;
-        slotTaken[slot] = true;
-        peInbound = true;
-        bay.Parts.Add(b);
-        bay.SumL += LengthOf(b);
-        peTarget[b] = bay;
-        bay.Closed = true;   // 2026-12-15: 블록 하나씩 (이어 붙이지 않음)
-        b.State = "선행탑재로 반출 대기";
-        pending.Add(new Task
+        // 면 닫기
+        foreach (var bay in peBays)
         {
-            Block = b, From = SiteRoutes.YardSlots[slot], To = tr,
-            OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
-            OnDropped = () =>
+            if (bay.Closed || bay.Parts.Count == 0) continue;
+            float idle = SimTime - bay.LastAdd;
+            bool anyFits = false;
+            foreach (int k in ready) if (FitLane(bay, LengthOf(slotBlock[k]), WidthOf(slotBlock[k]), slotBlock[k].CarryT) >= 0) { anyFits = true; break; }
+            int n = bay.Parts.Count;
+            if (n >= ShipyardSiteLayout.GrandMaxParts
+                || (n >= ShipyardSiteLayout.GrandMinParts && ((ready.Count > 0 && !anyFits) || idle > peGatherWait))
+                || (n == 1 && idle > 3f * peGatherWait))
             {
-                transferBlock[sh] = b; peInbound = false; b.WaitSince = SimTime;
-                b.State = "반입대 · 크레인 대기";
-                ShippedOut++; Metrics.ShippedOut(SimTime, b.Due);   // 반출 = 야적장에서 선행탑재로 나감
-            },
-        });
+                bay.Closed = true;
+                if (n == 1) PeSingles++;
+            }
+        }
+
+        if (peInbound || grandOnTransfer || transferBlock[sh] != null || transferIncoming[sh]) return;
+        foreach (int k in ready)
+        {
+            var c = slotBlock[k];
+            float L = LengthOf(c), B = WidthOf(c), w = c.CarryT;
+            PeBay bay = null; int lane = -1;
+            foreach (var x in peBays)
+            {
+                if (x.Parts.Count == 0) continue;
+                int l = FitLane(x, L, B, w);
+                if (l >= 0 && (bay == null || x.Parts.Count > bay.Parts.Count)) { bay = x; lane = l; }
+            }
+            if (bay == null)
+                foreach (var x in peBays)
+                    if (x.Parts.Count == 0 && x.Grand == null && !x.Closed) { bay = x; lane = 0; break; }
+            if (bay == null) continue;
+
+            var b = c;
+            int slot = k;
+            slotTaken[slot] = true;
+            peInbound = true;
+            AddToBay(bay, b, lane);
+            b.State = $"선행탑재 {bay.St.Name}로 반출 대기";
+            pending.Add(new Task
+            {
+                Block = b, From = SiteRoutes.YardSlots[slot], To = tr,
+                OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
+                OnDropped = () =>
+                {
+                    transferBlock[sh] = b; peInbound = false; b.WaitSince = SimTime;
+                    b.State = "반입대 · 크레인 대기";
+                    ShippedOut++; Metrics.ShippedOut(SimTime, b.Due);   // 반출 = 야적장에서 선행탑재로 나감
+                },
+            });
+            return;
+        }
     }
 
     /// <summary>반출대의 그랜드 블록 → 도크 (탑재)</summary>
@@ -847,25 +925,50 @@ public class ShipyardSim : MonoBehaviour
         });
     }
 
-    /// <summary>다 모인 칸은 블록을 이어 붙인다 (peJoinTime). 붙이기 시작할 때 블록들을 그랜드 블록 오브젝트 하나로 묶음</summary>
+    /// <summary>다 모인 면은 블록을 결합하고 선행 의장 (peJoinTime, 공장 안이라 비 와도 계속). 시작할 때 블록들을 그랜드 블록 오브젝트 하나로 묶음</summary>
     void PreErection()
     {
         if (peBays == null) return;
         foreach (var bay in peBays)
         {
-            if (!bay.Closed || bay.Placed < bay.Parts.Count || bay.Progress >= 1f) continue;
+            if (!bay.Closed || bay.Parts.Count == 0 || bay.Placed < bay.Parts.Count || bay.Progress >= 1f) continue;
             if (bay.Grand == null) bay.Grand = MakeGrand(bay);
-            bay.Progress = Mathf.Min(1f, bay.Progress + dt / peJoinTime);
-            bay.Grand.State = bay.Progress < 1f ? $"선행 의장 작업 중 {bay.Progress:P0}" : "선행 의장 끝 · 크레인 대기";
+            bay.Progress = Mathf.Min(1f, bay.Progress + dtIn / peJoinTime);
+            bay.Grand.State = bay.Progress < 1f ? $"결합 · 선행 의장 중 {bay.Progress:P0}" : "선행 의장 끝 · 크레인 대기";
             if (bay.Progress >= 1f) GrandMade++;
         }
     }
 
+    /// <summary>면 위 블록들을 그랜드 블록 오브젝트(G-001 …) 하나로 묶는다. 원점 = 블록들을 감싼 사각형 가운데 바닥, 방향 = 면 방향</summary>
     SiteBlock MakeGrand(PeBay bay)
     {
-        // 2026-12-15 팀 답 「그랜드 블록 없음」: 블록을 묶지 않고 그 블록 그대로 (선행 의장 작업만 하고 도크로)
-        nextGrand++;
-        return bay.Parts[0];
+        var q = Quaternion.Euler(0f, bay.St.Yaw, 0f);
+        var inv = Quaternion.Inverse(q);
+        float uMin = float.MaxValue, uMax = float.MinValue, vMin = float.MaxValue, vMax = float.MinValue, h = 0f, w = 0f, sup = 0f, due = float.PositiveInfinity, born = float.MaxValue;
+        foreach (var p in bay.Parts)
+        {
+            var d = inv * (p.T.position - bay.Center);
+            float L = LengthOf(p) / 2f, B = WidthOf(p) / 2f;
+            uMin = Mathf.Min(uMin, d.z - L); uMax = Mathf.Max(uMax, d.z + L);
+            vMin = Mathf.Min(vMin, d.x - B); vMax = Mathf.Max(vMax, d.x + B);
+            h = Mathf.Max(h, p.Height); w += p.WeightT; sup += p.SupportT; due = Mathf.Min(due, p.Due); born = Mathf.Min(born, p.BornTime);
+        }
+        string id = $"G-{nextGrand++:000}";
+        var go = new GameObject(id);
+        go.transform.SetParent(rig.Dynamic, false);
+        go.transform.SetPositionAndRotation(bay.Center + q * new Vector3((vMin + vMax) / 2f, 0f, (uMin + uMax) / 2f) + Vector3.up * 0f, q);
+        var pos = go.transform.position; go.transform.position = new Vector3(pos.x, SiteRoutes.StandTop, pos.z);
+        foreach (var p in bay.Parts) { p.T.SetParent(go.transform, true); p.State = $"그랜드 블록 {id}의 일부"; Blocks.Remove(p); }
+        var first = bay.Parts[0].Go.GetComponent<SiteBlockInfo>();
+        var info = go.AddComponent<SiteBlockInfo>();
+        info.Id = id; info.Height = h; info.HeightM = h;
+        info.SizeCode = "GRAND"; info.ShapeId = first != null ? first.ShapeId : 1;
+        info.ShapeName = $"그랜드 블록 ({bay.Parts.Count}개: {string.Join(" + ", bay.Parts.ConvertAll(x => x.Id))})";
+        info.LengthM = uMax - uMin; info.WidthM = vMax - vMin; info.WeightT = w;
+        var g = SiteBlock.From(info);
+        g.SupportT = sup; g.Due = due; g.BornTime = born;
+        Blocks.Add(g);
+        return g;
     }
 
     /// <summary>
@@ -889,7 +992,7 @@ public class ShipyardSim : MonoBehaviour
                 yield return CraneMove(crane, g.T.position.x, g.T.position.z);
                 yield return Hoist(crane, g.T.position.y + g.Height + 0.6f);
                 crane.Load = g;
-                done.Parts.Clear(); done.Placed = 0; done.Closed = false; done.SumL = 0f; done.Progress = 0f; done.Grand = null;
+                ResetBay(done);
                 g.State = "크레인으로 운반 중";
                 crane.State = $"{g.Id} → 반출대";
                 yield return Hoist(crane, Mathf.Max(idleHook, SiteRoutes.StandTop + g.Height + 2f));
@@ -916,9 +1019,7 @@ public class ShipyardSim : MonoBehaviour
                 crane.Load = b;
                 transferBlock[shop] = null;
                 transferIncoming[shop] = false;
-                float before = 0f;
-                for (int i = 0; i < bay.Parts.Count && bay.Parts[i] != b; i++) before += LengthOf(bay.Parts[i]);
-                var dst = PartPos(bay, before, LengthOf(b));
+                var dst = bay.At.TryGetValue(b, out var at) ? at : bay.Center;   // 받을 때 정한 줄 끝 자리
                 b.State = "크레인으로 운반 중";
                 crane.State = $"{b.Id} → {bay.St.Name}";
                 yield return Hoist(crane, Mathf.Max(idleHook, SiteRoutes.StandTop + b.Height + 2f));
@@ -928,7 +1029,7 @@ public class ShipyardSim : MonoBehaviour
                 crane.Load = null;
                 bay.Placed++;
                 peTarget.Remove(b);
-                b.State = $"선행탑재 {bay.St.Name} · " + (bay.Closed && bay.Placed == bay.Parts.Count ? "붙이기 시작" : "다음 블록 기다림");
+                b.State = $"선행탑재 {bay.St.Name} · " + (bay.Closed && bay.Placed == bay.Parts.Count ? "결합 시작" : $"다음 블록 기다림 ({bay.Placed}/{ShipyardSiteLayout.GrandMaxParts}개까지)");
                 crane.State = "복귀";
                 yield return Hoist(crane, idleHook);
                 continue;
@@ -985,10 +1086,8 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float tempYardPenalty = 100000f;
     [Tooltip("처음부터 야적장에 블록을 채워 둘지 (끄면 모든 야적장이 빈 채로 시작, 2026-12-14). 바꾼 뒤 메뉴 SHI/Shipyard Blocks/Put Blocks In Stockyard")]
     [SerializeField] bool startWithBlocks = false;
-    [Tooltip("선행탑재: 블록 하나의 선행 의장 작업 시간 (시뮬레이션 초, 2026-12-15 그랜드 블록 없음). TODO(팀 확정)")]
+    [Tooltip("선행탑재: 그랜드 블록 하나의 결합 · 선행 의장 작업 시간 (시뮬레이션 초, v1.2 블록 2 ~ 4개 결합). TODO(팀 확정)")]
     [SerializeField] float peJoinTime = 900f;
-    [Tooltip("선행탑재: 처음 두 블록이 모두 이 길이(m) 이하면 세 개까지 붙인다")]
-    [SerializeField] float peShortLength = 20f;
 
     /// <summary>블록 크기 등급과 칸이 있는 야적장의 등급이 다른 만큼 벌점 (ShipyardSiteLayout.YardSizeClass)</summary>
     float SizePenalty(SiteBlock b, int slot)
@@ -1029,11 +1128,11 @@ public class ShipyardSim : MonoBehaviour
     }
 
     // ── 트랜스포터 등급 (2026-12-15 팀 요청 · 팀 답) ──
-    //  150 t급 3대 · 250 t급 2대 · 350 t급 1대, 1대가 블록 하나를 옮긴다 (합동 운반 없음).
+    //  v1.2 (2026-12-15 지시문 · v1.2 그림): 150 t급 3대 · 300 t급 2대 · 400 t급 1대, 1대가 블록 하나를 옮긴다 (합동 운반 없음).
     //  일감마다 블록 + 받침 무게(CarryT) 이상인 차 중 가장 작은 등급, 같으면 출발지까지 가까운 차.
-    //  블록은 뽑을 때부터 350 t 이하 (BlockCatalog.MaxCarryT). 그래도 넘으면 가장 큰 차가 옮기고 OverCapacityMoves로 셈
+    //  블록은 뽑을 때부터 400 t 이하 (BlockCatalog.MaxCarryT). 그래도 넘으면 가장 큰 차가 옮기고 OverCapacityMoves로 셈
     public int OverCapacityMoves;
-    public static float CapacityOf(SiteTransporter t) => t.CapacityT > 0f ? t.CapacityT : 350f;
+    public static float CapacityOf(SiteTransporter t) => t.CapacityT > 0f ? t.CapacityT : BlockCatalog.MaxCarryT;
 
     /// <summary>
     /// 먼저 생긴 일감부터. 맞는 등급의 빈 차가 없으면 그 일감은 두고 다음 일감으로 (작은 블록이 큰 블록 뒤에서 기다리지 않게).
@@ -1086,8 +1185,6 @@ public class ShipyardSim : MonoBehaviour
     // ───────────────────────── 받침 (반목 · 스크류 잭 · 서포트) ─────────────────────────
 
     readonly Dictionary<SiteBlock, GameObject> supports = new();
-    List<(BlockCatalog.Pick, SitePlanBlockDto)>[] pinJigQueue;   // 공장마다 핀 지그 칸을 기다리는 곡블록
-    public int PinJigWaiting(int shop) => pinJigQueue != null && shop < pinJigQueue.Length ? pinJigQueue[shop].Count : 0;
     public int SupportCount(out int keels, out int jacks, out int shores)
     {
         keels = jacks = shores = 0;
@@ -1684,11 +1781,11 @@ public class ShipyardSim : MonoBehaviour
                     if (SiteRoutes.AssemblyShop[i] == shop)
                         lines.Add($"{SiteRoutes.Assembly[i].Name} ({(SiteRoutes.Assembly[i].PinJig ? "핀 지그 · 곡블록" : "정반 · 평블록")}): "
                             + (asmBlock[i] != null ? $"{asmBlock[i].Id} {asmBlock[i].State}" : "비어 있음 (다음 블록 준비)"));
-                if (PinJigWaiting(shop) > 0) lines.Add($"핀 지그 기다리는 곡블록: {PinJigWaiting(shop)}개");
+                lines.Add($"조립 자리 {ShipyardSiteLayout.AssemblyPositions}개 (v1.2): 조립 중 {AsmInProgress} · 끝나고 칸 기다림 {AsmDoneWaiting} · 한 자리 {assemblyTimePerPosition / 3600f:0}시간");
                 if (shop < cranes.Count) lines.Add($"천장 크레인: {cranes[shop].State}");
                 var tb = transferBlock[shop];
                 lines.Add("반출대: " + (tb != null ? $"{tb.Id} {tb.State}" : transferIncoming[shop] ? "블록 들어오는 중" : "비어 있음"));
-                lines.Add($"조립 시작 누계 {Made}");
+                lines.Add($"조립 시작 누계 {Made} (화면의 칸 = 조립 끝난 블록이 크레인을 기다리는 자리)");
                 if (s.Fabrication)
                 {
                     if (rig.Forklifts != null)

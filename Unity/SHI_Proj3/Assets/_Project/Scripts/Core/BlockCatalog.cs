@@ -54,10 +54,10 @@ public static class BlockCatalog
     public const float MarginDefault = 1f;     // 블록 사방 여유 m (민감도 0, 2.5)
     public const float LaneWidth = 8f;
     /// <summary>
-    /// 블록 + 받침 무게 상한 t = 가장 큰 트랜스포터(350 t급). 2026-12-15 팀 답 「1대가 블록 하나」 + 사용자 선택 「무게 상한」:
+    /// 블록 + 받침 무게 상한 t = 가장 큰 트랜스포터(v1.2: 400 t급, 예전 350 t급). 2026-12-15 팀 답 「1대가 블록 하나」 + 사용자 선택 「무게 상한」:
     /// 뽑은 블록이 넘으면 다시 뽑는다 (넘는 비율 약 0.1 %라 카탈로그 비율은 거의 그대로)
     /// </summary>
-    public const float MaxCarryT = 350f;         // 통로 폭: 트랜스포터 차폭 5 ~ 6 m + 양옆 1 m (팀 가정)
+    public const float MaxCarryT = 400f;         // 통로 폭: 트랜스포터 차폭 5 ~ 6 m + 양옆 1 m (팀 가정)
 
     public static readonly SizeType[] Types =
     {

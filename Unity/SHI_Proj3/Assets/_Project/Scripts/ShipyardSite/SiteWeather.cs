@@ -4,7 +4,7 @@ using UnityEngine;
 /// 가상 조선소 날씨 (2026-12-13): 맑음 / 흐림 / 비 / 안개 / 눈을 해·하늘·주변광·안개·빗줄기·눈송이로 보여 준다. ShipyardSiteHud의 날씨 버튼이 바꾼다.
 /// 달력 모드(기본): 시뮬레이션 1일차 = startDate, 하루가 바뀔 때마다 그 날짜의 거제 실제 기록(SiteWeatherRecord)으로 날씨가 바뀐다.
 /// 기록 밖 날짜는 기록의 그 달 비율로 뽑는다 (날짜로 seed → 같은 날짜는 늘 같은 날씨).
-/// 비·눈 오는 날은 공정 정지 (ShipyardSim.WorkStop). 숫자(빛 세기·안개 농도)는 눈으로 맞춘 값. 장면에 따로 놓지 않아도 HUD가 붙인다
+/// 비·눈 오는 날은 야외 작업 정지 (ShipyardSim.WorkStop, v1.2: 공장 안 조립·의장·도장은 계속). 숫자(빛 세기·안개 농도)는 눈으로 맞춘 값. 장면에 따로 놓지 않아도 HUD가 붙인다
 /// </summary>
 public class SiteWeather : MonoBehaviour
 {

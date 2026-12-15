@@ -12,7 +12,7 @@ using UnityEngine.InputSystem;
 ///  - 촬영 구역 = 적치장(ShipyardSiteLayout 공정 3), 땅 높이 0. GCP 판 5개 (네 모서리 안쪽 8 m + 가운데)
 ///  - 블록마다 "Inspectable" 태그 + 트리거 BoxCollider (SiteBlockInfo.EnsureInspectable). 블록은 시뮬레이션이 계속 만들고
 ///    옮기므로 1초마다 새 블록을 챙긴다 (Refill·굽기로 다시 만들어도 Play 때 다시 붙음)
-///  - 비·눈(공정 정지와 같은 조건, SiteWeather.StopsWork)이면 비행 금지: 이륙 안 함, 날고 있으면 복귀
+///  - 비·눈(야외 작업 정지와 같은 조건, SiteWeather.StopsWork)이면 비행 금지: 이륙 안 함, 날고 있으면 복귀
 ///  - 드론은 시뮬레이션 배속과 상관없이 실제 시간으로 난다 (점검 연출, 지표에는 안 들어감)
 /// </summary>
 public class SiteDroneMode : MonoBehaviour
@@ -71,7 +71,7 @@ public class SiteDroneMode : MonoBehaviour
     {
         if (weather == null) weather = GetComponent<SiteWeather>();
         if (weather == null || !SiteWeather.StopsWork(weather.Current)) return null;
-        return SiteWeather.Names[(int)weather.Current] + " (공정 정지와 같은 조건)";
+        return SiteWeather.Names[(int)weather.Current] + " (야외 작업 정지와 같은 조건)";
     }
 
     void TagBlocks()

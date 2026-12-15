@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 ///  - 왼쪽 버튼 / 숫자키: 0 전체 보기, 1 ~ 7 공정으로 이동 (오빗이면 날아가고, 1인칭이면 그 공정 앞으로 순간이동)
 ///  - 오른쪽 패널: 고른 공정(1인칭이면 지금 서 있는 공정)의 설명·입력·출력과 공정 흐름
 ///  - 지붕: 1인칭에서는 보이고, 오빗에서는 숨겨 공장 안이 보이게 (R로 바꿈)
-///  - 날씨 버튼 (W로 차례로 바꿈): 맑음·흐림·비·안개·눈, 달력 = 날짜마다 거제 실제 기록 (SiteWeather). 비·눈이면 공정 정지
+///  - 날씨 버튼 (W로 차례로 바꿈): 맑음·흐림·비·안개·눈, 달력 = 날짜마다 거제 실제 기록 (SiteWeather). 비·눈이면 야외 작업 정지 (v1.2: 공장 안은 계속)
 ///  - 위 달력 (C로 켜고 끔): 이번 달 날짜마다 날씨 색, 오늘 테두리, 계절(장마·태풍철·겨울)
 ///  - 위 가운데: 시뮬레이션 시각·속도(Space 멈춤, [ ] 느리게·빠르게)·흐름 숫자. 가까운 블록 위에 블록 번호
 ///  - 왼쪽 아래 지표 패널 (M으로 켜고 끔): 적치율 그래프, 트랜스포터 거리·가동률, 대기·리드타임·반출 지연,
@@ -257,7 +257,7 @@ public class ShipyardSiteHud : MonoBehaviour
             if (row == 2 && GUILayout.Toggle(weather.Calendar, "달력", speedButton) && !weather.Calendar) weather.SetCalendar();
             GUILayout.EndHorizontal();
         }
-        GUILayout.Label("<color=#BBBBBB>비·눈 = 공정 정지 · 달력 = 거제 실제 기록</color>", small);
+        GUILayout.Label("<color=#BBBBBB>비·눈 = 야외 작업 정지 (공장 안은 계속) · 달력 = 거제 실제 기록</color>", small);
         GUILayout.EndVertical();
     }
 
@@ -286,7 +286,7 @@ public class ShipyardSiteHud : MonoBehaviour
         var kind = SiteWeather.DayWeather(today);
         GUI.Label(new Rect(x + 8, y + 24, w - 16, 20),
             $"오늘 {SiteWeather.Names[(int)weather.Current]}" + (weather.Calendar ? "" : $" (기록 {SiteWeather.Names[(int)kind]})") +
-            (SiteWeather.StopsWork(weather.Current) ? " · <color=#FFB74D>공정 정지</color>" : ""), small);
+            (SiteWeather.StopsWork(weather.Current) ? " · <color=#FFB74D>야외 작업 정지</color>" : ""), small);
         float gy = y + 46f;
         for (int i = 0; i < 7; i++)
             GUI.Label(new Rect(x + 8 + i * cw, gy, cw, 18), $"<color={(i == 0 ? "#FF8A80" : "#BBBBBB")}>{WeekDays[i]}</color>", small);
@@ -418,7 +418,7 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.Label($"길이 × 폭  <b>{b.LengthM:0.#} × {b.WidthM:0.#} m</b>  (바닥 {b.LengthM * b.WidthM:0} m²)", body);
         GUILayout.Label($"높이  <b>{b.HeightM:0.0} m</b>", body);
         GUILayout.Label($"무게  <b>{b.WeightT:0.#} t</b>", body);
-        // 맡을 트랜스포터 (2026-12-15: 150 · 250 · 350 t급, 넘으면 합동 운반)
+        // 맡을 트랜스포터 (2026-12-15: v1.2 150 · 300 · 400 t급, 넘으면 합동 운반)
         float need = b.WeightT, fit = float.MaxValue;
         foreach (float c in ShipyardSiteLayout.TransporterCapacityT) if (c >= need && c < fit) fit = c;
         GUILayout.Label(fit < float.MaxValue ? $"운반  {fit:0} t급 트랜스포터" : "운반  트랜스포터 2대 이상 합동", small);
@@ -498,7 +498,7 @@ public class ShipyardSiteHud : MonoBehaviour
             if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(bw)) && !on) sim.Speed = sp;
         }
         GUILayout.EndHorizontal();
-        if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 공정 정지 중</b></color> (멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
+        if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 야외 작업 정지 중</b></color> (트랜스포터 · 골리앗 멈춤, 공장 안 조립 · 의장 · 도장은 계속 · 멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
         GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/{SiteRoutes.Parking.Length} · 시드 {sim.Seed}", small);
         GUILayout.EndVertical();
         GUILayout.EndArea();

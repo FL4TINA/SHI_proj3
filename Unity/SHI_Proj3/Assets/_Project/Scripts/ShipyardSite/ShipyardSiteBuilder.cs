@@ -127,8 +127,8 @@ public class ShipyardSiteBuilder : MonoBehaviour
             float cap = ShipyardSiteLayout.TransporterCapacityT[i];
             t.CapacityT = cap;
             t.Name = $"T{i + 1} {cap:0}t";
-            // 등급 표시판 (앞 · 뒤): 150 t 초록, 250 t 파랑, 350 t 빨강
-            var cc = cap <= 150f ? new Color(0.2f, 0.7f, 0.3f) : cap <= 250f ? new Color(0.25f, 0.5f, 0.9f) : new Color(0.85f, 0.2f, 0.2f);
+            // 등급 표시판 (앞 · 뒤): 150 t 초록, 300 t 파랑, 400 t 빨강
+            var cc = cap <= 150f ? new Color(0.2f, 0.7f, 0.3f) : cap <= 300f ? new Color(0.25f, 0.5f, 0.9f) : new Color(0.85f, 0.2f, 0.2f);
             foreach (float zz in new[] { 11.3f, -11.3f })
                 Box(t.Root, "ClassPlate", new Vector3(0f, 1.4f, zz), new Vector3(5f, 1.2f, 0.2f), cc, local: true, collider: false, shadows: false);
             t.Home = SiteRoutes.Parking[i];
@@ -623,7 +623,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
             SubAssemblyBay(g, s.SubBay, SiteForkRoutes.PanelZ);
             lines.Add(s.CutBay.xMin - 1f); lines.Add(s.SubBay.xMin); lines.Add(s.CraneBay.xMin - 1f);
         }
-        else
+        else if (s.SubBay.width > 0f)
         {
             SubAssemblyBay(g, s.SubBay, aisle - 18f);
             lines.Add(s.CraneBay.xMin - 1f);
@@ -712,6 +712,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
         foreach (var st in shop.Assembly)
         {
             if (st.PinJig) PinJigBed(g, st); else Platen(g, st, s.PreErection);
+            if (s.PreErection) continue;   // 선행탑재 6면 (v1.2): 줄 사이가 좁아 비계 없음
             float z = st.Pos.z;
             Box(g, "Scaffold", new Vector3(st.Pos.x, 3f, z + (z < s.TransferZ ? -11f : 11f)), new Vector3(16f, 6f, 1.2f), Yellow, collider: false);
         }
@@ -724,7 +725,8 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void Platen(Transform g, SiteStand st, bool preErection = false)
     {
         var q = Quaternion.Euler(0f, st.Yaw, 0f);
-        float L = (preErection ? 2f * BlockCatalog.MaxLength : BlockCatalog.MaxLength) + 2f, B =BlockCatalog.MaxWidth + 2f, top = SiteRoutes.StandTop;
+        // 선행탑재 정반 (v1.2): 면 하나 35 × 26 m (블록 2 ~ 4개를 두 줄로 결합)
+        float L = preErection ? ShipyardSiteLayout.PeBayLength : BlockCatalog.MaxLength + 2f, B = preErection ? ShipyardSiteLayout.PeBayWidth : BlockCatalog.MaxWidth + 2f, top = SiteRoutes.StandTop;
         var bed = Box(g, "Platen", st.Pos + Vector3.up * (top - 0.15f), new Vector3(B, 0.3f, L), JigSteel);
         bed.transform.rotation = q;
         // 정반 밑 받침 기둥 (폭 3 × 길이 5)
