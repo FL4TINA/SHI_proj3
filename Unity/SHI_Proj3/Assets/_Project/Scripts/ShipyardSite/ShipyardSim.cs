@@ -354,6 +354,7 @@ public class ShipyardSim : MonoBehaviour
         PreErection();
         MakeTasks();
         AssignTasks();
+        CheckOverlaps();
     }
 
     // ───────────────────────── 조립 ─────────────────────────
@@ -1043,13 +1044,115 @@ public class ShipyardSim : MonoBehaviour
         }
     }
 
+    // ── 교통 (2026-12-15 고침: 트랜스포터가 서로 겹쳐 지나가던 것) ──
+    //  1) 도로 노드끼리 잇는 길은 왕복 2차로: 길 가운데에서 오른쪽으로 LaneOffset만큼 비켜 달린다 (맞은편 차와 8 m 떨어짐)
+    //  2) 움직이거나 제자리에서 돌면 다른 차와 겹치게 되면 기다림 (WouldHit, 차체 사각형 검사)
+    //  3) 같은 방향 앞차와 거리 유지 (Blocked). 1차로(야적장 통로 · 진입로)는 길 찾기 비용 5배 → 지나가는 차는 도로로
+    //  4) 서로 막고 기다리면(교차점에서 꺾다가 · 1차로에서 마주침) yieldAfter초 뒤 우선순위 낮은 차가 왔던 길로 물러나 비켜 준다
+    //     우선순위: 블록 실은 차 > 빈 차(일하러 가는 중) > 대기 자리로 가는 차, 같으면 이름 순
+    //     막은 차가 일하는 중(블록 싣고 내리기 등)이면 끝날 때까지 기다림
+    //  5) 그래도 blockTimeout초 넘게 막히면 그냥 간다 (마지막 안전장치, TimeoutPasses로 셈)
+    //  (교차점을 한 대씩 잡는 방식은 노드가 촘촘한 곳(대기 자리 14 m 간격)에서 서로 잡고 멈춰 뺌)
+    public const float LaneOffset = 4f;   // 맞은편 차로와 8 m (차 폭 6.5 + 여유)
+    [SerializeField] float blockTimeout = 60f, yieldAfter = 20f, backOffDist = 26f;
+    public int YieldCount;
+    readonly HashSet<SiteTransporter> stuck = new(), yielding = new();
+    SiteTransporter hitBy;   // WouldHit · Blocked가 마지막으로 찾은 막는 차
+    readonly Dictionary<SiteTransporter, SiteTransporter> blockedBy = new();
+
+    /// <summary>by부터 '막는 차'를 따라가면 me로 돌아오나 (서로 막는 고리 = 교착)</summary>
+    bool InCycle(SiteTransporter me, SiteTransporter by)
+    {
+        var c = by;
+        for (int k = 0; k < 6 && c != null; k++)
+        {
+            if (!stuck.Contains(c) || yielding.Contains(c)) return false;
+            if (!blockedBy.TryGetValue(c, out c)) return false;
+            if (c == me) return true;
+        }
+        return false;
+    }
+
+    static int Priority(SiteTransporter t) => t.Load != null ? 2 : t.State != null && t.State.StartsWith("대기") ? 0 : 1;
+    static bool YieldsTo(SiteTransporter a, SiteTransporter b)
+    {
+        int pa = Priority(a), pb = Priority(b);
+        return pa != pb ? pa < pb : string.CompareOrdinal(a.Name, b.Name) > 0;
+    }
+
+    /// <summary>물러날 방향: 왔던 길 (지난 경유점 쪽)</summary>
+    static Vector3 BackDir(SiteTransporter t, List<Vector3> wp, int i)
+    {
+        for (int k = i - 1; k >= 0; k--)
+        {
+            Vector3 v = wp[k] - t.Root.position; v.y = 0f;
+            if (v.magnitude > 1f) return v.normalized;
+        }
+        var f = -t.Root.forward; f.y = 0f;
+        return f.normalized;
+    }
+
+    /// <summary>막힌 상대가 지나가게 왔던 길로 backOffDist m 물러났다가, 상대가 풀리면(또는 60초) 돌아온다</summary>
+    IEnumerator BackOff(SiteTransporter t, SiteTransporter other, Vector3 back)
+    {
+        yielding.Add(t); stuck.Remove(t); YieldCount++;
+        float moved = 0f;
+        while (moved < backOffDist)
+        {
+            float step = Mathf.Min(backOffDist - moved, emptySpeed * dt);
+            if (step <= 0f) { yield return null; continue; }
+            Vector3 np = t.Root.position + back * step;
+            if (WouldHit(t, np, t.Yaw)) break;   // 뒤도 막힘
+            t.Root.position = np; moved += step;
+            Metrics.Drive(t.Load != null, step);
+            yield return null;
+        }
+        float w = 0f;
+        while (w < 60f && (stuck.Contains(other) || w < 10f)) { w += dt; yield return null; }
+        yielding.Remove(t);
+    }
+
+    static Vector3 RightOf(Vector3 a, Vector3 b)
+    {
+        var d = b - a; d.y = 0f;
+        if (d.sqrMagnitude < 1e-6f) return Vector3.zero;
+        d.Normalize();
+        return new Vector3(d.z, 0f, -d.x);
+    }
+
+    /// <summary>경로 노드마다 실제로 갈 점: 2차로 길이면 오른쪽 차로 (꺾는 곳은 두 차로가 만나는 모서리)</summary>
+    List<Vector3> Waypoints(SiteTransporter t, List<string> path)
+    {
+        var w = new List<Vector3> { t.Root.position };
+        var G = SiteRoutes.Graph;
+        for (int i = 1; i < path.Count; i++)
+        {
+            Vector3 p = G.World(path[i]);
+            bool inRoad = SiteRoutes.IsRoad(path[i - 1]) && SiteRoutes.IsRoad(path[i]);
+            bool outRoad = i + 1 < path.Count && SiteRoutes.IsRoad(path[i]) && SiteRoutes.IsRoad(path[i + 1]);
+            Vector3 rIn = inRoad ? RightOf(G.World(path[i - 1]), p) : Vector3.zero;
+            Vector3 rOut = outRoad ? RightOf(p, G.World(path[i + 1])) : Vector3.zero;
+            Vector3 off;
+            if (inRoad && outRoad)
+            {
+                float dd = Vector3.Dot(rIn, rOut);
+                off = dd < -0.5f ? rIn : (rIn + rOut) / (1f + dd);   // 직진 = 그대로, 90° = 모서리
+            }
+            else off = inRoad ? rIn : rOut;
+            w.Add(p + off * LaneOffset);
+        }
+        return w;
+    }
+
     /// <summary>경로를 따라 달린다: 꺾이면 제자리 회전, 반대 방향이면 후진. 앞이 막히면 기다린다</summary>
     IEnumerator Drive(SiteTransporter t, List<string> path)
     {
         if (path == null) yield break;
+        var wp = Waypoints(t, path);
         for (int i = 1; i < path.Count; i++)
         {
-            Vector3 target = SiteRoutes.Graph.World(path[i]);
+            Vector3 target = wp[i];
+            float waited = 0f;
             Vector3 d = target - t.Root.position;
             d.y = 0f;
             if (d.magnitude > 0.01f)
@@ -1058,10 +1161,21 @@ public class ShipyardSim : MonoBehaviour
                 if (Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) <= 135f)
                     while (Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) > 0.3f)
                     {
+                        float ny = Mathf.MoveTowardsAngle(t.Yaw, want, Mathf.Max(turnSpeed * dt, 1f));
+                        if (waited < blockTimeout && WouldHit(t, t.Root.position, ny))   // 돌면 옆 차와 부딪힘 → 기다림
+                        {
+                            var by = hitBy;
+                            stuck.Add(t); blockedBy[t] = by;
+                            if (waited > yieldAfter && by != null && InCycle(t, by) && YieldsTo(t, by))
+                            { yield return BackOff(t, by, BackDir(t, wp, i)); waited = 0f; continue; }
+                            waited += dt;
+                            if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node}"); }
+                            yield return null; continue;
+                        }
+                        stuck.Remove(t);
                         t.Yaw = Mathf.MoveTowardsAngle(t.Yaw, want, turnSpeed * dt);
                         yield return null;
                     }
-                float waited = 0f;
                 while (true)
                 {
                     Vector3 rest = target - t.Root.position;
@@ -1069,9 +1183,21 @@ public class ShipyardSim : MonoBehaviour
                     float dist = rest.magnitude;
                     if (dist < 0.001f) break;
                     Vector3 dir = rest / dist;
-                    if (waited < 10f && Blocked(t, dir)) { waited += dt; yield return null; continue; }
                     float speed = t.Load != null ? loadedSpeed : emptySpeed;
                     float step = Mathf.Min(dist, speed * dt);
+                    // 이번 프레임에 실제로 갈 자리로 검사 (배속이 크면 한 프레임에 10 m 넘게 감)
+                    bool wait = Blocked(t, dir) || WouldHit(t, t.Root.position + dir * Mathf.Max(step, Mathf.Min(dist, 1.5f)), t.Yaw);
+                    if (wait && waited < blockTimeout)
+                    {
+                        var by = hitBy;
+                        stuck.Add(t); blockedBy[t] = by;
+                        if (waited > yieldAfter && by != null && InCycle(t, by) && YieldsTo(t, by))
+                        { yield return BackOff(t, by, BackDir(t, wp, i)); waited = 0f; continue; }
+                        waited += dt;
+                        if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]}"); }
+                        yield return null; continue;
+                    }
+                    stuck.Remove(t);
                     t.Root.position += dir * step;
                     Metrics.Drive(t.Load != null, step);
                     yield return null;
@@ -1079,6 +1205,69 @@ public class ShipyardSim : MonoBehaviour
             }
             t.Node = path[i];
         }
+        stuck.Remove(t);
+    }
+
+    // ── 트랜스포터 겹침 검사 (2026-12-15): 차체(길이 22 × 폭 6.5 m) 사각형이 겹친 횟수. 지표 · 디버그용 ──
+    public const float CarLength = 22f, CarWidth = 6.5f;
+    public int OverlapEvents { get; private set; }
+    public int TimeoutPasses { get; private set; }
+    readonly HashSet<int> overlapping = new();
+
+    static bool CarsOverlap(Transform a, Transform b, float margin = 0f) =>
+        CarsOverlap(new Vector2(a.position.x, a.position.z), new Vector2(a.forward.x, a.forward.z), new Vector2(b.position.x, b.position.z), new Vector2(b.forward.x, b.forward.z), margin);
+
+    /// <summary>두 차체 사각형(위에서 본 가운데 p, 앞 방향 f)이 겹치나 (분리축 검사)</summary>
+    static bool CarsOverlap(Vector2 pa, Vector2 fa, Vector2 pb, Vector2 fb, float margin)
+    {
+        fa.Normalize(); fb.Normalize();
+        Vector2 ra = new(fa.y, -fa.x), rb = new(fb.y, -fb.x);
+        float hl = CarLength / 2f + margin, hw = CarWidth / 2f + margin;
+        foreach (var ax in new[] { fa, ra, fb, rb })
+        {
+            float d = Mathf.Abs(Vector2.Dot(pb - pa, ax));
+            float ea = hl * Mathf.Abs(Vector2.Dot(fa, ax)) + hw * Mathf.Abs(Vector2.Dot(ra, ax));
+            float eb = hl * Mathf.Abs(Vector2.Dot(fb, ax)) + hw * Mathf.Abs(Vector2.Dot(rb, ax));
+            if (d > ea + eb) return false;
+        }
+        return true;
+    }
+
+    void CheckOverlaps()
+    {
+        var ts = rig.Transporters;
+        for (int i = 0; i < ts.Count; i++)
+            for (int j = i + 1; j < ts.Count; j++)
+            {
+                int key = i * 16 + j;
+                bool now = CarsOverlap(ts[i].Root, ts[j].Root);
+                if (now && overlapping.Add(key))
+                {
+                    OverlapEvents++;
+                    if (logOverlaps) Debug.Log($"[겹침] {SimTime / 3600f:0.00}h {ts[i].Name}({ts[i].State}, {ts[i].Node}) ↔ {ts[j].Name}({ts[j].State}, {ts[j].Node})");
+                }
+                else if (!now) overlapping.Remove(key);
+            }
+    }
+    [SerializeField] bool logOverlaps = false;
+
+    /// <summary>
+    /// me가 (pos, yaw) 자세가 되면 다른 차와 새로 겹치나. 이미 겹쳐 있던 차(기다림 끝에 지나가는 중)는 빼서 빠져나올 수 있게 한다.
+    /// 제자리 회전(차 길이 22 m가 쓸고 지나감)과 꺾는 곳에서 옆 차로 차와 부딪히는 것을 막는다
+    /// </summary>
+    bool WouldHit(SiteTransporter me, Vector3 pos, float yaw)
+    {
+        Vector2 p = new(pos.x, pos.z);
+        float r = yaw * Mathf.Deg2Rad;
+        Vector2 f = new(Mathf.Sin(r), Mathf.Cos(r));
+        Vector2 p0 = new(me.Root.position.x, me.Root.position.z), f0 = new(me.Root.forward.x, me.Root.forward.z);
+        foreach (var o in rig.Transporters)
+        {
+            if (o == me) continue;
+            Vector2 po = new(o.Root.position.x, o.Root.position.z), fo = new(o.Root.forward.x, o.Root.forward.z);
+            if (CarsOverlap(p, f, po, fo, 0.3f) && !CarsOverlap(p0, f0, po, fo, 0.3f)) { hitBy = o; return true; }
+        }
+        return false;
     }
 
     bool Blocked(SiteTransporter me, Vector3 dir)
@@ -1089,8 +1278,11 @@ public class ShipyardSim : MonoBehaviour
             Vector3 v = o.Root.position - me.Root.position;
             v.y = 0f;
             float ahead = Vector3.Dot(v, dir);
+            Vector3 of = o.Root.forward; of.y = 0f;
+            if (Mathf.Abs(Vector3.Dot(of.normalized, dir)) < 0.7f) continue;   // 가로지르는 차는 WouldHit이 맡음 (서로 앞이라 보고 함께 멈추는 것 방지)
+            if (Vector3.Dot(of.normalized, dir) < -0.7f && Vector3.Cross(dir, v).magnitude > 2f) continue;   // 맞은편 차로로 오는 차
             float side = Vector3.Cross(dir, v).magnitude;
-            if (ahead > 0.5f && ahead < 26f && side < 7f) return true;
+            if (ahead > 0.5f && ahead < 26f && side < 5.5f) { hitBy = o; return true; }   // 같은 차로 앞차 (맞은편 차로는 8 m 옆)
         }
         return false;
     }

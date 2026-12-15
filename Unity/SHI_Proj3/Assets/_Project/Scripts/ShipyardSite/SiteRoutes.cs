@@ -47,6 +47,9 @@ public class SiteGraph
 
     public Vector3 World(string node) => new(Pos[node].x, 0f, Pos[node].y);
 
+    /// <summary>길 찾기 비용 배율 (a, b). null이면 1. 2026-12-15: 1차로(야적장 통로 · 받침대 진입로)는 비싸게 → 지나가는 차는 2차로 도로로</summary>
+    public System.Func<string, string, float> EdgeFactor;
+
     /// <summary>최단 경로 (다익스트라, 거리 = 직선 길이). from·to를 뺀 받침대 노드는 지나가지 않는다. 길이 없으면 null</summary>
     public List<string> Path(string from, string to)
     {
@@ -68,7 +71,7 @@ public class SiteGraph
             if (u != from && endpointOnly.Contains(u)) continue;   // 받침대는 들어갈 수만 있고 지나갈 수 없음
             foreach (var v in adj[u])
             {
-                float d = dist[u] + Vector2.Distance(Pos[u], Pos[v]);
+                float d = dist[u] + Vector2.Distance(Pos[u], Pos[v]) * (EdgeFactor != null ? EdgeFactor(u, v) : 1f);
                 if (d < dist[v]) { dist[v] = d; prev[v] = u; open.Add(v); }
             }
         }
@@ -124,14 +127,22 @@ public static class SiteRoutes
     public static readonly Vector3 OutPos = new(-56f, 0f, 280f);   // 도크 동쪽 가장자리 (골리앗 크레인이 들어 올림)
 
     static readonly List<string> roadNodes = new();
+    static readonly HashSet<string> roadSet = new();
+    /// <summary>도로 위 노드 (교차점 · 도로에서 갈라지는 곳). 도로 노드끼리 잇는 길은 왕복 2차로 (ShipyardSim.Drive가 오른쪽 차로로 달림)</summary>
+    public static bool IsRoad(string node) => roadSet.Contains(node);
 
-    static SiteRoutes() { Build(); }
+    static SiteRoutes()
+    {
+        Build();
+        Graph.EdgeFactor = (a, b) => roadSet.Contains(a) && roadSet.Contains(b) ? 1f : 5f;
+    }
 
     static void RoadNode(string name, float x, float z)
     {
         if (Graph.Pos.ContainsKey(name)) return;
         Graph.Node(name, x, z);
         roadNodes.Add(name);
+        roadSet.Add(name);
     }
 
     static void Build()
@@ -154,7 +165,7 @@ public static class SiteRoutes
         for (int i = 0; i < parkX.Length; i++)
         {
             RoadNode($"M_P{i + 1}", parkX[i], ShipyardSiteLayout.SouthZ);
-            g.Node($"P{i + 1}", parkX[i], -9f, endpointOnly: true);
+            g.Node($"P{i + 1}", parkX[i], -16f, endpointOnly: true);   // 2026-12-15: −9 → −16 (차 앞끝이 도로 가장자리 z 0에서 3 m 떨어짐 → 지나가는 차와 안 겹침)
             g.Link($"M_P{i + 1}", $"P{i + 1}");
         }
 
