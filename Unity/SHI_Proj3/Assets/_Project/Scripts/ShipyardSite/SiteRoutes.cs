@@ -53,6 +53,9 @@ public class SiteGraph
 
     public Vector3 World(string node) => new(Pos[node].x, 0f, Pos[node].y);
 
+    /// <summary>노드에서 갈 수 있는 이웃 (한쪽 방향 길 포함)</summary>
+    public IReadOnlyList<string> Neighbors(string node) => adj[node];
+
     /// <summary>길 찾기 비용 배율 (a, b). null이면 1. 2026-12-15: 1차로(야적장 통로 · 받침대 진입로)는 비싸게 → 지나가는 차는 2차로 도로로</summary>
     public System.Func<string, string, float> EdgeFactor;
 
@@ -152,6 +155,39 @@ public static class SiteRoutes
     /// <summary>a–b가 도로 · 앞마당 길을 따라가는 길(왕복 2차로)인가. 야적장 통로 · 받침대 진입로는 1차로</summary>
     public static bool IsTwoLane(string a, string b) => twoLane.Contains(a + "|" + b);
 
+    /// <summary>선행탑재 반입대 대기 자리 (길 밖) 노드 · 앞마당 길 위 갈림 노드 · 자리 (x, z)</summary>
+    public const string PeQueueNode = "Q_PE", PeQueueRoad = "R_Q_PE";
+    public static readonly Vector2 PeQueuePos = new(-168f, 185f);   // −160이면 남쪽으로 나가는 차(차로 x −149)와 차체가 닿았음
+
+    // ── 도로 구간 (2026-12-15 마스터 명세 11장 2번: 폭 10 m 넘는 블록은 도로 가운데로 혼자 통행, 구간 = 교차점 사이) ──
+    //  교차점 = 이웃이 2개가 아닌 노드 (갈림길 · 받침대 진입로가 갈라지는 곳 포함). 2차로 간선을 교차점까지 이어 하나의 구간으로 본다
+    static readonly Dictionary<string, string> segOfEdge = new();
+
+    /// <summary>2차로 간선 (a, b)가 속한 구간 이름 ("교차점1~교차점2"). 2차로가 아니면 null</summary>
+    public static string SegmentOf(string a, string b)
+    {
+        if (!IsTwoLane(a, b)) return null;
+        if (segOfEdge.TryGetValue(a + "|" + b, out var s)) return s;
+        string e1 = Walk(b, a), e2 = Walk(a, b);
+        s = string.CompareOrdinal(e1, e2) <= 0 ? e1 + "~" + e2 : e2 + "~" + e1;
+        segOfEdge[a + "|" + b] = s; segOfEdge[b + "|" + a] = s;
+        return s;
+    }
+
+    /// <summary>from → at 방향으로 2차로를 따라가 처음 만나는 교차점</summary>
+    static string Walk(string from, string at)
+    {
+        for (int guard = 0; guard < 200; guard++)
+        {
+            var nb = Graph.Neighbors(at);
+            if (nb.Count != 2) return at;
+            string next = nb[0] == from ? nb[1] : nb[0];
+            if (!IsTwoLane(at, next)) return at;
+            from = at; at = next;
+        }
+        return at;
+    }
+
     static SiteRoutes()
     {
         Build();
@@ -213,6 +249,15 @@ public static class SiteRoutes
                 AssemblyShop.Add(Shops.Count);
             }
             Shops.Add(shop);
+            if (s.PreErection)
+            {
+                // 반입대 대기 자리 (2026-12-16 「줄서기 허용」): 반입대 진입로(앞마당 길)는 큰길 X1_6에서만 들어가는 막다른 길.
+                //  다음 차가 교차점에서 기다리면 내린 빈 차가 못 나와 서로 막혔음 → 공장 남쪽 빈 땅(z 165 ~ 194)에 길 밖 대기 자리 하나.
+                //  차는 서쪽을 보고 서 있음 (차체 x −179 ~ −157, z 182 ~ 188: 큰길 가장자리 z 165, 공장 남벽 z 194와 안 닿음)
+                RoadNode(PeQueueRoad, roadX, PeQueuePos.y);
+                g.Node(PeQueueNode, PeQueuePos.x, PeQueuePos.y, endpointOnly: true);
+                g.Link(PeQueueRoad, PeQueueNode);
+            }
         }
 
         // 4) 도장 셀: 남쪽 안길에서 들어와 북쪽 해안 도로로 나감. 셀 가운데 x = 남문 자리

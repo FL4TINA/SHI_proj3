@@ -257,7 +257,7 @@ public class ShipyardSiteHud : MonoBehaviour
             if (row == 2 && GUILayout.Toggle(weather.Calendar, "달력", speedButton) && !weather.Calendar) weather.SetCalendar();
             GUILayout.EndHorizontal();
         }
-        GUILayout.Label("<color=#BBBBBB>비·눈 = 야외 작업 정지 (공장 안은 계속) · 달력 = 거제 실제 기록</color>", small);
+        GUILayout.Label("<color=#BBBBBB>비·눈 (일강수 1 mm 이상) = 야외 작업 정지 (공장 안은 계속) · 달력 = 거제 실제 기록</color>", small);
         GUILayout.EndVertical();
     }
 

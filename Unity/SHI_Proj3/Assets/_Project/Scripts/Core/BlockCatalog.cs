@@ -14,7 +14,7 @@ using System.Linq;
 /// 허용 코드 = 모양 원래 크기와 가로세로 비율 ±20 %, 면적 0.7 ~ 1.45배인 코드 (+ 가장 가까운 코드). 길이·폭은 m, 2 m 격자. 배치 회전은 0° / 90°만.
 /// 옛 블록 14종(Blk_01 ~ 14, 번호 101 ~ 114)도 같이 씀 (2026-12-14 사용자 결정, 옵션 1: 옛 기본 가중치 그대로 → 전체의 약 1/3).
 ///   옛 모양은 v1 크기 코드만 허용(그래서 B16x16을 다시 넣음), 높이 = 코드 기준 높이(H) ± 0.3 m (곡면 + 1 m), 중량 = 바닥 면적 × 0.576 ~ 0.633 t/m² (v1 규칙)
-/// TODO(팀 확정): 옛 블록을 섞어 쓸지 팀 확인 전. 새 코드 8종의 출현 비율, 모양 16종(RB15 ~ RB30)의 기본 가중치와 곡면 여부는 우리 가정. 문서가 바뀌면 이 파일만 고친다
+/// 마스터 명세 (2026-12-15) 6장: 옛 블록 섞는 비율(약 34 %)과 크기 코드 출현 비율 확정. 생산 데이터는 이 표에 맞춰 만든다 (어긋나면 데이터를 고침). 모양 16종(RB15 ~ RB30)의 기본 가중치와 곡면 여부는 우리 가정
 /// </summary>
 public static class BlockCatalog
 {
@@ -142,11 +142,13 @@ public static class BlockCatalog
     public static readonly Shape[] Shapes = Rb.Concat(Legacy).ToArray();
 
     /// <summary>
-    /// 크기 등급 (2026-12-14 팀 요청: 서쪽 야적장 = 큰 블록 위주, 동쪽 야적장 2 = 작은 블록 위주).
-    /// 0 작은 (바닥 180 m² 이하: B10x6 ~ B14x12, B30x6) · 1 중간 · 2 큰 (300 m² 이상: B20x16 ~ B28x18). TODO(팀 확정): 경계값
+    /// 크기 등급 (마스터 명세 2026-12-15 6장 확정): 바닥 넓이 180 m² 이하 작은, 300 m² 이하 중간, 그보다 크면 큰.
+    /// 0 작은 (B10x6 ~ B14x12, B30x6) · 1 중간 · 2 큰 (B22x14 · B20x16 ~ B28x18). 야적장: 서쪽 = 작은, 동쪽 1 = 중간, 동쪽 2 = 큰 위주
     /// </summary>
-    public const float SmallAreaMax = 180f, LargeAreaMin = 300f;
-    public static int SizeClass(SizeType t) => t.Area <= SmallAreaMax ? 0 : t.Area >= LargeAreaMin ? 2 : 1;
+    public const float SmallAreaMax = 180f, MediumAreaMax = 300f;
+    /// <summary>받침: 바닥 이 넓이 이상 큰 블록은 모든 받침 자리를 지그로 (마스터 명세 8장 「300 m² 이상」)</summary>
+    public const float LargeAreaMin = 300f;
+    public static int SizeClass(SizeType t) => t.Area <= SmallAreaMax ? 0 : t.Area <= MediumAreaMax ? 1 : 2;
     public static readonly string[] SizeClassNames = { "작은", "중간", "큰" };
 
     public static SizeType TypeOf(string code) => Types.First(t => t.Code == code);

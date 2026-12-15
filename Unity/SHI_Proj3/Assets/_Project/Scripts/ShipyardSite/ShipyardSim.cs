@@ -140,6 +140,9 @@ public class ShipyardSim : MonoBehaviour
     int peBuilding = -1;                 // 선행탑재 공정장 건물 (공정을 꺼도 칸에 블록을 만들지 않게)
     [Tooltip("선행탑재 공정 쓰기. 2026-12-15 팀 답: 선행탑재부터는 고려 대상이 아님, 그랜드 블록은 도크에서 바로 조립되어 재고가 쌓이지 않는다고 가정 → 끔 (야적장 → 도크 탑재). 켜면 v1.2 정반 6면 · 2 ~ 4개 결합")]
     [SerializeField] bool usePreErection = false;
+    [Tooltip("마스터 명세 (2026-12-15) 5장: 반출 = 야적장 → 선행탑재 반입대 (한 번에 하나). 반입대에 인계되면 시뮬레이션 범위 끝 (블록이 장면에서 빠짐). 그랜드 블록은 바로 도크에서 조립된다고 가정해 선행탑재 안 작업 · 도크까지 운반은 다루지 않는다. 끄면 예전처럼 야적장 → 도크")]
+    [SerializeField] bool shipToPeStand = true;
+    public bool ShipsToPeStand => peShop < 0 && peBuilding >= 0 && shipToPeStand;
     PeBay[] peBays;
     bool peInbound, grandOnTransfer;     // 야적장 → 반입대로 오는 중 / 반출대에 그랜드 블록
     readonly Dictionary<SiteBlock, PeBay> peTarget = new();
@@ -231,6 +234,12 @@ public class ShipyardSim : MonoBehaviour
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
         peBuilding = SiteRoutes.Shops.FindIndex(x => x.Station.PreErection);
         peShop = usePreErection ? peBuilding : -1;
+        if (peBuilding >= 0)
+        {
+            peStandNode = SiteRoutes.Shops[peBuilding].Transfer.Node;
+            string r = "R_" + peStandNode;
+            foreach (var nb in SiteRoutes.Graph.Neighbors(r)) { var sg = SiteRoutes.SegmentOf(r, nb); if (sg != null) standSegs.Add(sg); }
+        }
         if (peShop >= 0)
         {
             var bays = new List<PeBay>();
@@ -749,6 +758,7 @@ public class ShipyardSim : MonoBehaviour
         }
 
         if (peShop >= 0) { SendToPreErection(); GrandToDock(); return; }
+        if (peBuilding >= 0 && shipToPeStand) { SendToPeStand(); return; }
         // 반출: 계획이 있으면 반출 시각이 된 블록(이른 것부터, 동시에 maxOutgoing개까지),
         //       없으면 적치율이 shipOutAbove를 넘을 때 가장 오래 둔 블록 (한 번에 하나)
         int outgoing = 0;
@@ -916,6 +926,47 @@ public class ShipyardSim : MonoBehaviour
             });
             return;
         }
+    }
+
+    /// <summary>
+    /// 마스터 명세 5장 반출: 납기(반출 시각 − 칸 → 반입대 운반 시간 − 여유)가 된 블록을 야적장 → 선행탑재 반입대로, 한 번에 하나.
+    /// 계획이 없으면 적치율이 shipOutAbove 이상일 때 가장 오래 둔 블록. 반입대에 짐칸이 내려가 블록이 얹히면(인계 완료) 시뮬레이션 범위 끝
+    /// </summary>
+    void SendToPeStand()
+    {
+        if (peInboundCount >= standInboundMax) return;   // 반입대 1 + 대기 자리 1 (그 이상은 길에서 기다리게 되어 막힘)
+        int sh = peBuilding;
+        var tr = SiteRoutes.Shops[sh].Transfer;
+        int pick = -1;
+        for (int k = 0; k < slotBlock.Length; k++)
+        {
+            var c = slotBlock[k];
+            if (c == null || slotTaken[k]) continue;
+            if (Plan != null)
+            {
+                float leave = c.Due - Dist(SiteRoutes.YardSlots[k].Node, tr.Node) / loadedSpeed - shipOutMargin;
+                if (leave <= SimTime && (pick < 0 || c.Due < slotBlock[pick].Due)) pick = k;
+            }
+            else if (YardFill >= shipOutAbove && (pick < 0 || c.YardTime < slotBlock[pick].YardTime)) pick = k;
+        }
+        if (pick < 0) return;
+        var b = slotBlock[pick];
+        int slot = pick;
+        slotTaken[slot] = true;
+        peInboundCount++;
+        b.State = "선행탑재 반입대로 반출 대기";
+        pending.Add(new Task
+        {
+            Block = b, From = SiteRoutes.YardSlots[slot], To = tr,
+            OnPicked = () => { slotBlock[slot] = null; slotTaken[slot] = false; },
+            OnDropped = () =>
+            {
+                peInboundCount--;
+                if (standHolder != null) standDropped = true;   // 내린 차가 진입로를 빠져나와 앞마당 구간에 들어가면 다음 차 차례
+                ShippedOut++; Metrics.ShippedOut(SimTime, b.Due);
+                Blocks.Remove(b); Destroy(b.Go);   // 반입대 인계 = 시뮬레이션 범위 끝 (그랜드 블록은 도크에서 바로 조립된다고 가정)
+            },
+        });
     }
 
     /// <summary>반출대의 그랜드 블록 → 도크 (탑재)</summary>
@@ -1227,7 +1278,7 @@ public class ShipyardSim : MonoBehaviour
     IEnumerator RunTask(SiteTransporter t, Task task)
     {
         onTask.Add(t);
-        string dest = task.To != null ? task.To.Name : "도크 (탑재)";
+        string dest = task.To != null ? task.To.Name : "도크 (탑재)";   // 선행탑재 반입대도 받침대 (짐칸이 내려가 얹히면 인계 완료)
         t.State = $"{task.Block.Id} 가지러 {task.From.Name}";
         var toFrom = SiteRoutes.Graph.Path(t.Node, task.From.Node);
         if (task.From.OnGround && toFrom != null && toFrom.Count >= 2)
@@ -1422,7 +1473,94 @@ public class ShipyardSim : MonoBehaviour
         return false;
     }
 
-    static int Priority(SiteTransporter t) => t.Load != null ? 2 : t.State != null && t.State.StartsWith("대기") ? 0 : 1;
+    static int Priority(SiteTransporter t) => IsWide(t) ? 3 : t.Load != null ? 2 : t.State != null && t.State.StartsWith("대기") ? 0 : 1;
+
+    // ── 폭 넓은 블록 혼자 통행 (2026-12-15 마스터 명세 4장 · 11장 2번) ──
+    //  폭 WideBlockWidth m 넘는 블록을 실은 차는 도로 가운데로 달리고, 구간(교차점 사이)에 들어가기 전에 그 구간을 잡고(wideHold)
+    //  구간이 빌 때까지 구간 앞(교차점)에서 기다린다. 다른 차는 잡힌 구간에 들어가지 않고 구간 앞에서 기다린다.
+    //  이 기다림은 60초 안전장치 시간에 넣지 않는다 (명세 11장 6번). 서로 막히면 폭 넓은 차가 우선 (다른 차가 물러남)
+    public const float WideBlockWidth = 10f;
+    [Tooltip("폭 넓은 블록 혼자 통행: 구간 앞에서 이만큼(초) 넘게 기다리면 그냥 들어감 (교착 안전장치, WideGiveUps로 셈)")]
+    [SerializeField] float wideWaitCap = 600f;
+    readonly Dictionary<string, SiteTransporter> wideHold = new();       // 구간 → 잡은 폭 넓은 차
+    string peStandNode;                                                  // 선행탑재 반입대 노드
+    readonly HashSet<string> standSegs = new();                          // 반입대 진입로가 갈라지는 앞마당 구간 (여기 들어가기 전에 차례를 잡음)
+    SiteTransporter standHolder;                                         // 지금 반입대 차례인 차
+    readonly HashSet<SiteTransporter> standQueue = new();                // 반입대 차례를 기다리는 차 (대기 자리가 차 있을 때만 길에서)
+    SiteTransporter pocketCar;                                           // 대기 자리(Q_PE)를 쓰는 차
+    [Tooltip("반입대로 동시에 가는 차 수 (반입대 1 + 대기 자리 1). 2026-12-16 「줄서기 허용」")]
+    [SerializeField] int standInboundMax = 2;
+    bool standDropped;                                                   // 그 차가 블록을 내렸음 (진입로를 빠져나오면 다음 차)
+    int peInboundCount;                                                  // 반입대로 가는 중인 블록 수
+    public int StandWaits;
+    public float StandWaitSum;
+    readonly Dictionary<SiteTransporter, string> carSeg = new();          // 차 → 지금 달리는 구간
+    readonly Dictionary<string, int> segCars = new();                     // 구간 → 달리는 차 수
+    public int WideEntries, WideGiveUps, SegmentWaits;
+    public float WideWaitSum, SegmentWaitSum;
+
+    static bool IsWide(SiteTransporter t) => t.Load != null && WidthOf(t.Load) > WideBlockWidth;
+
+    void LeaveSegment(SiteTransporter t)
+    {
+        if (!carSeg.TryGetValue(t, out var old)) return;
+        carSeg.Remove(t);
+        if (segCars.TryGetValue(old, out int n)) segCars[old] = Mathf.Max(0, n - 1);
+        if (wideHold.TryGetValue(old, out var w) && w == t) wideHold.Remove(old);
+    }
+
+    SiteTransporter OccupantOf(string seg, SiteTransporter me)
+    {
+        foreach (var kv in carSeg) if (kv.Value == seg && kv.Key != me) return kv.Key;
+        return null;
+    }
+
+    /// <summary>간선 (a → b)를 달리기 전: 구간이 바뀌면 옛 구간을 놓고, 새 구간 규칙대로 기다린 뒤 들어간다</summary>
+    IEnumerator EnterSegment(SiteTransporter t, string a, string b, string goal)
+    {
+        string seg = SiteRoutes.SegmentOf(a, b);
+        if (carSeg.TryGetValue(t, out var cur) && cur == seg) yield break;
+        LeaveSegment(t);
+        if (seg == null) yield break;
+        float w = 0f;
+        string st = t.State;
+        // 반입대 차례 (2026-12-16 사용자 선택 「줄서기 허용」): 반입대 진입로는 막다른 1차로라 한 대씩.
+        //  반입대로 가는 차는 반입대 옆 앞마당 구간에 들어가기 전에 차례를 잡고, 앞차가 블록을 내리고 진입로를 빠져나올 때까지 구간 앞에서 기다린다.
+        //  기다리는 차는 골리앗 기다리는 차처럼 다룬다 (standQueue): 뒤차 · 옆차가 60초 뒤 그냥 지나가지 않고 돌아가거나 기다림.
+        //  (야적장 칸에서 기다리게도 해 봤는데 칸 앞 1차로 통로를 막아 겹침이 더 많았음: 26 h에 39번 · 반입 83개)
+        if (standHolder == t && standDropped && !standSegs.Contains(seg)) { standHolder = null; standDropped = false; }   // 내리고 반입대 옆 구간까지 빠져나가면 → 다음 차 차례 (옆 구간에서 놓으면 들어오는 차와 마주쳐 겹침)
+        if (peStandNode != null && goal == peStandNode && t.Load != null && standSegs.Contains(seg))
+        {
+            float gw = 0f;
+            while (standHolder != null && standHolder != t)
+            { standQueue.Add(t); stuck.Add(t); blockedBy[t] = standHolder; t.State = st + " · 반입대 차례 기다림"; gw += dt; yield return null; }
+            standQueue.Remove(t);
+            if (gw > 0f) { StandWaits++; StandWaitSum += gw; stuck.Remove(t); blockedBy.Remove(t); t.State = st; }
+            standHolder = t; standDropped = false;
+        }
+        if (IsWide(t))
+        {
+            WideEntries++;
+            while (wideHold.TryGetValue(seg, out var other) && other != t && w < wideWaitCap)
+            { stuck.Add(t); blockedBy[t] = other; t.State = st + " · 폭 넓은 블록 구간 비기 기다림"; w += dt; yield return null; }
+            wideHold[seg] = t;
+            SiteTransporter occ;
+            while ((occ = OccupantOf(seg, t)) != null && w < wideWaitCap)
+            { stuck.Add(t); blockedBy[t] = occ; t.State = st + " · 폭 넓은 블록 구간 비기 기다림"; w += dt; yield return null; }
+            if (w >= wideWaitCap) WideGiveUps++;
+            WideWaitSum += w;
+        }
+        else
+        {
+            while (wideHold.TryGetValue(seg, out var wide) && wide != t && w < wideWaitCap)
+            { stuck.Add(t); blockedBy[t] = wide; t.State = st + " · 폭 넓은 블록 지나가기 기다림"; w += dt; yield return null; }
+            if (w > 0f) { SegmentWaits++; SegmentWaitSum += w; }
+            if (w >= wideWaitCap) WideGiveUps++;
+        }
+        if (w > 0f) { stuck.Remove(t); blockedBy.Remove(t); t.State = st; }
+        carSeg[t] = seg;
+        segCars[seg] = (segCars.TryGetValue(seg, out int n) ? n : 0) + 1;
+    }
     static bool YieldsTo(SiteTransporter a, SiteTransporter b)
     {
         int pa = Priority(a), pb = Priority(b);
@@ -1534,6 +1672,7 @@ public class ShipyardSim : MonoBehaviour
                 off = dd < -0.5f ? rIn : (rIn + rOut) / (1f + dd);   // 직진 = 그대로, 90° = 모서리
             }
             else off = inRoad ? rIn : rOut;
+            if (IsWide(t)) off = Vector3.zero;   // 폭 10 m 넘는 블록: 도로 가운데 (마스터 명세 11장 2번)
             w.Add(p + off * LaneOffset);
         }
         return w;
@@ -1549,6 +1688,22 @@ public class ShipyardSim : MonoBehaviour
         int asked = 0;   // 비켜 달라고 하거나 내가 물러난 횟수 (한 번 달리는 동안)   // 돌아가는 길로 바꿔도 기다린 시간은 이어 감 (2026-12-15: 0으로 되돌려 비켜 줄 차가 못 비키고 상대가 먼저 60초를 채웠음)
         for (int i = 1; i < path.Count; i++)
         {
+            // 반입대 차례가 아니면 길 밖 대기 자리(Q_PE)에 들어가 기다린 뒤 다시 나옴 (2026-12-16)
+            if (path[i - 1] == SiteRoutes.PeQueueRoad && path[i] == "R_" + peStandNode && t.Load != null && path[path.Count - 1] == peStandNode
+                && standHolder != null && standHolder != t && pocketCar == null)
+            {
+                pocketCar = t;
+                yield return Drive(t, new List<string> { SiteRoutes.PeQueueRoad, SiteRoutes.PeQueueNode });
+                string st0 = t.State;
+                float gw = 0f;
+                while (standHolder != null && standHolder != t) { t.State = st0 + " · 반입대 차례 기다림 (대기 자리)"; gw += dt; yield return null; }
+                StandWaits++; StandWaitSum += gw; t.State = st0;
+                standHolder = t; standDropped = false;   // 차례를 먼저 잡고 나옴 (나오는 사이 다른 차가 잡지 않게)
+                yield return Drive(t, new List<string> { SiteRoutes.PeQueueNode, SiteRoutes.PeQueueRoad });
+                pocketCar = null;
+                wp = Waypoints(t, path);
+            }
+            yield return EnterSegment(t, path[i - 1], path[i], path[path.Count - 1]);
             Vector3 target = wp[i];
             float waited = waitCarry;
             waitCarry = 0f;
@@ -1575,7 +1730,7 @@ public class ShipyardSim : MonoBehaviour
                             }
                             if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; waitCarry = waited; break; }
                             waited += dt;
-                            if (by != null && working.Contains(by)) waited = Mathf.Min(waited, yieldAfter);   // 골리앗 기다리는 차는 곧 떠남 → 그냥 지나가지 않음
+                            if (by != null && (working.Contains(by) || (standQueue.Contains(by) && t != standHolder))) waited = Mathf.Min(waited, yieldAfter);   // 골리앗 기다리는 차는 곧 떠남 → 그냥 지나가지 않음 (반입대 차례 기다리는 차도)
                             if (by != null && yielding.Contains(by)) waited = Mathf.Min(waited, blockTimeout - yieldAfter);   // 상대가 물러나는 중 → 시간 안 셈 (2026-12-15)
                             if (waited >= blockTimeout && AskToYield(t, by, ref waited, ref asked)) { yield return null; continue; }
                             if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node} (막은 차 {by?.Name} {by?.State}) {Why(t, by)}"); }
@@ -1611,7 +1766,7 @@ public class ShipyardSim : MonoBehaviour
                         }
                         if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; waitCarry = waited; break; }
                         waited += dt;
-                        if (by != null && working.Contains(by)) waited = Mathf.Min(waited, yieldAfter);
+                        if (by != null && (working.Contains(by) || (standQueue.Contains(by) && t != standHolder))) waited = Mathf.Min(waited, yieldAfter);
                         if (by != null && yielding.Contains(by)) waited = Mathf.Min(waited, blockTimeout - yieldAfter);   // 상대가 물러나는 중 → 시간 안 셈 (긴 1차로 통로를 빠져나가는 데 60초 넘게 걸림)
                         if (waited >= blockTimeout && AskToYield(t, by, ref waited, ref asked)) { yield return null; continue; }
                         if (waited >= blockTimeout) { TimeoutPasses++; if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]} (막은 차 {by?.Name} {by?.State}) {Why(t, by)}"); }
@@ -1627,6 +1782,8 @@ public class ShipyardSim : MonoBehaviour
             }
             t.Node = path[i];
         }
+        LeaveSegment(t);
+        if (standHolder == t && standDropped && path[path.Count - 1] != peStandNode) { standHolder = null; standDropped = false; }   // 반입대에서 나와 목적지에 닿음 (2차로 구간 없이 끝난 길)
         stuck.Remove(t);
     }
 
@@ -1770,6 +1927,12 @@ public class ShipyardSim : MonoBehaviour
             {
                 int shop = SiteRoutes.Shops.FindIndex(x => x.Station == s);
                 if (shop < 0) break;
+                if (shop == peBuilding && peShop < 0)
+                {
+                    lines.Add(ShipsToPeStand ? "반입대: " + (standHolder != null ? $"{standHolder.Name} 차례" : "비어 있음") + $" · 오는 중 {peInboundCount}대 (최대 {maxOutgoing}) · 차례 기다림 {StandWaits}번 평균 {(StandWaits > 0 ? StandWaitSum / StandWaits : 0f):0} s" : "쓰지 않음");
+                    if (ShipsToPeStand) lines.Add($"받은 블록 {ShippedOut}개 · 반입대에 인계되면 시뮬레이션 범위 끝 (그랜드 블록은 도크에서 바로 조립된다고 가정)");
+                    break;
+                }
                 if (shop == peShop && peBays != null)
                 {
                     foreach (var bay in peBays)
@@ -1789,7 +1952,7 @@ public class ShipyardSim : MonoBehaviour
                     if (SiteRoutes.AssemblyShop[i] == shop)
                         lines.Add($"{SiteRoutes.Assembly[i].Name} ({(SiteRoutes.Assembly[i].PinJig ? "핀 지그 · 곡블록" : "정반 · 평블록")}): "
                             + (asmBlock[i] != null ? $"{asmBlock[i].Id} {asmBlock[i].State}" : "비어 있음 (다음 블록 준비)"));
-                lines.Add($"조립 자리 {ShipyardSiteLayout.AssemblyPositions}개 (v1.2): 조립 중 {AsmInProgress} · 끝나고 칸 기다림 {AsmDoneWaiting} · 한 자리 {assemblyTimePerPosition / 3600f:0}시간");
+                lines.Add($"조립 자리 {ShipyardSiteLayout.AssemblyPositions}개: 조립 중 {AsmInProgress} · 끝나고 칸 기다림 {AsmDoneWaiting}");
                 if (shop < cranes.Count) lines.Add($"천장 크레인: {cranes[shop].State}");
                 var tb = transferBlock[shop];
                 lines.Add("반출대: " + (tb != null ? $"{tb.Id} {tb.State}" : transferIncoming[shop] ? "블록 들어오는 중" : "비어 있음"));
@@ -1822,6 +1985,14 @@ public class ShipyardSim : MonoBehaviour
                 break;
             }
             case SiteRole.Dock:
+                if (ShipsToPeStand)
+                {
+                    lines.Add("선행탑재가 끝난 그랜드 블록이 바로 조립된다고 가정하는 곳 (도크까지 운반 · 도크 골리앗 움직임은 다루지 않음)");
+                    lines.Add($"폭 10 m 넘는 블록 혼자 통행: {WideEntries}번 구간 · 평균 기다림 {(WideEntries > 0 ? WideWaitSum / WideEntries : 0f):0} s · 다른 차 기다림 {SegmentWaits}번 · 안전장치 {WideGiveUps}번");
+                    lines.Add($"인계 완료 {Handovers}번 · 평균 기다림 {(Handovers > 0 ? HandoverWaitSum / Handovers : 0f):0} s (짐칸에서 떨어져야 차 해제)");
+                    foreach (var t in rig.Transporters) lines.Add($"트랜스포터 {t.Name}: {t.State}");
+                    break;
+                }
                 lines.Add(peShop >= 0 ? $"탑재 누계 {GrandOut}개" : $"탑재(반출) 누계 {ShippedOut}");
                 if (goliaths.TryGetValue(DockGoliathCode, out var dgl))
                     lines.Add($"도크 골리앗: {dgl.State} · 탑재 {dgl.Lifts}번 · 기다리는 차 {goliathJobs[dgl].Count}대");

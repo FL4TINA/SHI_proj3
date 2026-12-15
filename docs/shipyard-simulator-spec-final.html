@@ -49,6 +49,7 @@
 <header><div class="wrap">
   <h1>가상 조선소 블록 적치장 시뮬레이터 — 최종 명세</h1>
   <p class="meta">삼성중공업 DT 딥러닝 3차 팀 프로젝트 · Unity 6 (URP, WebGL) · 장면 <code>ShipyardSite.unity</code> · 브랜치 <code>feature/yard-synth</code> · 2026-12-15 · <b>v1.2 반영 후 구현 상태</b></p>
+  <p class="meta" style="color:#cf222e"><b>이 문서는 지난 기록이다.</b> 기준은 <code>docs/shipyard-master-spec.html</code> (마스터 명세서, 2026-12-15). 반출은 야적장 → 선행탑재 반입대(한 번에 하나)이고 반입대 인계로 시뮬레이션이 끝난다.</p>
   <p class="meta"><b>2026-12-15 팀 답 (최종)</b>: <b>선행탑재부터는 고려 대상이 아님.</b> 그랜드 블록은 도크에서 바로 조립되어 재고가 쌓이지 않는다고 가정 → 블록은 야적장에서 도크로 바로 간다. 아래 v1.2 선행탑재 6면 · 2 ~ 4개 결합은 코드에 남겨 두고 꺼 둠 (<code>ShipyardSim.usePreErection = false</code>).</p>
   <p class="meta"><b>우선순위 규칙</b>: 값이 서로 다르면 <b>지시문 · v1.2 그림</b>이 이긴다. 그다음 팀 답(2026-12-15), 그다음 계획 자료(SHI_Unity_Plans_v2), 마지막이 우리 가정.</p>
   <p class="meta">표기:

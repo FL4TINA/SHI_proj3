@@ -195,8 +195,8 @@ public static class ShipyardSiteLayout
             // v1.2 (2026-12-15 지시문 · v1.2 그림): 정반 6면 = 2줄(남 · 북) × 3열, 가운데 동서 통로(z 222 ~ 240)에 반입·반출대. 면 하나 35 × 26 m
             TransferZ = 231f, AssemblyAt = PeBays, CraneBay = R(-279f, 196f, -172f, 266f),
             SubAreas = new[] { new SiteSubArea("선행탑재 정반 6면 (블록 2 ~ 4개 결합 · 선행 의장)", -225f, 231f) },
-            Desc = "선행탑재 공정장 (PE). 2026-12-15 팀 답: 선행탑재부터는 이 시뮬레이션의 고려 대상이 아님 → 건물만 있고 공정은 꺼 둠 (ShipyardSim.usePreErection). 블록은 야적장에서 도크로 바로 가고, 그랜드 블록은 도크에서 바로 조립되어 재고가 쌓이지 않는다고 가정. (켜면 v1.2 정반 6면 · 블록 2 ~ 4개 결합)",
-            Input = "— (공정 꺼 둠)", Output = "— (야적장 → 도크 직행)",
+            Desc = "선행탑재 공정장 (PE). 마스터 명세 (2026-12-15): 야적장 블록이 들어가는 곳. 납기가 된 블록이 동문 반입대(−178, 231)에 한 번에 하나씩 들어오고, 반입대에 인계되면 시뮬레이션이 다루는 범위가 끝난다. 선행탑재가 끝난 그랜드 블록은 바로 도크에서 조립된다고 가정 (공장 안 작업 · 도크까지 운반은 다루지 않음).",
+            Input = "야적장 블록 (동문 반입대)", Output = "— (반입대 인계로 시뮬레이션 범위 끝)",
             WalkPoint = new Vector3(-150f, 0f, 231f), WalkYaw = -90f,
         },
         new SiteStation
@@ -256,8 +256,8 @@ public static class ShipyardSiteLayout
         new SiteStation
         {
             No = 7, Name = "도크", Code = "DOCK", Kind = SiteKind.Open, Role = SiteRole.Dock, Area = DockApron,
-            Desc = "건조 도크: 바닥을 판 독 안에서 블록을 이어 붙여 배를 만든다(탑재). 골리앗 크레인이 도크 옆에 온 블록을 들어 올린다. 바다 쪽 끝에 갑문.",
-            Input = "블록 (선행탑재 공정장에서)", Output = "선체",
+            Desc = "건조 도크: 바닥을 판 독 안에서 블록을 이어 붙여 배를 만든다(탑재). 마스터 명세 (2026-12-15): 선행탑재가 끝난 그랜드 블록이 바로 조립된다고 가정하는 곳. 도크까지 운반 · 도크 골리앗(z 270 고정) 움직임은 다루지 않는다. 바다 쪽 끝에 갑문.",
+            Input = "그랜드 블록 (바로 조립된다고 가정)", Output = "선체",
             WalkPoint = new Vector3(-40f, 0f, 280f), WalkYaw = -90f,
         },
         // 2026-12-14 사용자 요청: 큰길 남쪽 빈 땅(예전 블록 견본 · 트랜스포터 대기 자리)을 임시 야적장으로. 정규 야적장 3곳이 꽉 찼을 때만 씀
@@ -303,10 +303,10 @@ public static class ShipyardSiteLayout
         new Vector2[] { new(-170f, ShoreZ), new(-170f, 334f) },
         new Vector2[] { new(-24f, ShoreZ), new(-24f, 334f) },
         new Vector2[] { new(164f, ShoreZ), new(324f, ShoreZ), new(324f, 300f) },
-        // 2026-12-15 팀 답 (선행탑재 고려 안 함): 야적장 → 도크 바로 (탑재)
-        new Vector2[] { new(-150f, 330f), new(-150f, ShoreZ), new(DockEastX, ShoreZ), new(DockEastX, 270f), new(-56f, 270f) },   // 서쪽 야적장 → (해안 도로 · 도크 동쪽 길) → 도크
-        new Vector2[] { new(20f, 320f), new(DockEastX + 6f, 320f), new(DockEastX + 6f, 276f), new(-56f, 276f) },   // 동쪽 야적장 1 → (도크 동쪽 길) → 도크
-        new Vector2[] { new(262f, 215f), new(E2AisleX, 215f), new(E2AisleX, MainZ), new(DockEastX - 6f, MainZ), new(DockEastX - 6f, 264f), new(-56f, 264f) },   // 동쪽 야적장 2 → (큰길 · 도크 동쪽 길) → 도크
+        // 마스터 명세 (2026-12-15): 야적장 → 선행탑재 반입대 (반입대 인계로 시뮬레이션 끝. 도크까지 운반은 다루지 않음)
+        new Vector2[] { new(-150f, 330f), new(-150f, 231f), new(-160f, 231f) },   // 서쪽 야적장 → (동쪽 통로 · 앞마당) → 선행탑재
+        new Vector2[] { new(20f, 320f), new(DockEastX, 320f), new(DockEastX, MainZ), new(PeApronX, MainZ), new(PeApronX, 231f), new(-160f, 231f) },   // 동쪽 야적장 1 → (도크 동쪽 길 · 큰길 · 앞마당) → 선행탑재
+        new Vector2[] { new(262f, 215f), new(E2AisleX, 215f), new(E2AisleX, MainZ), new(DockEastX, MainZ) },   // 동쪽 야적장 2 → (큰길) → 선행탑재
     };
 
     /// <summary>
@@ -317,7 +317,7 @@ public static class ShipyardSiteLayout
         ("자재 반입", new Color(0.24f, 0.56f, 0.94f)),   // 파랑
         ("조립 → 도장", new Color(0.18f, 0.70f, 0.29f)),                     // 초록
         ("도장 → 야적장", new Color(0.64f, 0.37f, 0.90f)),                   // 보라
-        ("야적장 → 도크 (탑재)", new Color(1f, 0.45f, 0.1f)),                    // 주황
+        ("야적장 → 선행탑재 반입대", new Color(1f, 0.45f, 0.1f)),                    // 주황
     };
     public static readonly int[] FlowStage = { 0, 1, 2, 2, 2, 2, 3, 3, 3 };
 

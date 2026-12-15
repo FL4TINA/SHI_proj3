@@ -1,6 +1,7 @@
 """KMA ASOS 294 (Geoje) report: classify each day for the simulator calendar.
 Codes: C clear, O overcast, R rain, S snow, '-' unknown.
- rain: precip >= 1 mm ; snow: precip >= 0.1 mm and min temp <= 0 C (checked first)
+ rain: precip >= 1 mm ; snow: precip >= 1 mm and min temp <= 0 C (checked first)
+ 2026-12-15 master spec: outdoor work stops on days with precip (rain + snow) >= 1 mm -> snow threshold 0.1 -> 1 mm
  otherwise clear if sunshine hours / day length >= 0.5, else overcast
 Prints the sequence and monthly shares. Reads the HTML only as text."""
 import json
@@ -34,7 +35,7 @@ codes = []
 for i in range(N):
     d = start + timedelta(i)
     p, tn, ss = PR[i], TN[i], SS[i]
-    if p is not None and p >= 0.1 and tn is not None and tn <= 0:
+    if p is not None and p >= 1 and tn is not None and tn <= 0:
         c = "S"
     elif p is not None and p >= 1:
         c = "R"

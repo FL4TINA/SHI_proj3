@@ -10,6 +10,6 @@ python -I tools/weather/weather_daily_kma.py "<원본 HTML>" tools/weather/out/j
 python -I tools/weather/make_site_weather_record.py tools/weather/out/jangpyeong_daily.json Unity/SHI_Proj3/Assets/_Project/Scripts/ShipyardSite/SiteWeatherRecord.cs
 ```
 
-- 나누는 기준 (`weather_daily_kma.py`): 눈 = 강수 ≥ 0.1 mm이고 최저기온 ≤ 0 °C (먼저 검사), 비 = 강수 ≥ 1 mm, 그 밖에는 일조 시간 / 낮 길이 ≥ 0.5면 맑음, 아니면 흐림. 달별 비율도 출력한다
+- 나누는 기준 (`weather_daily_kma.py`): 눈 = 강수 ≥ 1 mm이고 최저기온 ≤ 0 °C (2026-12-15 마스터 명세, 예전 0.1 mm) (먼저 검사), 비 = 강수 ≥ 1 mm, 그 밖에는 일조 시간 / 낮 길이 ≥ 0.5면 맑음, 아니면 흐림. 달별 비율도 출력한다
 - 원본 HTML 형식: 스크립트 안의 `const START=…`, `const TA="…"`(평균기온), `TN`(최저기온), `PR`(강수), `SS`(일조 시간) 배열을 읽는다. 형식이 다른 자료로 바꾸면 이 부분만 고친다
 - `out/`은 중간 결과라 커밋하지 않는다
