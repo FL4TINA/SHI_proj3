@@ -59,6 +59,8 @@ public class ShipyardSiteHud : MonoBehaviour
     float buttonsBottom = 300f;       // 왼쪽 버튼 아래 끝 (지표 패널을 그 밑에서 시작)
 
     SiteStation selected;
+    SiteBlockInfo pickedBlock;     // 2026-12-15: 클릭한 블록 (크기 · 높이 · 무게 패널)
+    Vector2 pressPos; bool pressed;
     bool roofsInOrbit;
     int roofLayer = -1;
     Camera cam;
@@ -144,6 +146,7 @@ public class ShipyardSiteHud : MonoBehaviour
     void Go(SiteStation s)
     {
         selected = s;
+        pickedBlock = null;
         if (IsFirstPerson)
         {
             // CharacterController는 켜진 채로 위치를 바꾸면 다음 Move에서 원래 자리로 되돌아가므로 잠깐 끈다
@@ -177,7 +180,8 @@ public class ShipyardSiteHud : MonoBehaviour
         if (HudPanels.On(PMenu)) DrawMenu();
         else buttonsBottom = 12f;   // 메뉴를 끄면 지표 패널이 위로 올라감
 
-        if (panel != null && HudPanels.On(PStation)) DrawPanel(panel);
+        if (pickedBlock != null) DrawBlockPanel(pickedBlock);   // 클릭해서 고른 것이라 「화면」 켜고 끄기와 상관없이 보임
+        else if (panel != null && HudPanels.On(PStation)) DrawPanel(panel);
         if (sim != null && sim.Ready)
         {
             DrawSimBar();
@@ -185,11 +189,12 @@ public class ShipyardSiteHud : MonoBehaviour
         }
 
         if (HudPanels.On(PMenu) && !IsFirstPerson) DrawFlowLegend();
+        HandleWorldClick();
 
         if (!HudPanels.On(PHelp)) return;
         string help = IsFirstPerson
             ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 8 공정으로 순간이동"
-            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 8 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면 켜고 끄기";
+            : "블록 클릭 = 정보 · 드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 8 = 시점 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면";
         GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
     }
 
@@ -343,6 +348,79 @@ public class ShipyardSiteHud : MonoBehaviour
         var r = new Rect(p.x - size.x / 2, Screen.height - p.y - size.y / 2, size.x, size.y);
         if (r.xMax < 0 || r.x > Screen.width || r.yMax < 0 || r.y > Screen.height) return;
         GUI.Label(r, text, style);
+    }
+
+    // ───────────────────────── 블록 클릭 (2026-12-15) ─────────────────────────
+
+    /// <summary>
+    /// 화면(버튼 · 패널이 아닌 곳)을 클릭하면 그 자리의 블록을 고른다. 끌면(드래그 = 카메라 회전) 고르지 않는다.
+    /// GUI 버튼이 먼저 눌림을 가져가므로 여기까지 온 눌림은 장면을 누른 것. 빈 곳을 누르면 선택 해제
+    /// </summary>
+    void HandleWorldClick()
+    {
+        var e = Event.current;
+        if (e.button != 0) return;
+        if (e.type == EventType.MouseDown) { pressPos = e.mousePosition; pressed = true; return; }
+        if (e.type != EventType.MouseUp || !pressed) return;
+        pressed = false;
+        if ((e.mousePosition - pressPos).magnitude > 6f) return;   // 드래그
+        // 1인칭에서 시선이 잠겨 있으면 화면 가운데(조준점)로 고른다
+        Vector2 sp = Cursor.lockState == CursorLockMode.Locked
+            ? new Vector2(Screen.width / 2f, Screen.height / 2f)
+            : new Vector2(e.mousePosition.x, Screen.height - e.mousePosition.y);
+        pickedBlock = PickBlock(cam.ScreenPointToRay(sp));
+        if (pickedBlock != null) selected = null;
+    }
+
+    /// <summary>광선에 가장 먼저 맞는 블록. 블록마다 바닥 가운데가 원점인 상자(폭 × 높이 × 길이)로 본다 (콜라이더 없이 계산)</summary>
+    static SiteBlockInfo PickBlock(Ray ray)
+    {
+        SiteBlockInfo best = null;
+        float bestD = float.MaxValue;
+        foreach (var b in FindObjectsByType<SiteBlockInfo>())
+        {
+            if (b.HeightM <= 0f || !b.gameObject.activeInHierarchy) continue;
+            var t = b.transform;
+            var local = new Ray(t.InverseTransformPoint(ray.origin), t.InverseTransformDirection(ray.direction));
+            var box = new Bounds(new Vector3(0f, b.HeightM / 2f, 0f), new Vector3(b.WidthM, b.HeightM, b.LengthM));
+            if (!box.IntersectRay(local, out float d)) continue;
+            float wd = (t.TransformPoint(local.GetPoint(d)) - ray.origin).magnitude;   // 크기 배율이 있어도 월드 거리로 비교
+            if (wd < bestD) { bestD = wd; best = b; }
+        }
+        return best;
+    }
+
+    static string SizeClassText(string code)
+    {
+        var t = System.Array.Find(BlockCatalog.Types, x => x.Code == code);
+        return t != null ? BlockCatalog.SizeClassNames[BlockCatalog.SizeClass(t)] : "?";
+    }
+
+    void DrawBlockPanel(SiteBlockInfo b)
+    {
+        var sb = sim != null ? sim.Blocks.Find(x => x.Go == b.gameObject) : null;
+        // 고른 블록 위에 노란 이름표
+        Tag(b.transform.position + Vector3.up * (b.HeightM + 4f), "▼ " + b.Id, title, 2000f);
+        float w = Mathf.Min(320f, Screen.width * 0.35f);
+        GUILayout.BeginArea(new Rect(Screen.width - w - 12, 40, w, Screen.height - 88));
+        GUILayout.BeginVertical(panelBox);
+        GUILayout.BeginHorizontal();
+        GUILayout.Label($"블록 {b.Id}", title);
+        if (GUILayout.Button("X", GUILayout.Width(28))) pickedBlock = null;
+        GUILayout.EndHorizontal();
+        GUILayout.Label($"크기 코드  <b>{b.SizeCode}</b> ({SizeClassText(b.SizeCode)} 블록)", body);
+        GUILayout.Label($"모양  {b.ShapeName}{(b.Curved ? " · 곡블록" : "")}", body);
+        GUILayout.Space(4);
+        GUILayout.Label($"길이 × 폭  <b>{b.LengthM:0.#} × {b.WidthM:0.#} m</b>  (바닥 {b.LengthM * b.WidthM:0} m²)", body);
+        GUILayout.Label($"높이  <b>{b.HeightM:0.0} m</b>", body);
+        GUILayout.Label($"무게  <b>{b.WeightT:0.#} t</b>", body);
+        GUILayout.Space(4);
+        if (sb != null && !string.IsNullOrEmpty(sb.State)) GUILayout.Label($"지금  {sb.State}", small);
+        string slot = b.NearestYardSlot();
+        if (slot != null) GUILayout.Label($"칸  {slot}", small);
+        GUILayout.Label("다른 블록을 누르면 바뀜 · 빈 곳을 누르면 닫힘", small);
+        GUILayout.EndVertical();
+        GUILayout.EndArea();
     }
 
     void DrawPanel(SiteStation s)
