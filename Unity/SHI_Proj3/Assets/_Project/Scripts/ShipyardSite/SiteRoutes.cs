@@ -286,23 +286,35 @@ public static class SiteRoutes
         int westCols = s.YardMidAisle ? (cols + 1) / 2 : cols;   // 가운데 세로 통로 서쪽 열 수
 
         // 줄 수: 통로 n개면 2n줄(52n m) 또는 2n − 1줄(52n − 22 m, 남쪽 끝이 통로). 가운데 가로 통로(M)가 있으면 그만큼 빼고 셈
-        float avail = yard.height - 2f * fence - (s.YardMidLane ? midW : 0f);
-        string seq = "";
-        for (int n = 1; n < 20; n++)
+        string Rows(float avail)
         {
-            string full = string.Concat(Enumerable.Repeat("RLR", n));
-            if (n * 2f * rowDepth + n * laneW <= avail + 0.01f) { seq = full; continue; }
-            if ((2 * n - 1) * rowDepth + n * laneW <= avail + 0.01f) seq = full.Substring(1);
-            break;
+            string q = "";
+            for (int n = 1; n < 20; n++)
+            {
+                string full = string.Concat(Enumerable.Repeat("RLR", n));
+                if (n * 2f * rowDepth + n * laneW <= avail + 0.01f) { q = full; continue; }
+                if ((2 * n - 1) * rowDepth + n * laneW <= avail + 0.01f) q = full.Substring(1);
+                break;
+            }
+            return q;
         }
+        static int NearMid(string q, System.Func<int, bool> ok)
+        {
+            int best = -1;
+            for (int k = 0; k < q.Length; k++)
+                if (ok(k) && (best < 0 || Mathf.Abs(k + 0.5f - q.Length / 2f) < Mathf.Abs(best + 0.5f - q.Length / 2f))) best = k;
+            return best;
+        }
+        float availAll = yard.height - 2f * fence;
+        string seq = Rows(availAll);
+        int midLaneAt = -1;   // 줄 통로(L)를 그대로 가운데 가로 통로로 쓸 때 그 자리
         if (s.YardMidLane)
         {
-            // 등을 맞댄 두 줄(RR) 사이 중 가운데에 가까운 곳에 가로 통로를 끼움
-            int best = -1;
-            for (int k = 1; k < seq.Length; k++)
-                if (seq[k - 1] == 'R' && seq[k] == 'R' && (best < 0 || Mathf.Abs(k - seq.Length / 2f) < Mathf.Abs(best - seq.Length / 2f))) best = k;
-            if (best < 0) best = seq.Length / 2;
-            seq = seq.Insert(best, "M");
+            // 등을 맞댄 두 줄(RR) 사이 중 가운데에 가까운 곳에 가로 통로를 끼움. 그런 자리가 없으면(줄 2개뿐) 가운데 줄 통로가 곧 가로 통로
+            string q = Rows(availAll - midW);
+            int rr = NearMid(q, k => k > 0 && q[k - 1] == 'R' && q[k] == 'R');
+            if (rr > 0) seq = q.Insert(rr, "M");
+            else midLaneAt = NearMid(seq, k => seq[k] == 'L');
         }
         float used = 0f;
         foreach (char ch in seq) used += ch == 'R' ? rowDepth : ch == 'M' ? midW : laneW;
@@ -316,7 +328,7 @@ public static class SiteRoutes
             char ch = seq[k];
             float d = ch == 'R' ? rowDepth : ch == 'M' ? midW : laneW;
             if (ch == 'L' || ch == 'M') laneZ.Add(zCur + d / 2f);
-            if (ch == 'M') MidAisles.Add(Rect.MinMaxRect(yard.xMin, zCur, yard.xMax, zCur + d));
+            if (ch == 'M' || k == midLaneAt) MidAisles.Add(Rect.MinMaxRect(yard.xMin, zCur, yard.xMax, zCur + d));
             if (ch == 'R')
             {
                 // 바로 옆 통로: 북쪽에 통로가 있으면 북쪽에서 들어감(180°), 아니면 남쪽 통로에서(0°)

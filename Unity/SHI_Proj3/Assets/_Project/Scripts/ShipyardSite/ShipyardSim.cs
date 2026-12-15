@@ -272,7 +272,7 @@ public class ShipyardSim : MonoBehaviour
 
     /// <summary>
     /// 적치장에 처음부터 있는 블록 (2026-12-13 변경): 칸을 모두 채운다. 크기·모양은 팀 크기 카탈로그(BlockCatalog)대로.
-    /// 모양을 섞은 순서로 하나씩 뽑고(크기 코드는 그 모양에 허용된 것 중에서, 모양 44종 > 칸 31개라 일부만), 큰 블록 → 서쪽 · 작은 블록 → 동쪽 2 위주로 칸을 정한다. 시드 고정.
+    /// 모양을 섞은 순서로 하나씩 뽑고(크기 코드는 그 모양에 허용된 것 중에서, 모양 44종 > 칸 31개라 일부만), 큰 블록 → 동쪽 2 · 작은 블록 → 서쪽 위주로 칸을 정한다. 시드 고정.
     /// 굽기(편집 모드)에서도 부른다 → 블록이 장면에 저장됨. 블록마다 SiteBlockInfo.Slot에 칸 번호를 적어 두어 Play 때 다시 알아본다.
     /// 처음 블록도 다른 블록처럼 반출된다 (꽉 찬 동안 새 블록은 반출로 칸이 빌 때까지 기다림)
     /// </summary>
@@ -951,7 +951,7 @@ public class ShipyardSim : MonoBehaviour
         return w < SiteRoutes.YardAisleW[SiteRoutes.YardSlots[slot].Zone];
     }
 
-    [Tooltip("크기 등급이 야적장과 한 단계 안 맞을 때 더하는 거리 벌점 m (큰 블록 → 서쪽, 작은 블록 → 동쪽 2 위주)")]
+    [Tooltip("크기 등급이 야적장과 한 단계 안 맞을 때 더하는 거리 벌점 m (큰 블록 → 동쪽 2, 작은 블록 → 서쪽 위주)")]
     [SerializeField] float sizeMismatchPenalty = 1000f;
     [Tooltip("임시 야적장 칸 벌점 (거리 m). 아주 크게 → 정규 야적장 3곳이 모두 찼을 때만 씀")]
     [SerializeField] float tempYardPenalty = 100000f;

@@ -23,8 +23,32 @@ public static class SiteSupports
     const float JackMax = 5.5f;                // 잭이 닿을 수 있는 가장 높은 밑면 m
     const float KeelGap = 0.3f;                // 밑면이 바닥에서 이만큼 안이면 반목, 더 높으면 잭
 
-    // 받침 무게 t (2026-12-15 팀 답: 반목 55 kg · 잭 95 kg · 지그 325 kg). 지그 = 세운 블록을 버티는 서포트로 봄 TODO(팀 확정)
+    // 받침 무게 t (2026-12-15 팀 답: 반목 55 kg · 잭 95 kg · 지그 325 kg).
+    // 지그 (팀 답): 곡블록 · 대형 메가 블록을 받치는 H빔 · 두꺼운 강관 고정식 · 조절식 지그 (핀 지그 등).
+    //   곡블록은 밑면이 뜬 자리를, 큰 블록(바닥 LargeAreaMin 300 m² 이상)은 모든 받침 자리를 지그로. 세운 블록 서포트도 지그 무게로 셈
+    //   평블록(작은 · 중간)은 예전처럼 반목 + 잭. TODO(팀 확정): 지그 높이 한계 · 간격
     public const float KeelT = 0.055f, JackT = 0.095f, JigT = 0.325f;
+    const float JigMax = 6f;   // 지그가 받칠 수 있는 가장 높은 밑면 m
+
+    /// <summary>받침 종류: 0 반목 · 1 잭 · 2 지그 · −1 없음 (밑면이 너무 높음)</summary>
+    static int Kind(SiteBlockInfo info, float lift, float bottom)
+    {
+        bool large = info.LengthM * info.WidthM >= BlockCatalog.LargeAreaMin;
+        if (large || (info.Curved && lift > KeelGap)) return bottom <= JigMax ? 2 : -1;
+        if (lift <= KeelGap) return 0;
+        return bottom <= JackMax ? 1 : -1;
+    }
+
+    /// <summary>지그: H빔 기둥(밑판 · 기둥 · 윗판, 회색 강재), 윗면 = top</summary>
+    public static void JigStand(BoxMesh mb, Vector3 at, float top)
+    {
+        mb.Box(at + Vector3.up * 0.06f, new Vector3(1.2f, 0.12f, 1.2f), Quaternion.identity, MSteel);
+        float h = Mathf.Max(0.05f, top - 0.24f);
+        mb.Box(at + Vector3.up * (0.12f + h / 2f), new Vector3(0.12f, h, 0.5f), Quaternion.identity, MSteel);              // 웨브
+        foreach (float sx in new[] { -0.25f, 0.25f })
+            mb.Box(at + new Vector3(sx, 0.12f + h / 2f, 0f), new Vector3(0.06f, h, 0.5f), Quaternion.identity, MSteel);   // 플랜지
+        mb.Box(at + Vector3.up * (top - 0.06f), new Vector3(0.8f, 0.12f, 0.8f), Quaternion.identity, MYellow);
+    }
 
     // 재질 번호 (ShipyardSiteBuilder.SiteRig.SupportMats 순서)
     public const int MConcrete = 0, MTimber = 1, MYellow = 2, MSteel = 3;
@@ -52,8 +76,7 @@ public static class SiteSupports
                 float v = standing || prof == null || prof.Of(info.ShapeId) == null ? 0f : prof.Sample(info.ShapeId, x, z, W, L);
                 if (v < 0f) continue;
                 float bottom = KeelTop + v * H;
-                if (v * H <= KeelGap) keels++;
-                else if (bottom <= JackMax) jacks++;
+                switch (Kind(info, v * H, bottom)) { case 0: keels++; break; case 1: jacks++; break; case 2: shores++; break; }
             }
         }
         if (standing) shores = 6;
@@ -62,7 +85,7 @@ public static class SiteSupports
     /// <summary>받침 무게 t (반목 · 잭 · 지그 수 × 무게)</summary>
     public static float WeightT(int keels, int jacks, int shores) => keels * KeelT + jacks * JackT + shores * JigT;
 
-    /// <summary>받침 무게 상한 t (모두 잭이라고 보고, 세운 블록이면 지그 6개 더함). 블록을 뽑을 때 하중 상한 검사에 씀</summary>
+    /// <summary>받침 무게 상한 t (모두 지그라고 보고, 세운 블록 서포트 6개 더함). 블록을 뽑을 때 하중 상한 검사에 씀</summary>
     public static float UpperWeightT(float L, float B)
     {
         float worst = 0f;
@@ -70,7 +93,7 @@ public static class SiteSupports
         {
             int nx = Mathf.Clamp(Mathf.RoundToInt(w / 3.5f) + 1, 2, 6);
             int nz = Mathf.Max(2, Mathf.FloorToInt((l - 2f * Margin) / RowStep) + 1);
-            worst = Mathf.Max(worst, nx * nz * JackT);
+            worst = Mathf.Max(worst, nx * nz * JigT);
         }
         return worst + 6 * JigT;
     }
@@ -98,8 +121,13 @@ public static class SiteSupports
                 float v = standing || prof == null || prof.Of(info.ShapeId) == null ? 0f : prof.Sample(info.ShapeId, x, z, W, L);
                 if (v < 0f) continue;   // 이 자리 위에는 블록이 없음
                 float bottom = KeelTop + v * H;
-                if (v * H <= KeelGap) { Keel(mb, new Vector3(x, 0f, z), bottom); keels++; }
-                else if (bottom <= JackMax) { Jack(mb, new Vector3(x, 0f, z), bottom); jacks++; }
+                var at = new Vector3(x, 0f, z);
+                switch (Kind(info, v * H, bottom))
+                {
+                    case 0: Keel(mb, at, bottom); keels++; break;
+                    case 1: Jack(mb, at, bottom); jacks++; break;
+                    case 2: JigStand(mb, at, bottom); shores++; break;
+                }
             }
         }
         if (standing)

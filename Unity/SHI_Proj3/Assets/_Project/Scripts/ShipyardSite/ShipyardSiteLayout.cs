@@ -210,7 +210,7 @@ public static class ShipyardSiteLayout
         {
             No = 4, Name = "서쪽 야적장", Code = "W", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-280f, 268f, -140f, 376f),   // 2026-12-15: 남쪽은 선행탑재 공정장 벽(z 268), 동쪽은 도크 앞마당(x −140)까지 넓힘
             YardSouthRoadZ = 262f, YardSouthSides = "E", YardNorthRoadZ = ShoreZ,   // 동쪽 통로 남쪽 끝 → 선행탑재 앞마당
-            YardMidAisle = true,   // 2026-12-15 팀 요청: 가운데 세로 통로
+            YardMidLane = true,    // 2026-12-15 팀 답: 가운데 통로를 세로 → 가로로
             YardAisleWidth = 15f,  // 2026-12-15 팀 답
             Desc = "탑재 날짜가 올 때까지 블록을 임시로 둔다. 어디에 두느냐에 따라 꺼낼 때 앞 블록을 치워야 하는 비용이 달라진다. 우리 프로젝트의 최적화 대상.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
@@ -309,10 +309,10 @@ public static class ShipyardSiteLayout
 
     /// <summary>점(x, z)이 들어 있는 공정. 여유 margin m만큼 넓혀서 찾고, 여럿이면 가운데에 가까운 것</summary>
     /// <summary>
-    /// 야적장마다 주로 받는 블록 크기 등급 (BlockCatalog.SizeClass, 2026-12-14 팀 요청): 서쪽 = 큰, 동쪽 1 = 중간, 동쪽 2 = 작은.
+    /// 야적장마다 주로 받는 블록 크기 등급 (BlockCatalog.SizeClass, 2026-12-14 팀 요청): 2026-12-15 바꿈: 동쪽 2 = 큰, 동쪽 1 = 중간, 서쪽 = 작은. 임시 야적장은 세 곳이 다 찼을 때만.
     /// 「위주로」라서 맞는 야적장이 차 있으면 다른 곳에도 둔다 (ShipyardSim.ChooseSlot 벌점)
     /// </summary>
-    public static int YardSizeClass(string yardCode) => yardCode switch { "W" => 2, "E2" => 0, _ => 1 };
+    public static int YardSizeClass(string yardCode) => yardCode switch { "E2" => 2, "W" => 0, _ => 1 };   // 2026-12-15 팀 답: 동쪽 2 = 큰 블록 위주 (서쪽은 통로 15 m라 폭 14 m 이하만), 서쪽 = 작은
 
     /// <summary>임시 야적장 코드 (넘칠 때만 쓰는 대기장, 크기 구분 없음)</summary>
     public const string TempYardCode = "T";
