@@ -258,6 +258,19 @@ public static class ShipyardSiteLayout
         new Vector2[] { new(-160f, 225f), new(DockWestX + 6f, 225f), new(DockWestX + 6f, MainZ + 6f), new(DockEastX - 6f, MainZ + 6f), new(DockEastX - 6f, 270f) },   // 선행탑재 → 도크 (그랜드 블록 탑재)
     };
 
+    /// <summary>
+    /// 흐름 단계 이름 · 화살표 색 (2026-12-15 사용자 요청: 겹치면 못 알아보니 단계마다 다른 색). FlowStage[i] = FlowPaths[i]의 단계
+    /// </summary>
+    public static readonly (string Name, Color Color)[] FlowStages =
+    {
+        ("자재 반입 (정문 → 조립 공장)", new Color(0.24f, 0.56f, 0.94f)),   // 파랑
+        ("조립 → 도장", new Color(0.18f, 0.70f, 0.29f)),                     // 초록
+        ("도장 → 야적장", new Color(0.64f, 0.37f, 0.90f)),                   // 보라
+        ("야적장 → 선행탑재", new Color(1f, 0.45f, 0.1f)),                    // 주황
+        ("선행탑재 → 도크 (탑재)", new Color(0.90f, 0.20f, 0.43f)),          // 진분홍
+    };
+    public static readonly int[] FlowStage = { 0, 1, 2, 2, 2, 2, 3, 3, 3, 4 };
+
     public static Rect R(float x0, float z0, float x1, float z1) => Rect.MinMaxRect(x0, z0, x1, z1);
 
     /// <summary>점(x, z)이 들어 있는 공정. 여유 margin m만큼 넓혀서 찾고, 여럿이면 가운데에 가까운 것</summary>

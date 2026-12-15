@@ -881,25 +881,29 @@ public class ShipyardSiteBuilder : MonoBehaviour
     {
         var g = Group("Flow");
         float y = 0.08f;
-        foreach (var p in ShipyardSiteLayout.FlowPaths)
+        for (int pi = 0; pi < ShipyardSiteLayout.FlowPaths.Length; pi++)
+        {
+        var p = ShipyardSiteLayout.FlowPaths[pi];
+        var col = pi < ShipyardSiteLayout.FlowStage.Length ? ShipyardSiteLayout.FlowStages[ShipyardSiteLayout.FlowStage[pi]].Color : Flow;   // 단계마다 색
         for (int i = 0; i + 1 < p.Length; i++)
         {
             Vector3 a = new(p[i].x, y, p[i].y), b = new(p[i + 1].x, y, p[i + 1].y);
             Vector3 dir = b - a;
             float len = dir.magnitude;
             if (len < 0.1f) continue;
-            var seg = Box(g, "FlowLine", (a + b) / 2, new Vector3(1.2f, 0.02f, len), Flow, collider: false, shadows: false);
+            var seg = Box(g, "FlowLine", (a + b) / 2, new Vector3(1.2f, 0.02f, len), col, collider: false, shadows: false);
             seg.transform.rotation = Quaternion.LookRotation(dir);
             for (float t = 8f; t < len - 4f; t += 16f)
             {
                 Vector3 c = a + dir / len * t;
                 foreach (float s in new[] { -1f, 1f })
                 {
-                    var arm = Box(g, "Chevron", c, new Vector3(0.9f, 0.02f, 4f), Flow, collider: false, shadows: false);
+                    var arm = Box(g, "Chevron", c, new Vector3(0.9f, 0.02f, 4f), col, collider: false, shadows: false);
                     arm.transform.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(0f, 180f - 35f * s, 0f);   // 두 팔이 앞쪽 한 점에서 만남 → 진행 방향을 가리키는 ∧
                     arm.transform.position = c + Quaternion.LookRotation(dir) * new Vector3(s * 1.1f, 0.01f, -1.6f);
                 }
             }
+        }
         }
     }
 

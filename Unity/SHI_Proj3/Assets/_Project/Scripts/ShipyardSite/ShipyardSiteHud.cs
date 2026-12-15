@@ -204,8 +204,20 @@ public class ShipyardSiteHud : MonoBehaviour
         if (!IsFirstPerson && GUILayout.Button(roofsInOrbit ? "지붕 숨기기 (R)" : "지붕 보이기 (R)", button)) roofsInOrbit = !roofsInOrbit;
         if (sim != null && GUILayout.Button(showMetrics ? "지표 숨기기 (M)" : "지표 보기 (M)", button)) showMetrics = !showMetrics;
         if (weather != null) DrawWeatherButtons();
+        if (!IsFirstPerson) DrawFlowLegend();
         if (Event.current.type == EventType.Repaint) buttonsBottom = 12f + GUILayoutUtility.GetLastRect().yMax;
         GUILayout.EndArea();
+    }
+
+    /// <summary>바닥 흐름 화살표 색 범례 (단계마다 색, 2026-12-15)</summary>
+    void DrawFlowLegend()
+    {
+        GUILayout.Space(6);
+        GUILayout.BeginVertical(panelBox);
+        GUILayout.Label("바닥 화살표", small);
+        foreach (var st in ShipyardSiteLayout.FlowStages)
+            GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(st.Color)}>■■</color> {st.Name}", small);
+        GUILayout.EndVertical();
     }
 
     /// <summary>날씨 버튼: 맑음 흐림 / 비 안개 / 눈 + 달력(실제 기록)</summary>
