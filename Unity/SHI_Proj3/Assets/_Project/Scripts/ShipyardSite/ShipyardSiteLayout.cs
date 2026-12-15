@@ -27,7 +27,7 @@ public struct SiteRoad
 {
     public bool AlongX;
     public float At, From, To, Width;
-    public SiteRoad(bool alongX, float at, float from, float to, float width = 14f) { AlongX = alongX; At = at; From = from; To = to; Width = width; }
+    public SiteRoad(bool alongX, float at, float from, float to, float width = ShipyardSiteLayout.RoadWidth) { AlongX = alongX; At = at; From = from; To = to; Width = width; }
     public Rect Rect => AlongX ? Rect.MinMaxRect(From, At - Width / 2f, To, At + Width / 2f) : Rect.MinMaxRect(At - Width / 2f, From, At + Width / 2f, To);
 }
 
@@ -108,6 +108,8 @@ public static class ShipyardSiteLayout
     public const float QuayZ = 400f;                                 // 안벽. 이 너머가 바다
     public const float SeaY = -3f;                                   // 바다 수면 높이
 
+    /// <summary>바깥 도로 폭 m (2026-12-15 팀 요청: 대형 블록 운송 경로 20 m 확보, 14 → 20). 왕복 2차로, 차로 가운데는 도로 가운데에서 ±ShipyardSim.LaneOffset</summary>
+    public const float RoadWidth = 20f;
     public const float RoadY = 0.08f, MarkY = 0.14f;   // 2026-12-15: 0.02 · 0.04 → 웹(WebGL) 깊이 정밀도가 낮아 바닥(0 ~ 0.04)과 겹쳐 깨져서 띄움
 
     // 도로 가운데 선
@@ -130,7 +132,7 @@ public static class ShipyardSiteLayout
     /// 문 앞마당 (2026-12-15): 도로를 지우고 남은, 트랜스포터만 다니는 콘크리트 바닥 (도로 표시 없음).
     /// 선행탑재 공정장 동문 앞(큰길 ↔ 반입·반출대 ↔ 서쪽 야적장 동쪽 통로), 도장 공장 남문 앞(동쪽 야적장 2 서쪽 통로 ↔ 셀 4개)
     /// </summary>
-    public static readonly Rect[] Aprons = { R(-166f, MainZ + 7f, -140f, 268f), R(100f, 272f, 228f, 292f) };
+    public static readonly Rect[] Aprons = { R(-166f, MainZ + RoadWidth / 2f, -140f, 268f), R(100f, 272f, 228f, 292f) };
     public const float PeApronX = -144f, PaintApronZ = 282f;
     /// <summary>블록 사이 이격 m (2026-12-15 팀 답: 최소 1 m). 칸 = 그 야적장에 두는 가장 큰 블록 + 사방 절반. 울타리와도 이만큼 떨어지고, 공장 건물 벽에만 붙인다</summary>
     public const float BlockGap = 1f;
@@ -145,7 +147,7 @@ public static class ShipyardSiteLayout
     public static bool HasLaneMarks(SiteRoad r) => !r.AlongX && r.At == DockEastX;
 
     // 도크 (건조 도크): 주변 바닥(에이프런) · 파인 바닥(독 안) · 바다 쪽 문(갑문)
-    public static readonly Rect DockApron = R(-140f, 180f, -52f, 380f);
+    public static readonly Rect DockApron = R(-140f, 180f, -52f, ShoreZ - RoadWidth / 2f);   // 2026-12-15: 북쪽 끝 380 → 379 (도로 20 m)
     public static readonly Rect DockBasin = R(-124f, 190f, -68f, 370f);
     public const float DockDepth = 12f;
     public const float GoliathZ = 270f;               // 도크를 걸치는 골리앗 크레인 자리
@@ -246,7 +248,7 @@ public static class ShipyardSiteLayout
         // 2026-12-14 사용자 요청: 큰길 남쪽 빈 땅(예전 블록 견본 · 트랜스포터 대기 자리)을 임시 야적장으로. 정규 야적장 3곳이 꽉 찼을 때만 씀
         new SiteStation
         {
-            No = 8, Name = "임시 야적장", Code = TempYardCode, Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-32f, 16f, 64f, 128f),
+            No = 8, Name = "임시 야적장", Code = TempYardCode, Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(DockEastX + RoadWidth / 2f, SouthZ + RoadWidth / 2f, 64f, 128f),   // 2026-12-15 도로 20 m: 서 −32 → −30, 남 16 → 17
             YardSouthRoadZ = SouthZ, YardNorthRoadZ = MainZ,
             YardAisleWidth = 20f,  // 2026-12-15 팀 답
             Desc = "넘칠 때만 쓰는 대기장. 서쪽 · 동쪽 야적장이 모두 차면 도장 끝난 블록을 여기에 잠시 둔다. 크기 구분 없음.",

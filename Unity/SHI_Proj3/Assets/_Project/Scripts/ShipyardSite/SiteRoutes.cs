@@ -132,7 +132,10 @@ public static class SiteRoutes
     public static readonly List<Rect> MidAisles = new();
     public static readonly string[] Parking = { "P1", "P2", "P3", "P4", "P5", "P6" };   // 트랜스포터 6대 (2026-12-15 팀 요청: 150 t급 3 · 250 t급 2 · 350 t급 1)
     public const string OutNode = "OUT";
-    public static readonly Vector3 OutPos = new(-56f, 0f, 280f);   // 도크 동쪽 가장자리 (골리앗 크레인이 들어 올림)
+    // 도크 동쪽 가장자리, 도크 골리앗 바로 밑 (2026-12-15: (−56, 280) → (−59, 270)). 차는 남북으로 서서(도로와 나란히) 기다림:
+    //   동서로 서면 앞끝(x −45)이 도로 서쪽 차로(x −45 ± 3.25)에 걸려, 골리앗을 기다리는 동안(약 160 s) 지나가는 차와 겹쳤음
+    public static readonly Vector3 OutPos = new(-59f, 0f, ShipyardSiteLayout.GoliathZ);
+    const float OutTurnZ = ShipyardSiteLayout.GoliathZ - 22f;   // 도로에서 들어와 북쪽으로 꺾는 자리
 
     static readonly List<string> roadNodes = new();
     static readonly HashSet<string> roadSet = new();
@@ -219,9 +222,10 @@ public static class SiteRoutes
         }
 
         // 5) 도크: 동쪽 길에서 도크 가장자리로 (탑재)
-        RoadNode("R_OUT", ShipyardSiteLayout.DockEastX, OutPos.z);
+        RoadNode("R_OUT", ShipyardSiteLayout.DockEastX, OutTurnZ);
+        g.Node("OUT_IN", OutPos.x, OutTurnZ);
         g.Node(OutNode, OutPos.x, OutPos.z, endpointOnly: true);
-        g.Link("R_OUT", OutNode);
+        g.Link("R_OUT", "OUT_IN", OutNode);
 
         // 6) 야적장 (도장 앞마당 동쪽 끝 = 동쪽 야적장 2 서쪽 통로에 잇는 점을 먼저 만듦)
         RoadNode("PA_E", ShipyardSiteLayout.E2AisleX, ShipyardSiteLayout.PaintApronZ);

@@ -498,7 +498,9 @@ public class ShipyardSim : MonoBehaviour
         public SiteTransporter Car;
         public System.Action OnPicked, OnDropped;
         public bool Released, Done;     // 내리기: 짐칸에서 들어 올림 (차가 떠나도 됨) / 끝
+        public bool Erect;              // 도크 탑재: 짐칸에서 들어 도크 안 선체 위에 내림 (Slot 없음)
     }
+    public const string DockGoliathCode = "DOCK";
     readonly Dictionary<string, YardGoliath> goliaths = new();
     readonly Dictionary<YardGoliath, List<GJob>> goliathJobs = new();
     public int GoliathOverloads;
@@ -506,6 +508,7 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float goliathTravel = 0.45f, goliathTrolley = 0.5f, goliathHoist = 0.17f;
     const float GoliathCarryBottom = 8f;   // 들고 옮길 때 블록 밑면 높이 m (반목 1 + 가장 높은 블록 5 + 여유)
     float GoliathRestY => GoliathCarryBottom + BlockCatalog.HeightMax + YardGoliath.HookGap;
+    const float DockHullTopY = -0.5f;      // 도크 안 짓는 중인 선체 윗면 (바닥 −12 + 반목 1.5 + 선체 10, ShipyardSiteBuilder.Dock)
     public IEnumerable<YardGoliath> Goliaths => goliaths.Values;
 
     YardGoliath GoliathOf(SiteStand slot) =>
@@ -528,7 +531,26 @@ public class ShipyardSim : MonoBehaviour
             float lift = b.WeightT + g.RiggingT;
             if (lift > g.CapacityT) GoliathOverloads++;
             string w = $"인양 {lift:0} t / {g.CapacityT:0} t";
-            if (job.Pick)
+            if (job.Erect)
+            {
+                g.State = $"{b.Id} {car.Name} 짐칸에서 들기 (탑재) · {w}";
+                yield return GoliathMove(g, car.Root.position.x, car.Root.position.z, null);
+                yield return GoliathHoist(g, b.T.position.y + b.Height + YardGoliath.HookGap);
+                b.T.SetParent(rig.Dynamic, true);
+                car.Load = null;
+                g.Load = b;
+                b.State = "골리앗 → 도크 (탑재)";
+                yield return GoliathHoist(g, GoliathCarryBottom + b.Height + YardGoliath.HookGap);
+                job.Released = true;   // 인계 완료: 짐칸에서 떨어짐 → 차는 짐칸을 내리고 떠난다
+                g.State = $"{b.Id} → 도크 선체 · {w}";
+                var basin = ShipyardSiteLayout.DockBasin;
+                yield return GoliathMove(g, basin.center.x, g.Z, NearYaw(b.T.eulerAngles.y, 0f));   // 선체가 남북으로 놓여 있음
+                yield return GoliathHoist(g, DockHullTopY + b.Height + YardGoliath.HookGap);
+                g.Load = null;
+                job.OnDropped?.Invoke();   // 탑재 (블록은 선체에 붙어 장면에서 빠짐)
+                job.Done = true;
+            }
+            else if (job.Pick)
             {
                 g.State = $"{b.Id} {job.Slot.Name}에서 들기 · {w}";
                 yield return GoliathMove(g, job.Slot.Pos.x, job.Slot.Pos.z, null);
@@ -605,8 +627,14 @@ public class ShipyardSim : MonoBehaviour
     /// <summary>트랜스포터가 칸 앞 통로에 섰다 → 그 야적장 골리앗에게 일을 맡기고 job이 끝날(또는 짐칸에서 들릴) 때까지 기다린다</summary>
     GJob CallGoliath(GJob job)
     {
-        var g = GoliathOf(job.Slot);
-        if (g == null) { Debug.LogWarning($"골리앗 없음: {job.Slot.Name}"); job.Done = job.Released = true; return job; }
+        YardGoliath g = job.Erect ? (goliaths.TryGetValue(DockGoliathCode, out var dg) ? dg : null) : GoliathOf(job.Slot);
+        if (g == null)
+        {
+            Debug.LogWarning($"골리앗 없음: {(job.Erect ? "도크" : job.Slot.Name)}");
+            if (job.Erect && job.Car != null) job.Car.Load = null;
+            job.OnDropped?.Invoke();
+            job.Done = job.Released = true; return job;
+        }
         goliathJobs[g].Add(job);
         return job;
     }
@@ -1118,6 +1146,7 @@ public class ShipyardSim : MonoBehaviour
         }
         task.Block.State = $"운반 중 → {dest}";
         t.State = $"{task.Block.Id} → {dest}";
+        var hand = new Handover { Block = task.Block, Car = t, To = dest };
         if (task.To != null && task.To.OnGround)
         {
             // 야적장 칸: 칸 앞 통로에 서면 골리앗이 짐칸에서 들어 칸에 내려놓는다. 들어 올리면 차는 바로 떠남
@@ -1126,31 +1155,70 @@ public class ShipyardSim : MonoBehaviour
             t.State = $"{task.Block.Id} 골리앗 기다림 (내리기)";
             working.Add(t);
             var job = CallGoliath(new GJob { Pick = false, Slot = task.To, Block = task.Block, Car = t, OnDropped = task.OnDropped });
+            hand.Since = SimTime;
             while (!job.Released) yield return null;
+            HandedOverTo(hand, job.Slot.Name);   // 골리앗이 짐칸에서 들어 올림
             yield return Deck(t, up: false, null);
             working.Remove(t);   // 짐칸까지 내린 뒤 (그 전에 빼면 뒤차가 바로 그냥 지나감)
         }
+        else if (task.To != null)
+        {
+            yield return Drive(t, SiteRoutes.Graph.Path(t.Node, task.To.Node));
+            t.State = $"{task.Block.Id} 내리는 중";
+            hand.Since = SimTime;
+            yield return Deck(t, up: false, task.Block);
+            task.OnDropped?.Invoke();
+            if (t.Load == null) HandedOverTo(hand, task.To.Name);   // 블록이 받침대에 얹히고 짐칸이 떨어짐
+        }
         else
         {
-            string to = task.To != null ? task.To.Node : SiteRoutes.OutNode;
-            yield return Drive(t, SiteRoutes.Graph.Path(t.Node, to));
-            if (task.To != null)
-            {
-                t.State = $"{task.Block.Id} 내리는 중";
-                yield return Deck(t, up: false, task.Block);
-            }
-            else
-            {
-                // 도크: 탑재 쪽으로 넘겨줌 (블록은 장면에서 사라짐)
-                t.Load = null;
-                yield return Deck(t, up: false, null);
-            }
-            task.OnDropped?.Invoke();
+            // 도크 (2026-12-15): OUT(골리앗 밑)에 서서 기다리면 도크 골리앗이 짐칸에서 들어 올림 = 인계 완료 → 그때 해제
+            yield return Drive(t, SiteRoutes.Graph.Path(t.Node, SiteRoutes.OutNode));
+            t.State = $"{task.Block.Id} 도크 골리앗 기다림 (탑재 인계)";
+            task.Block.State = "도크 골리앗 기다림";
+            working.Add(t);
+            hand.Since = SimTime;
+            var job = CallGoliath(new GJob { Erect = true, Block = task.Block, Car = t, OnDropped = task.OnDropped });
+            while (!job.Released) yield return null;
+            HandedOverTo(hand, "도크");
+            t.State = "인계 끝 · 짐칸 내림";
+            yield return Deck(t, up: false, null);
+            working.Remove(t);
         }
+        // 인계 완료 이벤트가 와야 해제 (2026-12-15 팀 요청). 받는 쪽이 아직 안 받았으면 그 자리에서 기다림
+        while (!hand.Done) { t.State = $"{task.Block.Id} 인계 기다림 ({dest})"; yield return null; }
         Metrics.Moves++;
         onTask.Remove(t);
         t.State = "대기";
         t.Busy = false;
+    }
+
+    // ── 인계 (2026-12-15 팀 요청: 실제 인계 완료 이벤트로 트랜스포터 해제) ──
+    //  받침대: 짐칸이 내려가 블록이 받침대에 얹힘 / 야적장 칸 · 도크: 골리앗이 짐칸에서 들어 올림. 그 전에는 다음 일을 받지 않는다
+
+    public class Handover
+    {
+        public SiteBlock Block;
+        public SiteTransporter Car;
+        public string To, Receiver;
+        public float Since, At;     // 인계 시작(받는 쪽 앞에 섬) · 완료 시각 s
+        public bool Done;
+        public float Wait => At - Since;
+    }
+
+    /// <summary>인계 완료 이벤트. 트랜스포터는 이 이벤트가 온 뒤에만 해제(Busy = false)된다</summary>
+    public event System.Action<Handover> HandedOver;
+    public int Handovers { get; private set; }
+    public float HandoverWaitSum { get; private set; }
+    public Handover LastHandover { get; private set; }
+
+    void HandedOverTo(Handover h, string receiver)
+    {
+        if (h.Done) return;
+        h.Done = true; h.Receiver = receiver; h.At = SimTime;
+        Handovers++; HandoverWaitSum += h.Wait; LastHandover = h;
+        HandedOver?.Invoke(h);
+        if (logOverlaps) Debug.Log($"[인계] {SimTime / 3600f:0.00}h {h.Car.Name} {h.Block.Id} → {receiver} (기다림 {h.Wait:0} s)");
     }
 
     IEnumerator GoHome(SiteTransporter t)
@@ -1224,7 +1292,7 @@ public class ShipyardSim : MonoBehaviour
     //     막은 차가 일하는 중(블록 싣고 내리기 등)이면 끝날 때까지 기다림
     //  5) 그래도 blockTimeout초 넘게 막히면 그냥 간다 (마지막 안전장치, TimeoutPasses로 셈)
     //  (교차점을 한 대씩 잡는 방식은 노드가 촘촘한 곳(대기 자리 14 m 간격)에서 서로 잡고 멈춰 뺌)
-    public const float LaneOffset = 4f;   // 맞은편 차로와 8 m (차 폭 6.5 + 여유)
+    public const float LaneOffset = 5f;   // 맞은편 차로와 10 m (2026-12-15: 도로 20 m로 넓혀 4 → 5. 차로 하나 10 m = 대형 블록 폭까지)
     [SerializeField] float blockTimeout = 60f, yieldAfter = 20f, backOffDist = 26f;
     public int YieldCount;
     readonly HashSet<SiteTransporter> stuck = new(), yielding = new();
@@ -1577,6 +1645,9 @@ public class ShipyardSim : MonoBehaviour
             }
             case SiteRole.Dock:
                 lines.Add(peShop >= 0 ? $"탑재 누계 {GrandOut}개" : $"탑재(반출) 누계 {ShippedOut}");
+                if (goliaths.TryGetValue(DockGoliathCode, out var dgl))
+                    lines.Add($"도크 골리앗: {dgl.State} · 탑재 {dgl.Lifts}번 · 기다리는 차 {goliathJobs[dgl].Count}대");
+                lines.Add($"인계 완료 {Handovers}번 · 평균 기다림 {(Handovers > 0 ? HandoverWaitSum / Handovers : 0f):0} s (짐칸에서 떨어져야 차 해제)");
                 foreach (var t in rig.Transporters) lines.Add($"트랜스포터 {t.Name}: {t.State}");
                 break;
         }

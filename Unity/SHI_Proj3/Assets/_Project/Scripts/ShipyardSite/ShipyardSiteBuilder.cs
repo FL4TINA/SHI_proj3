@@ -877,8 +877,20 @@ public class ShipyardSiteBuilder : MonoBehaviour
         // 골리앗 크레인: 도크를 동서로 걸침
         float gz = ShipyardSiteLayout.GoliathZ, gh = 70f;
         Gantry(g, apron.xMin + 2f, apron.xMax - 2f, gz, gh, 14f, apron.center.y, apron.height - 4f);
-        Box(g, "GoliathTrolley", new Vector3(b.center.x + 10f, gh + 3.4f, gz), new Vector3(10f, 3f, 14f), Yellow, collider: false);
-        Box(g, "GoliathRope", new Vector3(b.center.x + 10f, gh / 2f + 10f, gz), new Vector3(0.3f, gh - 18f, 0.3f), Ink, collider: false);
+        // 트롤리 · 로프 · 훅은 움직이므로 Dynamic 아래 (2026-12-15: 트랜스포터 짐칸에서 블록을 들어 도크 안 선체에 내림 → 들어 올린 순간이 인계 완료)
+        var rigT = new GameObject("DockGoliath").transform;
+        rigT.SetParent(dyn, false);
+        rigT.position = new Vector3(b.center.x, 0f, gz);
+        float hx = b.center.x + 10f, hookY = 20f;
+        var trolley = Box(rigT, "GoliathTrolley", new Vector3(hx, gh + 3.4f, gz), new Vector3(10f, 3f, 14f), Yellow, collider: false).transform;
+        var rope = Box(rigT, "GoliathRope", new Vector3(hx, (gh + 1.9f + hookY) / 2f, gz), new Vector3(0.25f, gh + 1.9f - hookY, 0.25f), Ink, collider: false).transform;
+        var hook = Box(rigT, "GoliathHook", new Vector3(hx, hookY, gz), new Vector3(3f, 1.6f, 3f), new Color(0.85f, 0.2f, 0.15f), collider: false).transform;
+        Box(hook, "GoliathSpreader", new Vector3(0f, -0.7f / 1.6f, 0f), new Vector3(16f / 3f, 0.3f / 1.6f, 1f / 3f), Yellow, collider: false, local: true);
+        var dg = rigT.gameObject.AddComponent<YardGoliath>();
+        dg.YardCode = ShipyardSim.DockGoliathCode;
+        dg.Gantry = rigT; dg.Trolley = trolley; dg.Rope = rope; dg.Hook = hook;
+        dg.GantryOffsetZ = 0f; dg.TrolleyY = gh + 1.9f;
+        dg.XMin = apron.xMin + 6f; dg.XMax = apron.xMax - 2f; dg.ZMin = dg.ZMax = gz;   // 본체는 서 있고 트롤리만 동서로
     }
 
     /// <summary>
