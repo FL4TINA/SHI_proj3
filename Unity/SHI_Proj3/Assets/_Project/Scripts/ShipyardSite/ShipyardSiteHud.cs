@@ -184,10 +184,12 @@ public class ShipyardSiteHud : MonoBehaviour
             if (showMetrics) DrawMetrics();
         }
 
+        if (HudPanels.On(PMenu) && !IsFirstPerson) DrawFlowLegend();
+
         if (!HudPanels.On(PHelp)) return;
         string help = IsFirstPerson
-            ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 7 공정으로 순간이동"
-            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 7 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면 켜고 끄기";
+            ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 8 공정으로 순간이동"
+            : "드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 8 = 시점 이동 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면 켜고 끄기";
         GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
     }
 
@@ -204,20 +206,29 @@ public class ShipyardSiteHud : MonoBehaviour
         if (!IsFirstPerson && GUILayout.Button(roofsInOrbit ? "지붕 숨기기 (R)" : "지붕 보이기 (R)", button)) roofsInOrbit = !roofsInOrbit;
         if (sim != null && GUILayout.Button(showMetrics ? "지표 숨기기 (M)" : "지표 보기 (M)", button)) showMetrics = !showMetrics;
         if (weather != null) DrawWeatherButtons();
-        if (!IsFirstPerson) DrawFlowLegend();
         if (Event.current.type == EventType.Repaint) buttonsBottom = 12f + GUILayoutUtility.GetLastRect().yMax;
         GUILayout.EndArea();
     }
 
-    /// <summary>바닥 흐름 화살표 색 범례 (단계마다 색, 2026-12-15)</summary>
+    /// <summary>
+    /// 바닥 흐름 화살표 색 범례 (단계마다 색, 2026-12-15): 아래 도움말 줄 바로 위에 한 줄.
+    /// 웹 페이지 화면(960 × 600)에서는 왼쪽 메뉴 아래가 잘리므로 메뉴 오른쪽 아래에 둔다
+    /// </summary>
+    GUIStyle legendStyle;
+
     void DrawFlowLegend()
     {
-        GUILayout.Space(6);
-        GUILayout.BeginVertical(panelBox);
-        GUILayout.Label("바닥 화살표", small);
-        foreach (var st in ShipyardSiteLayout.FlowStages)
-            GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(st.Color)}>■■</color> {st.Name}", small);
-        GUILayout.EndVertical();
+        // 세 줄 (웹 화면이 작아도 오른쪽 패널과 안 겹치게): 단계 두 개씩. 줄바꿈 끈 스타일로 크기를 재서 잘리지 않게
+        if (legendStyle == null) legendStyle = new GUIStyle(small) { wordWrap = false, richText = true };
+        var sb = new System.Text.StringBuilder("바닥 화살표");
+        var st = ShipyardSiteLayout.FlowStages;
+        for (int i = 0; i < st.Length; i++)
+            sb.Append((i % 2 == 0 ? "\n" : "   ") + $"<color=#{ColorUtility.ToHtmlStringRGB(st[i].Color)}>■■</color> {st[i].Name}");
+        var content = new GUIContent(sb.ToString());
+        Vector2 size = legendStyle.CalcSize(content);
+        var r = new Rect(210f, Screen.height - 34f - size.y - 8f, size.x + 16f, size.y + 8f);
+        GUI.Box(r, GUIContent.none, panelBox);
+        GUI.Label(new Rect(r.x + 8f, r.y + 4f, size.x + 4f, size.y), content, legendStyle);
     }
 
     /// <summary>날씨 버튼: 맑음 흐림 / 비 안개 / 눈 + 달력(실제 기록)</summary>
