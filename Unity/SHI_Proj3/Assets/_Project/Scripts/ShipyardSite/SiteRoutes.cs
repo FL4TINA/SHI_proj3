@@ -130,11 +130,14 @@ public static class SiteRoutes
     static readonly HashSet<string> roadSet = new();
     /// <summary>도로 위 노드 (교차점 · 도로에서 갈라지는 곳). 도로 노드끼리 잇는 길은 왕복 2차로 (ShipyardSim.Drive가 오른쪽 차로로 달림)</summary>
     public static bool IsRoad(string node) => roadSet.Contains(node);
+    static readonly HashSet<string> twoLane = new();
+    /// <summary>a–b가 도로 · 앞마당 길을 따라가는 길(왕복 2차로)인가. 야적장 통로 · 받침대 진입로는 1차로</summary>
+    public static bool IsTwoLane(string a, string b) => twoLane.Contains(a + "|" + b);
 
     static SiteRoutes()
     {
         Build();
-        Graph.EdgeFactor = (a, b) => roadSet.Contains(a) && roadSet.Contains(b) ? 1f : 5f;
+        Graph.EdgeFactor = (a, b) => IsTwoLane(a, b) ? 1f : 5f;
     }
 
     static void RoadNode(string name, float x, float z)
@@ -148,7 +151,7 @@ public static class SiteRoutes
     static void Build()
     {
         var g = Graph;
-        var roads = ShipyardSiteLayout.Roads;
+        var roads = ShipyardSiteLayout.DriveLanes;   // 도로 + 문 앞마당 길
 
         // 1) 도로 교차점
         for (int i = 0; i < roads.Length; i++)
@@ -199,7 +202,7 @@ public static class SiteRoutes
             ci++;
             var c = new SiteStand { Name = $"셀 {ci}", Node = $"C{ci}", Pos = new Vector3(d.Center, 0f, paint.Area.center.y), Yaw = 0f };
             PaintCells.Add(c);
-            RoadNode($"CS{ci}", d.Center, ShipyardSiteLayout.EastInnerZ);
+            RoadNode($"CS{ci}", d.Center, ShipyardSiteLayout.PaintApronZ);   // 남문 앞마당
             RoadNode($"CN{ci}", d.Center, ShipyardSiteLayout.ShoreZ);
             g.Node(c.Node, c.Pos.x, c.Pos.z, endpointOnly: true);
             g.Link($"CS{ci}", c.Node, $"CN{ci}");
@@ -210,7 +213,8 @@ public static class SiteRoutes
         g.Node(OutNode, OutPos.x, OutPos.z, endpointOnly: true);
         g.Link("R_OUT", OutNode);
 
-        // 6) 야적장
+        // 6) 야적장 (도장 앞마당 동쪽 끝 = 동쪽 야적장 2 서쪽 통로에 잇는 점을 먼저 만듦)
+        RoadNode("PA_E", ShipyardSiteLayout.E2AisleX, ShipyardSiteLayout.PaintApronZ);
         foreach (var s in ShipyardSiteLayout.Stations)
             if (s.Role == SiteRole.Yard) Yard(s);
 
@@ -226,14 +230,17 @@ public static class SiteRoutes
             }
             on.Sort((a, b) => (r.AlongX ? g.Pos[a].x : g.Pos[a].y).CompareTo(r.AlongX ? g.Pos[b].x : g.Pos[b].y));
             if (on.Count > 1) g.Link(on.ToArray());
+            for (int k = 0; k + 1 < on.Count; k++) { twoLane.Add(on[k] + "|" + on[k + 1]); twoLane.Add(on[k + 1] + "|" + on[k]); }
         }
     }
 
-    /// <summary>x 동쪽에서 가장 가까운 세로 도로 (조립 공장 동문 앞)</summary>
+    /// <summary>x 동쪽에서 가장 가까운 세로 길 (조립 공장 동문 앞): 도로 · 앞마당 길 · 야적장 서쪽 세로 통로</summary>
     static float RoadEastOf(float x)
     {
         float best = float.MaxValue;
-        foreach (var r in ShipyardSiteLayout.Roads) if (!r.AlongX && r.At > x && r.At < best) best = r.At;
+        foreach (var r in ShipyardSiteLayout.DriveLanes) if (!r.AlongX && r.At > x && r.At < best) best = r.At;
+        foreach (var s in ShipyardSiteLayout.Stations)
+            if (s.Role == SiteRole.Yard) { float vx = s.Area.xMin + BlockCatalog.LaneWidth / 2f; if (vx > x && vx < best) best = vx; }
         return best;
     }
 
@@ -290,15 +297,27 @@ public static class SiteRoutes
         string pre = s.Code;
         foreach (var (vx, tag) in new[] { (vW, "W"), (vE, "E") })
         {
-            RoadNode($"{pre}_S{tag}", vx, s.YardSouthRoadZ);
+            var chain = new List<string>();
+            if (s.YardSouthSides.IndexOf(tag[0]) >= 0) { RoadNode($"{pre}_S{tag}", vx, s.YardSouthRoadZ); chain.Add($"{pre}_S{tag}"); }
             RoadNode($"{pre}_N{tag}", vx, s.YardNorthRoadZ);
-            var chain = new List<string> { $"{pre}_S{tag}" };
             for (int l = 0; l < laneZ.Count; l++)
             {
                 string n = $"{pre}_V{tag}{l}";
                 g.Node(n, vx, laneZ[l]); laneNodes[l].Add((vx, n)); chain.Add(n);
+                if (tag == "W" && !float.IsNaN(s.YardWestRoadX))   // 줄 통로 서쪽 끝 → 세로 도로 (출입구)
+                {
+                    RoadNode($"{pre}_G{l}", s.YardWestRoadX, laneZ[l]);
+                    g.Link(n, $"{pre}_G{l}");
+                }
+            }
+            // 세로 통로 위에 이미 있는 길 노드 (조립 공장 반출대 앞 · 앞마당 끝)도 끼워 넣음
+            foreach (var rn in roadNodes)
+            {
+                var p = g.Pos[rn];
+                if (Mathf.Abs(p.x - vx) < 0.01f && p.y > yard.yMin && p.y < yard.yMax && !chain.Contains(rn)) chain.Add(rn);
             }
             chain.Add($"{pre}_N{tag}");
+            chain.Sort((a, b) => g.Pos[a].y.CompareTo(g.Pos[b].y));
             g.Link(chain.ToArray());
         }
         for (int c = 0; c < cols; c++)

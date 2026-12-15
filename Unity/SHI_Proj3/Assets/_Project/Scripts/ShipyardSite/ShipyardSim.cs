@@ -1128,8 +1128,8 @@ public class ShipyardSim : MonoBehaviour
         for (int i = 1; i < path.Count; i++)
         {
             Vector3 p = G.World(path[i]);
-            bool inRoad = SiteRoutes.IsRoad(path[i - 1]) && SiteRoutes.IsRoad(path[i]);
-            bool outRoad = i + 1 < path.Count && SiteRoutes.IsRoad(path[i]) && SiteRoutes.IsRoad(path[i + 1]);
+            bool inRoad = SiteRoutes.IsTwoLane(path[i - 1], path[i]);
+            bool outRoad = i + 1 < path.Count && SiteRoutes.IsTwoLane(path[i], path[i + 1]);
             Vector3 rIn = inRoad ? RightOf(G.World(path[i - 1]), p) : Vector3.zero;
             Vector3 rOut = outRoad ? RightOf(p, G.World(path[i + 1])) : Vector3.zero;
             Vector3 off;

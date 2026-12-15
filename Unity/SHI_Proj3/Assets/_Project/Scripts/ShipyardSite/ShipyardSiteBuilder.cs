@@ -289,6 +289,7 @@ public class ShipyardSiteBuilder : MonoBehaviour
     void BuildRoads()
     {
         var g = Group("Roads");
+        foreach (var a in ShipyardSiteLayout.Aprons) Slab(g, "DoorApron", a, 0f, ShipyardSiteLayout.RoadY, Concrete, collider: false);   // 문 앞마당 (도로 표시 없음)
         foreach (var road in ShipyardSiteLayout.Roads)
         {
             Rect r = road.Rect;

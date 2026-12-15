@@ -66,6 +66,8 @@ public class SiteStation
 
     // 야적장 (Role = Yard): 칸 줄 통로는 동서 방향, 양끝 세로 통로가 남·북 도로에 이어짐
     public float YardSouthRoadZ, YardNorthRoadZ;
+    public string YardSouthSides = "WE";        // 남쪽 도로로 나가는 세로 통로 ('W' 서쪽 끝 · 'E' 동쪽 끝). 2026-12-15: 남쪽 도로를 지운 야적장은 일부만 / 없음
+    public float YardWestRoadX = float.NaN;    // 줄 통로 서쪽 끝을 이 세로 도로에 잇는다 (출입구). NaN = 안 이음
 
     public Vector3 Center => new(Area.center.x, 0f, Area.center.y);
 }
@@ -96,26 +98,34 @@ public static class ShipyardSiteLayout
     public const float RoadY = 0.02f, MarkY = 0.04f;
 
     // 도로 가운데 선
-    public const float SouthZ = 7f, MainZ = 155f, WestInnerZ = 279f, EastInnerZ = 283f, ShoreZ = 389f;
-    public const float WestX = -295f, DockWestX = -152f, DockEastX = -40f, PaintWestX = 92f, YardE2WestX = 236f, EastX = 363f;
+    public const float SouthZ = 7f, MainZ = 155f, ShoreZ = 389f;
+    public const float WestX = -295f, DockEastX = -40f, EastX = 363f;
 
     public static readonly SiteRoad[] Roads =
     {
         new(true, SouthZ, -302f, 370f),
         new(true, MainZ, -302f, 370f),
-        new(true, WestInnerZ, -302f, -145f, 12f),
-        new(true, EastInnerZ, -47f, 243f, 12f),
         new(true, ShoreZ, -302f, 370f),
         new(false, WestX, 0f, 396f),
-        new(false, DockWestX, 148f, 396f),
         new(false, DockEastX, 0f, 396f),
-        // (2026-12-15 사용자 요청) 동쪽 야적장 1 ↔ 도장 공장 사이 남북 도로 x = PaintWestX 뺌
-        new(false, YardE2WestX, 148f, 396f),
         new(false, EastX, -60f, 396f),
+        // 2026-12-15 사용자 요청으로 뺀 도로: 동쪽 야적장 1 ↔ 도장 공장 사이 남북 도로, 서쪽 안길(서쪽 야적장 ↔ 선행탑재 z 279),
+        //   도크 서쪽 길(x −152), 동쪽 안길(동쪽 야적장 1 · 도장 ↔ 조립 공장 z 283), 동쪽 야적장 2 서쪽 길(x 236). 야적장을 그 자리(건물 벽)까지 넓힘
     };
 
+    /// <summary>
+    /// 문 앞마당 (2026-12-15): 도로를 지우고 남은, 트랜스포터만 다니는 콘크리트 바닥 (도로 표시 없음).
+    /// 선행탑재 공정장 동문 앞(큰길 ↔ 반입·반출대 ↔ 서쪽 야적장 동쪽 통로), 도장 공장 남문 앞(동쪽 야적장 2 서쪽 통로 ↔ 셀 4개)
+    /// </summary>
+    public static readonly Rect[] Aprons = { R(-166f, MainZ + 7f, -140f, 268f), R(100f, 272f, 228f, 292f) };
+    public const float PeApronX = -144f, PaintApronZ = 282f;
+    public static float E2AisleX => 228f + BlockCatalog.LaneWidth / 2f;   // 동쪽 야적장 2 서쪽 세로 통로 (조립 공장 동문 반출대 · 도장 앞마당이 여기에 이어짐)
+    /// <summary>앞마당 안 길 (길 찾기에만 씀, 그리지 않음). 도로와 같이 왕복 2차로</summary>
+    public static readonly SiteRoad[] ApronLanes = { new(false, PeApronX, MainZ, 262f, 8f), new(true, PaintApronZ, 100f, E2AisleX, 8f) };
+    public static SiteRoad[] DriveLanes => System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(Roads, ApronLanes));
+
     /// <summary>차선 구분선을 그리는 도로 (그림의 도크 양옆 점선)</summary>
-    public static bool HasLaneMarks(SiteRoad r) => !r.AlongX && (r.At == DockWestX || r.At == DockEastX);
+    public static bool HasLaneMarks(SiteRoad r) => !r.AlongX && r.At == DockEastX;
 
     // 도크 (건조 도크): 주변 바닥(에이프런) · 파인 바닥(독 안) · 바다 쪽 문(갑문)
     public static readonly Rect DockApron = R(-140f, 180f, -52f, 380f);
@@ -181,23 +191,23 @@ public static class ShipyardSiteLayout
         },
         new SiteStation
         {
-            No = 4, Name = "서쪽 야적장", Code = "W", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-280f, 292f, -166f, 376f),
-            YardSouthRoadZ = WestInnerZ, YardNorthRoadZ = ShoreZ,
+            No = 4, Name = "서쪽 야적장", Code = "W", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-280f, 268f, -140f, 376f),   // 2026-12-15: 남쪽은 선행탑재 공정장 벽(z 268), 동쪽은 도크 앞마당(x −140)까지 넓힘
+            YardSouthRoadZ = 262f, YardSouthSides = "E", YardNorthRoadZ = ShoreZ,   // 동쪽 통로 남쪽 끝 → 선행탑재 앞마당
             Desc = "탑재 날짜가 올 때까지 블록을 임시로 둔다. 어디에 두느냐에 따라 꺼낼 때 앞 블록을 치워야 하는 비용이 달라진다. 우리 프로젝트의 최적화 대상.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
-            WalkPoint = new Vector3(-223f, 0f, 279f), WalkYaw = 0f,
+            WalkPoint = new Vector3(-210f, 0f, ShoreZ), WalkYaw = 180f,
         },
         new SiteStation
         {
-            No = 5, Name = "동쪽 야적장 1", Code = "E1", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-28f, 292f, 84f, 376f),
-            YardSouthRoadZ = EastInnerZ, YardNorthRoadZ = ShoreZ,
+            No = 5, Name = "동쪽 야적장 1", Code = "E1", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(-28f, 272f, 100f, 376f),   // 2026-12-15: 남쪽은 조립 공장 벽(z 272), 동쪽은 도장 공장 벽(x 100)까지 넓힘
+            YardSouthSides = "", YardNorthRoadZ = ShoreZ, YardWestRoadX = DockEastX,   // 남쪽 도로 없음 → 줄 통로 서쪽 끝을 도크 동쪽 길에 이음
             Desc = "도크 바로 옆 야적장. 도크까지 가장 가까워 곧 탑재할 블록을 두기 좋다.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
-            WalkPoint = new Vector3(28f, 0f, 283f), WalkYaw = 0f,
+            WalkPoint = new Vector3(36f, 0f, ShoreZ), WalkYaw = 180f,
         },
         new SiteStation
         {
-            No = 6, Name = "동쪽 야적장 2", Code = "E2", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(246f, 166f, 328f, 376f),
+            No = 6, Name = "동쪽 야적장 2", Code = "E2", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(228f, 166f, 328f, 376f),   // 2026-12-15: 서쪽은 조립 · 도장 공장 벽(x 228)까지 넓힘
             YardSouthRoadZ = MainZ, YardNorthRoadZ = ShoreZ,
             Desc = "남북으로 긴 가장 큰 야적장. 도크에서 멀어 오래 둘 블록에 알맞다.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
@@ -247,15 +257,15 @@ public static class ShipyardSiteLayout
     public static readonly Vector2[][] FlowPaths =
     {
         new Vector2[] { new(EastX, -40f), new(EastX, MainZ - 6f), new(DockEastX + 6f, MainZ - 6f), new(DockEastX + 6f, 235f), new(-20f, 235f) },   // 정문 → 자재 → 동쪽 조립 공장
-        new Vector2[] { new(30f, 235f), new(YardE2WestX, 235f), new(YardE2WestX, EastInnerZ), new(212f, EastInnerZ), new(212f, 334f) },
+        new Vector2[] { new(30f, 235f), new(E2AisleX, 235f), new(E2AisleX, PaintApronZ), new(212f, PaintApronZ), new(212f, 334f) },   // 조립 동문 → 동쪽 야적장 2 서쪽 통로 → 도장 앞마당 → 남문
         new Vector2[] { new(164f, 334f), new(164f, ShoreZ), new(-276f, ShoreZ), new(-276f, 334f) },
         new Vector2[] { new(-170f, ShoreZ), new(-170f, 334f) },
         new Vector2[] { new(-24f, ShoreZ), new(-24f, 334f) },
         new Vector2[] { new(164f, ShoreZ), new(324f, ShoreZ), new(324f, 300f) },
-        new Vector2[] { new(-170f, 300f), new(-170f, WestInnerZ), new(DockWestX, WestInnerZ), new(DockWestX, 231f), new(-160f, 231f) },   // 서쪽 야적장 → 선행탑재
-        new Vector2[] { new(20f, 300f), new(20f, EastInnerZ), new(DockEastX, EastInnerZ), new(DockEastX, MainZ), new(DockWestX, MainZ), new(DockWestX, 231f) },   // 동쪽 야적장 1 → 선행탑재
-        new Vector2[] { new(262f, 215f), new(YardE2WestX, 215f), new(YardE2WestX, MainZ), new(DockEastX, MainZ) },   // 동쪽 야적장 2 → (큰길) → 선행탑재
-        new Vector2[] { new(-160f, 225f), new(DockWestX + 6f, 225f), new(DockWestX + 6f, MainZ + 6f), new(DockEastX - 6f, MainZ + 6f), new(DockEastX - 6f, 270f) },   // 선행탑재 → 도크 (그랜드 블록 탑재)
+        new Vector2[] { new(-150f, 330f), new(-150f, 231f), new(-160f, 231f) },   // 서쪽 야적장 → (동쪽 통로 · 앞마당) → 선행탑재
+        new Vector2[] { new(20f, 320f), new(DockEastX, 320f), new(DockEastX, MainZ), new(PeApronX, MainZ), new(PeApronX, 231f), new(-160f, 231f) },   // 동쪽 야적장 1 → (도크 동쪽 길 · 큰길 · 앞마당) → 선행탑재
+        new Vector2[] { new(262f, 215f), new(E2AisleX, 215f), new(E2AisleX, MainZ), new(DockEastX, MainZ) },   // 동쪽 야적장 2 → (큰길) → 선행탑재
+        new Vector2[] { new(-160f, 225f), new(-152f, 225f), new(-152f, MainZ + 6f), new(DockEastX - 6f, MainZ + 6f), new(DockEastX - 6f, 270f) },   // 선행탑재 → 도크 (그랜드 블록 탑재)
     };
 
     /// <summary>
