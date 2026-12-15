@@ -45,6 +45,12 @@ public class SiteGraph
         }
     }
 
+    /// <summary>나열한 노드를 차례로 잇는다 (한쪽 방향만, 2026-12-15 도크 지나가기)</summary>
+    public void LinkOneWay(params string[] chain)
+    {
+        for (int i = 0; i + 1 < chain.Length; i++) adj[chain[i]].Add(chain[i + 1]);
+    }
+
     public Vector3 World(string node) => new(Pos[node].x, 0f, Pos[node].y);
 
     /// <summary>길 찾기 비용 배율 (a, b). null이면 1. 2026-12-15: 1차로(야적장 통로 · 받침대 진입로)는 비싸게 → 지나가는 차는 2차로 도로로</summary>
@@ -136,6 +142,7 @@ public static class SiteRoutes
     //   동서로 서면 앞끝(x −45)이 도로 서쪽 차로(x −45 ± 3.25)에 걸려, 골리앗을 기다리는 동안(약 160 s) 지나가는 차와 겹쳤음
     public static readonly Vector3 OutPos = new(-59f, 0f, ShipyardSiteLayout.GoliathZ);
     const float OutTurnZ = ShipyardSiteLayout.GoliathZ - 22f;   // 도로에서 들어와 북쪽으로 꺾는 자리
+    const float OutExitZ = ShipyardSiteLayout.GoliathZ + 22f;   // 인계 끝나고 북쪽으로 빠져나가 동쪽 길로 꺾는 자리
 
     static readonly List<string> roadNodes = new();
     static readonly HashSet<string> roadSet = new();
@@ -224,10 +231,14 @@ public static class SiteRoutes
         }
 
         // 5) 도크: 동쪽 길에서 도크 가장자리로 (탑재)
+        //    2026-12-15 (선행탑재 끔 → 도크로 시간당 6대): 지나가는 길. 남쪽(OUT_IN)으로만 들어오고 북쪽(OUT_X)으로만 나감.
+        //    예전에는 막다른 자리라 나가는 빈 차와 들어오는 차가 1차로 OUT_IN에서 마주쳐 겹쳤음 (41 h에 177번)
         RoadNode("R_OUT", ShipyardSiteLayout.DockEastX, OutTurnZ);
+        RoadNode("R_OUTX", ShipyardSiteLayout.DockEastX, OutExitZ);
         g.Node("OUT_IN", OutPos.x, OutTurnZ);
         g.Node(OutNode, OutPos.x, OutPos.z, endpointOnly: true);
-        g.Link("R_OUT", "OUT_IN", OutNode);
+        g.Node("OUT_X", OutPos.x, OutExitZ);
+        g.LinkOneWay("R_OUT", "OUT_IN", OutNode, "OUT_X", "R_OUTX");
 
         // 6) 야적장 (도장 앞마당 동쪽 끝 = 동쪽 야적장 2 서쪽 통로에 잇는 점을 먼저 만듦)
         RoadNode("PA_E", ShipyardSiteLayout.E2AisleX, ShipyardSiteLayout.PaintApronZ);

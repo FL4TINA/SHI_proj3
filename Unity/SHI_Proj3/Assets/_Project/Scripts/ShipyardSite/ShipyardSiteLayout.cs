@@ -195,8 +195,8 @@ public static class ShipyardSiteLayout
             // v1.2 (2026-12-15 지시문 · v1.2 그림): 정반 6면 = 2줄(남 · 북) × 3열, 가운데 동서 통로(z 222 ~ 240)에 반입·반출대. 면 하나 35 × 26 m
             TransferZ = 231f, AssemblyAt = PeBays, CraneBay = R(-279f, 196f, -172f, 266f),
             SubAreas = new[] { new SiteSubArea("선행탑재 정반 6면 (블록 2 ~ 4개 결합 · 선행 의장)", -225f, 231f) },
-            Desc = "선행탑재(PE): 야적장 블록 2 ~ 4개를 정반 한 면에 모아 결합(그랜드 블록)하고 의장품을 미리 단다(선행 의장). 끝난 그랜드 블록은 동문 반입·반출대에서 트랜스포터로 도크에 올린다(탑재). v1.2: 정반 6면, 그랜드 블록 400 t 이하.",
-            Input = "야적장 블록 (동문 반입대)", Output = "선행 의장 끝난 그랜드 블록 → 도크 (탑재)",
+            Desc = "선행탑재 공정장 (PE). 2026-12-15 팀 답: 선행탑재부터는 이 시뮬레이션의 고려 대상이 아님 → 건물만 있고 공정은 꺼 둠 (ShipyardSim.usePreErection). 블록은 야적장에서 도크로 바로 가고, 그랜드 블록은 도크에서 바로 조립되어 재고가 쌓이지 않는다고 가정. (켜면 v1.2 정반 6면 · 블록 2 ~ 4개 결합)",
+            Input = "— (공정 꺼 둠)", Output = "— (야적장 → 도크 직행)",
             WalkPoint = new Vector3(-150f, 0f, 231f), WalkYaw = -90f,
         },
         new SiteStation
@@ -303,10 +303,10 @@ public static class ShipyardSiteLayout
         new Vector2[] { new(-170f, ShoreZ), new(-170f, 334f) },
         new Vector2[] { new(-24f, ShoreZ), new(-24f, 334f) },
         new Vector2[] { new(164f, ShoreZ), new(324f, ShoreZ), new(324f, 300f) },
-        new Vector2[] { new(-150f, 330f), new(-150f, 231f), new(-160f, 231f) },   // 서쪽 야적장 → (동쪽 통로 · 앞마당) → 선행탑재
-        new Vector2[] { new(20f, 320f), new(DockEastX, 320f), new(DockEastX, MainZ), new(PeApronX, MainZ), new(PeApronX, 231f), new(-160f, 231f) },   // 동쪽 야적장 1 → (도크 동쪽 길 · 큰길 · 앞마당) → 선행탑재
-        new Vector2[] { new(262f, 215f), new(E2AisleX, 215f), new(E2AisleX, MainZ), new(DockEastX, MainZ) },   // 동쪽 야적장 2 → (큰길) → 선행탑재
-        new Vector2[] { new(-160f, 225f), new(-152f, 225f), new(-152f, MainZ + 6f), new(DockEastX - 6f, MainZ + 6f), new(DockEastX - 6f, 270f) },   // 선행탑재 → 도크 (탑재)
+        // 2026-12-15 팀 답 (선행탑재 고려 안 함): 야적장 → 도크 바로 (탑재)
+        new Vector2[] { new(-150f, 330f), new(-150f, ShoreZ), new(DockEastX, ShoreZ), new(DockEastX, 270f), new(-56f, 270f) },   // 서쪽 야적장 → (해안 도로 · 도크 동쪽 길) → 도크
+        new Vector2[] { new(20f, 320f), new(DockEastX + 6f, 320f), new(DockEastX + 6f, 276f), new(-56f, 276f) },   // 동쪽 야적장 1 → (도크 동쪽 길) → 도크
+        new Vector2[] { new(262f, 215f), new(E2AisleX, 215f), new(E2AisleX, MainZ), new(DockEastX - 6f, MainZ), new(DockEastX - 6f, 264f), new(-56f, 264f) },   // 동쪽 야적장 2 → (큰길 · 도크 동쪽 길) → 도크
     };
 
     /// <summary>
@@ -317,10 +317,9 @@ public static class ShipyardSiteLayout
         ("자재 반입", new Color(0.24f, 0.56f, 0.94f)),   // 파랑
         ("조립 → 도장", new Color(0.18f, 0.70f, 0.29f)),                     // 초록
         ("도장 → 야적장", new Color(0.64f, 0.37f, 0.90f)),                   // 보라
-        ("야적장 → 선행탑재", new Color(1f, 0.45f, 0.1f)),                    // 주황
-        ("선행탑재 → 도크", new Color(0.90f, 0.20f, 0.43f)),          // 진분홍
+        ("야적장 → 도크 (탑재)", new Color(1f, 0.45f, 0.1f)),                    // 주황
     };
-    public static readonly int[] FlowStage = { 0, 1, 2, 2, 2, 2, 3, 3, 3, 4 };
+    public static readonly int[] FlowStage = { 0, 1, 2, 2, 2, 2, 3, 3, 3 };
 
     public static Rect R(float x0, float z0, float x1, float z1) => Rect.MinMaxRect(x0, z0, x1, z1);
 
