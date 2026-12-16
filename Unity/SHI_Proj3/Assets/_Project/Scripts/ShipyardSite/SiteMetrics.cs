@@ -24,6 +24,25 @@ public class SiteMetrics
     public float FillMax;
     float fillSum, nextSample;
 
+    // 배치 방식 비교 (2026-12-16 마스터 명세 7장 · 12장). 도로에서 차끼리 막힌 시간 · 골리앗 기다린 시간은 넣지 않음, 통로 앞에서 기다린 시간은 넣음
+    public int TempSent;                   // 임시 야적장으로 간 블록 수
+    public float TempSec;                  // 임시 야적장에 머문 시간 합 (인계 완료 → 선행탑재 반입대 인계 완료, 끝난 블록만)
+    public float PaintNoSlotSec;           // 도장이 끝났는데 정규 · 임시 모두 자리가 없어 셀에서 기다린 시간 합 (비로 운반이 멈춘 동안 뺌)
+    public int RegularNow, RegularMax;     // 정규 야적장 3곳에 놓인 블록 수 · 최대 동시
+    public float InSec, OutSec;            // 입고(통로 앞 도착 → 골리앗이 짐칸에서 들어 올림) · 출고(통로 앞 도착 → 짐칸에 실림) 시간 합
+    public int InN, OutN;
+    public float AisleWaitSec;             // 앞 블록을 빼 둔 통로 앞에서 기다린 시간 합 (입고 · 출고 시간에 들어감)
+    public int Relocated;                  // 다시 옮긴 블록 수 (넣거나 꺼낼 때 먼저 뺀 앞 블록 하나 = 1)
+    public float CarrySum; public int CarryN;   // 선행탑재 반입대에 넘긴 블록의 짐 싣고 달린 거리 합
+
+    public const float TempPerDay = 1f, PaintWaitPerDay = 10f;   // 벌점 (명세 7장, 10배는 우리가 정한 값)
+    public float TempDays(float liveSec) => (TempSec + liveSec) / 86400f;
+    public float PaintWaitDays => PaintNoSlotSec / 86400f;
+    public float Penalty(float liveTempSec) => TempDays(liveTempSec) * TempPerDay + PaintWaitDays * PaintWaitPerDay;
+    public float InAvgMin => InN > 0 ? InSec / InN / 60f : 0f;
+    public float OutAvgMin => OutN > 0 ? OutSec / OutN / 60f : 0f;
+    public float CarryPerBlock => CarryN > 0 ? CarrySum / CarryN : 0f;
+
     public SiteMetrics(int transporters) => TaskTime = new float[transporters];
 
     public void Drive(bool loaded, float meters)
@@ -70,6 +89,8 @@ public class SiteRunSummary
     public string Rule;
     public float Hours, MetersPerMove, EmptyShare, FillAvg, WaitCellMin, LateAvgMin;
     public int ToYard, Shipped, Late;
+    public float Penalty, TempDays, PaintWaitDays, InMin, OutMin, CarryM;   // 배치 방식 비교 (2026-12-16)
+    public int TempSent, RegularMax, Relocated;
 
     public static SiteRunSummary From(string rule, float simTime, SiteMetrics m) => new()
     {
@@ -77,4 +98,13 @@ public class SiteRunSummary
         FillAvg = m.FillAvg, WaitCellMin = m.WaitCellAvgMin, LateAvgMin = m.LateAvgMin,
         ToYard = m.ToYard, Shipped = m.Shipped, Late = m.Late,
     };
+
+    public static SiteRunSummary From(string rule, float simTime, SiteMetrics m, float liveTempSec)
+    {
+        var r = From(rule, simTime, m);
+        r.Penalty = m.Penalty(liveTempSec); r.TempDays = m.TempDays(liveTempSec); r.PaintWaitDays = m.PaintWaitDays;
+        r.InMin = m.InAvgMin; r.OutMin = m.OutAvgMin; r.CarryM = m.CarryPerBlock;
+        r.TempSent = m.TempSent; r.RegularMax = m.RegularMax; r.Relocated = m.Relocated;
+        return r;
+    }
 }

@@ -22,6 +22,8 @@ public class SiteBlock
     public float Due = float.PositiveInfinity;   // 계획의 반출 시각 (시뮬레이션 초). 계획 없으면 무한대
     public string PlanSlot;                      // 계획이 정한 적치장 칸 이름 (없으면 null)
     public float WaitSince;                      // 반출대에 놓인 / 도장이 끝난 시각 (대기 시간 계산용)
+    public float TempSince = -1f;                // 임시 야적장에 놓인 시각 (벌점, 2026-12-16). 없으면 −1
+    public float CarryM;                         // 짐으로 실려 달린 거리 m (블록당 운반 거리)
     (Renderer r, int slot, Color from)[] paintSlots;
     MaterialPropertyBlock mpb;
 

@@ -37,7 +37,7 @@ public class ShipyardSiteHud : MonoBehaviour
     [Tooltip("블록 번호를 보여 줄 카메라 거리 (m)")]
     [SerializeField] float blockLabelDistance = 110f;
 
-    static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f, 300f };
+    static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f, 300f, 1800f, 3600f };   // 2026-12-16: 도장 블록당 평균 5일 → 1800 · 3600배 추가 (하루 48초 · 24초)
     // 패널 켜고 끄기 (HudPanels, 오른쪽 위 「화면」 메뉴 · U). 지표 M · 달력 C 키도 같은 값을 바꾼다
     public const string PMenu = "site.menu", PTime = "site.time", PCalendar = "site.calendar", PStation = "site.station",
                         PMetrics = "site.metrics", PLabels = "site.labels", PHelp = "site.help";
@@ -489,12 +489,12 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.BeginArea(area);
         GUILayout.BeginVertical(panelBox);
         GUILayout.BeginHorizontal();
-        GUILayout.Label($"<b>{sim.Clock}</b>", body, GUILayout.Width(compact ? 88 : 120));
+        GUILayout.Label($"<b>{sim.Clock}</b>", body, GUILayout.Width(compact ? 80 : 120));
         foreach (float sp in Speeds)
         {
             string text = sp == 0f ? "정지" : $"{sp:0}×";
             bool on = Mathf.Approximately(sim.Speed, sp);
-            float bw = compact ? (sp >= 100f ? 44 : 38) : (sp >= 100f ? 50 : 44);
+            float bw = compact ? (sp >= 1000f ? 46 : sp >= 100f ? 40 : 34) : (sp >= 1000f ? 58 : sp >= 100f ? 50 : 44);
             if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(bw)) && !on) sim.Speed = sp;
         }
         GUILayout.EndHorizontal();
@@ -518,20 +518,36 @@ public class ShipyardSiteHud : MonoBehaviour
             ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted} / {sim.PlanTotal} 조립 시작"
             : "계획 파일 없음 → 적치율 기준 반출", small);
 
-        // 칸 고르기 규칙: 누르면 처음부터 다시 (지금 결과는 비교 표로)
+        // 배치 실험 4가지 (2026-12-16 마스터 명세 7장): 누르면 처음부터 다시 (지금 결과는 비교 표로)
         GUILayout.BeginHorizontal();
-        GUILayout.Label("칸 고르기", small, GUILayout.Width(64));
-        for (int i = 0; i < ShipyardSim.RuleNames.Length; i++)
+        GUILayout.Label("실험", small, GUILayout.Width(34));
+        for (int i = 0; i < ShipyardSim.ExperimentNames.Length; i++)
         {
-            bool on = (int)sim.Rule == i;
-            if (GUILayout.Toggle(on, ShipyardSim.RuleNames[i], speedButton) && !on) sim.Restart((ShipyardSim.SlotRule)i);
+            bool on = (int)sim.Exp == i;
+            if (GUILayout.Toggle(on, ShipyardSim.ExperimentNames[i], speedButton) && !on) sim.Restart((ShipyardSim.Experiment)i);
         }
         GUILayout.EndHorizontal();
-        // 규칙 설명은 비교 표가 없을 때만 (낮은 화면에서 자리 아낌)
-        if (ShipyardSim.History.Count == 0) GUILayout.Label($"<color=#BBBBBB>{ShipyardSim.RuleDescs[(int)sim.Rule]}</color>", small);
+        if (sim.Exp == ShipyardSim.Experiment.SlotRules)
+        {
+            // 칸 고르기 규칙 (실험 1)
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("칸 고르기", small, GUILayout.Width(64));
+            for (int i = 0; i < ShipyardSim.RuleNames.Length; i++)
+            {
+                bool on = (int)sim.Rule == i;
+                if (GUILayout.Toggle(on, ShipyardSim.RuleNames[i], speedButton) && !on) sim.Restart((ShipyardSim.SlotRule)i);
+            }
+            GUILayout.EndHorizontal();
+        }
+        // 설명은 비교 표가 없을 때만 (낮은 화면에서 자리 아낌)
+        if (ShipyardSim.History.Count == 0)
+            GUILayout.Label($"<color=#BBBBBB>{(sim.Exp == ShipyardSim.Experiment.SlotRules ? ShipyardSim.RuleDescs[(int)sim.Rule] : ShipyardSim.ExperimentDescs[(int)sim.Exp])}</color>", small);
         GUILayout.Space(4);
 
-        GUILayout.Label($"적치율 지금 {sim.YardCount / (float)SiteRoutes.YardSlots.Count:P0} · 평균 {m.FillAvg:P0} · 최대 {m.FillMax:P0}", small);
+        float live = sim.LiveTempSec;
+        GUILayout.Label($"<b>벌점 {m.Penalty(live):0.0}</b> = 임시 {m.TempDays(live):0.0}일 × 1 + 셀 대기 {m.PaintWaitDays:0.0}일 × 10 · 임시로 간 블록 {m.TempSent}", small);
+        GUILayout.Label($"정규 최대 동시 {m.RegularMax} · 입고 {m.InAvgMin:0}분 · 출고 {m.OutAvgMin:0}분 · 다시 옮김 {m.Relocated} · 블록당 운반 {m.CarryPerBlock:0} m", small);
+        GUILayout.Label($"적치율{(sim.AreaMode ? " (넓이)" : "")} 지금 {sim.YardFill:P0} · 평균 {m.FillAvg:P0} · 최대 {m.FillMax:P0}", small);
         Spark(GUILayoutUtility.GetRect(w - 30f, 26f), m.FillHistory);
         GUILayout.Label($"트랜스포터 {m.TotalKm:0.0} km (빈 차 {m.EmptyShare:P0}) · 운반 {m.Moves}번 · 1번에 {m.MetersPerMove:0} m", small);
         var util = new System.Text.StringBuilder("가동률");
@@ -544,13 +560,13 @@ public class ShipyardSiteHud : MonoBehaviour
         if (ShipyardSim.History.Count > 0)
         {
             GUILayout.Space(6);
-            GUILayout.Label("<b>규칙 비교</b> (바꾸기 전 결과)", small);
-            GUILayout.Label("규칙 · 시간 · 적치 · 1번에 m · 빈 차 · 셀 대기 · 지연", small);
+            GUILayout.Label("<b>실험 비교</b> (바꾸기 전 결과)", small);
+            GUILayout.Label("실험 · 시간 · 벌점 · 임시 블록 · 정규 최대 · 입고/출고 분 · 다시 옮김 · 블록당 m", small);
             var hist = ShipyardSim.History;
             for (int i = Mathf.Max(0, hist.Count - 3); i < hist.Count; i++)   // 최근 3개
             {
                 var h = hist[i];
-                GUILayout.Label($"{h.Rule} · {h.Hours:0.0}h · {h.ToYard} · {h.MetersPerMove:0} · {h.EmptyShare:P0} · {h.WaitCellMin:0.0}분 · {h.Late}", small);
+                GUILayout.Label($"{h.Rule} · {h.Hours:0}h · {h.Penalty:0.0} · {h.TempSent} · {h.RegularMax} · {h.InMin:0}/{h.OutMin:0} · {h.Relocated} · {h.CarryM:0}", small);
             }
         }
         GUILayout.EndVertical();

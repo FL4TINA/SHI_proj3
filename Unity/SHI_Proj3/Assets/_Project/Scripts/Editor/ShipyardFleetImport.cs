@@ -267,6 +267,8 @@ public class ShipyardFleetImport : AssetPostprocessor
                 if (ShipyardSiteLayout.YardCodeOfSlot(st.Name) == yard.Code) { hzMin = Mathf.Min(hzMin, st.Pos.z); hzMax = Mathf.Max(hzMax, st.Pos.z); }
             foreach (var kv in SiteRoutes.Graph.Pos)
                 if (kv.Key.StartsWith(yard.Code + "_L")) { hzMin = Mathf.Min(hzMin, kv.Value.y); hzMax = Mathf.Max(hzMax, kv.Value.y); }
+            // 마스터 명세 (2026-12-16) 9장: 훅 범위 = 야적장 부지 전체 (면적 배치에서 배치 구역 어디든 놓을 수 있게)
+            hzMin = Mathf.Min(hzMin, a.yMin); hzMax = Mathf.Max(hzMax, a.yMax);
             railZ0 = Mathf.Min(railZ0, hzMin - b.extents.z - 1f);
             railZ1 = Mathf.Max(railZ1, hzMax + b.extents.z + 1f);
             float z0 = (hzMin + hzMax) / 2f;
@@ -284,7 +286,7 @@ public class ShipyardFleetImport : AssetPostprocessor
             yg.Gantry = go.transform; yg.Trolley = trolley; yg.Rope = rope; yg.Hook = hook;
             yg.GantryOffsetZ = go.transform.position.z - z0;
             yg.TrolleyY = trolleyY;
-            yg.XMin = x0 + 6f; yg.XMax = x1 - 6f; yg.ZMin = hzMin; yg.ZMax = hzMax;
+            yg.XMin = Mathf.Min(x0 + 6f, a.xMin); yg.XMax = Mathf.Max(x1 - 6f, a.xMax); yg.ZMin = hzMin; yg.ZMax = hzMax;   // 부지 전체 (명세 9장)
             yg.CapacityT = 800f; yg.RiggingT = 8f;   // 2026-12-15 팀 답: 800 t급 그대로, 와이어 3 t + 스프레더 빔 5 t
 
             // 레일 2줄 (바닥에 붙은 납작한 강재 띠)

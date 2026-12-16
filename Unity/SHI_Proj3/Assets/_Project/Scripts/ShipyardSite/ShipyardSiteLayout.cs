@@ -141,6 +141,11 @@ public static class ShipyardSiteLayout
     // ── 생산 규모 (v1.2, 2026-12-15 지시문 · v1.2 그림 「계획 일정 유지」) ──
     /// <summary>조립 자리 수. 공장에 다 그리면 안 들어가서(가장 큰 블록 기준 약 2.8만 m², 공장 1.9만 m²) 동시에 조립하는 수로만 센다 (사용자 선택 「논리 48」). 화면의 칸 2개는 조립이 끝난 블록이 크레인을 기다리는 자리</summary>
     public const int AssemblyPositions = 48;
+    /// <summary>도장 셀 (마스터 명세 2026-12-16 1장 「논리 13」): 동시에 도장하는 블록 수. 화면에는 셀 4개만 그림 (PaintCells). 근거: 하루 2블록 × 5일 ÷ 가동률 0.8 ≈ 13</summary>
+    public const int PaintCellsLogical = 13;
+    /// <summary>도장 시간 (마스터 명세 5장 확정): 크기 등급 작은 · 중간 · 큰 = 80 · 120 · 160시간 (평균 5일), 블록마다 ±10 %. 값은 나중에 생산 일정 데이터에서 읽음</summary>
+    public static readonly float[] PaintHoursByClass = { 80f, 120f, 160f };
+    public const float PaintJitter = 0.1f;
     /// <summary>선행탑재 정반 한 면 (x 길이 · z 폭) m, 6면 가운데 (x, z)</summary>
     public const float PeBayLength = 35f, PeBayWidth = 26f;
     public static readonly Vector2[] PeBays =
