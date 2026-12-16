@@ -23,6 +23,10 @@ public class SiteRunLog
         // 우리가 더한 열
         public float AsmDone = float.NaN, TransferWait = float.NaN, PaintDone = float.NaN, LengthM = float.NaN, WidthM = float.NaN;
         public string SizeCode = "", TempReason = "";
+        // 2차 요청 (2026-12-16 Unity_Round2 4절): 앞 공정 시각 · 도장 셀 · 받침 산식 · 차량 배정 중량
+        public string PaintCell = "", SupportRule = "", Truck = "";
+        public float PaintAssign = float.NaN, AsmPick = float.NaN, PaintIn = float.NaN, PaintOut = float.NaN, CarryT = float.NaN, TruckCap = float.NaN;
+        public int Keels = -1, Jacks = -1, Shores = -1;
         public float TempS => Yard == ShipyardSiteLayout.TempYardCode && !float.IsNaN(Hand) && !float.IsNaN(Finish) ? Finish - Hand : float.NaN;
     }
 
@@ -54,6 +58,31 @@ public class SiteRunLog
     public static string RepoRoot => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", ".."));
 
     /// <summary>지금 커밋 (에디터: .git/HEAD를 읽음, 빌드: Application.version)</summary>
+    /// <summary>
+    /// 스크립트 폴더에 커밋하지 않은 변경이 있나 (에디터만, git status). "clean" · "dirty: 파일 …" · "unknown".
+    /// 2차 요청 4절 「커밋과 미커밋 변경 여부」
+    /// </summary>
+    public static string Dirty()
+    {
+#if UNITY_EDITOR
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("git", "status --porcelain -- Unity/SHI_Proj3/Assets/_Project/Scripts")
+            { WorkingDirectory = RepoRoot, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            using var p = System.Diagnostics.Process.Start(psi);
+            string o = p.StandardOutput.ReadToEnd().Trim();
+            p.WaitForExit(5000);
+            if (o.Length == 0) return "clean";
+            var names = new List<string>();
+            foreach (var line in o.Split('\n')) { var n = line.Trim(); int sl = n.LastIndexOf('/'); names.Add(sl >= 0 ? n.Substring(sl + 1) : n); }
+            return "dirty: " + string.Join(" ", names);
+        }
+        catch (System.Exception) { return "unknown"; }
+#else
+        return "unknown";
+#endif
+    }
+
     public static string Build()
     {
 #if UNITY_EDITOR
@@ -85,6 +114,14 @@ public class SiteRunLog
 
     public bool Has(string id) => id != null && blocks.ContainsKey(id);
 
+    // 별도 파일 (road_departures.csv · static_hits.csv …): 이름 → (머리글, 줄)
+    readonly Dictionary<string, (string header, List<string> rows)> extra = new();
+    public void Extra(string file, string header, params string[] cells)
+    {
+        if (!extra.TryGetValue(file, out var e)) extra[file] = e = (header, new List<string>());
+        e.rows.Add(Row(cells));
+    }
+
     public void Event(float t, string ev, string id = "", string truck = "", string other = "", string yard = "", string zone = "",
         float x = float.NaN, float z = float.NaN, float yaw = float.NaN, string reason = "")
     {
@@ -105,7 +142,8 @@ public class SiteRunLog
         {
             System.IO.Directory.CreateDirectory(Folder);
             var run = new List<string>(Run) { F(simTime), extraRunNote };
-            Write("runs.csv", "run_id,build,seed,schedule,algorithm,mode,weather,speed,margin_s,force_allowed,experiment,collision,start_date,sim_end_s,note",
+            Write("runs.csv", "run_id,build,seed,schedule,algorithm,mode,weather,speed,margin_s,force_allowed,experiment,collision,start_date,"
+                + "dirty,verify,e2_protect,step_s,timer_pause,sim_end_s,note",
                 new[] { Row(run.ToArray()) });
             var rows = new List<string>();
             foreach (var id in order)
@@ -114,12 +152,17 @@ public class SiteRunLog
                 rows.Add(Row(RunId, b.Id, b.Yard, b.Zone, b.Slot, F(b.U), F(b.V), F(b.W), F(b.H), F(b.X), F(b.Z), F(b.Yaw),
                     F(b.Reserve), F(b.Hand), F(b.Settled), F(b.Pickup), F(b.Finish), F(b.Due), F(b.WaitS), F(b.TempS), F(b.InS), F(b.OutS),
                     b.FrontIn, b.FrontOut, b.Phase, F(b.SupportT), F(b.Area),
-                    b.SizeCode, F(b.LengthM), F(b.WidthM), F(b.AsmDone), F(b.TransferWait), F(b.PaintDone), b.TempReason));
+                    b.SizeCode, F(b.LengthM), F(b.WidthM), F(b.AsmDone), F(b.TransferWait), F(b.PaintDone), b.TempReason,
+                    b.PaintCell, F(b.PaintAssign), F(b.AsmPick), F(b.PaintIn), F(b.PaintOut),
+                    b.Keels < 0 ? "" : b.Keels.ToString(Inv), b.Jacks < 0 ? "" : b.Jacks.ToString(Inv), b.Shores < 0 ? "" : b.Shores.ToString(Inv), b.SupportRule,
+                    F(b.CarryT), b.Truck, F(b.TruckCap)));
             }
             Write("blocks.csv", "run_id,id,yard,zone,slot,u,v,w,h,x,z,yaw,reserve,hand,settled,pickup,finish,due,wait_s,temp_s,in_s,out_s,front_in,front_out,phase,support_t,area,"
-                + "size_code,length_m,width_m,asm_done,transfer_wait,paint_done,temp_reason", rows);
+                + "size_code,length_m,width_m,asm_done,transfer_wait,paint_done,temp_reason,"
+                + "paint_cell,paint_assign,asm_pick,paint_in,paint_out,keels,jacks,shores,support_rule,carry_t,truck,truck_capacity", rows);
             Write("fleet.csv", "run_id,attempt,id,leg,truck,capacity,mass,start,loaded,finish,empty_m,loaded_m,access_wait_s,from,to", fleet);
             Write("events.csv", "run_id,time_s,event,id,truck,other_id,yard,zone,x,z,yaw,reason", events);
+            foreach (var kv in extra) Write(kv.Key, kv.Value.header, kv.Value.rows);
         }
         catch (System.Exception e) { Debug.LogWarning($"SiteRunLog: 기록을 쓰지 못함 ({e.Message})"); }
     }

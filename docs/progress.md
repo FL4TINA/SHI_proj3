@@ -15,6 +15,15 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
 
+### Y — 팀 Round2 · Unity 담당 7개 항목 (2026-12-16)
+
+- 검증 모드 `verifyMode` (강제 통과 · 600초 강제 진입 끔, 1,800초 넘으면 `deadlock_unresolved` + 차마다 상태 + 캡처 후 멈춤), 동2 보호 `e2Protect` (실험 2 · 4), 진입 전 정지 `staticStop` (기본 끔)
+- `round3Fixes` (기본 끔, 끄면 Round2와 같음): 1차로 빈 차 바로 비키기, 대피 자리 차 피하기, 실은 차 미리 회전 · 옆 이동(`pre_turn`), 꺾을 때 덜 나가는 쪽(차로 모서리 / 가운데)에서 회전, 1차로 통로 방향 잠금(`lane_wait`), 길 따라 물러나기
+- 결정성: 고정 걸음 `fixedStep`(MCP `FixedStepOverride`, 5초), 날씨 날짜 경계를 걸음마다 봄, 비교 실행 시작 때 실측 달력으로 되돌림, 시각 double. 같은 시드 = 배속 상관없이 같은 결과 (50,000배로 25일 약 1분)
+- 기록: blocks.csv 도장 셀 · 받침 개수 · 운반 중량 · 차량, 사건 paint_wait/assign/in/release · dispatch · static_hit · road_departure(차마다 묶음) · reserve 근거, `road_departures.csv`, `static_hits.csv`
+- 회신: `exports/unity_reply_round2_2026-12-16.zip`, `exports/unity_reply_round3_2026-12-16.zip` (README에 결과 · 미해결 교착 · 팀 질문)
+- 남은 것: `round3Fixes` 켜면 서 야드 서쪽 1차로(W_NW–W_VW0 · W_L0)에서 마주 봄 교착 (A 16.1일 / 22.3일). 진입로 + 통로 묶은 구간 예약 필요. 실행 중(Play) 스크립트를 고치면 다시 컴파일되어 static 설정이 지워지니 실행 중에는 파일을 건드리지 않는다
+
 ### X — 생산 일정 v0.3 넣음 (2026-12-16, 사용자 「Apply schedule」)
 
 - 원본: 팀 `생산_일정_데이터_v0.3.xlsx` (블록 2,200개, 2023-01-01 08:00부터 약 3년, 하루 평균 2개). 변환기 `tools/schedule/xlsx_to_plan.py` (표준 라이브러리만, `python -I tools/schedule/xlsx_to_plan.py <xlsx> Unity/SHI_Proj3/Assets/StreamingAssets/shipyard/site_plan_v0.3.json`) → `site_plan_v0.3.json`. 장면 `ShipyardSim.planFile`을 이 파일로 바꿈 (옛 mock `site_plan.json`은 남겨 둠)

@@ -78,7 +78,9 @@ public class SiteWeather : MonoBehaviour
         RenderSettings.ambientLight = ambColor;
     }
 
-    public void Set(Kind k) { calendar = false; Apply(k); }
+    /// <summary>손으로 날씨를 바꿈 (HUD · W 키). 달력이 꺼지고 다음 실행에도 남음 → 실행 기록에 남기도록 알림</summary>
+    public void Set(Kind k) { calendar = false; Apply(k); ManualSet?.Invoke(k); }
+    public event System.Action<Kind> ManualSet;
 
     public void SetCalendar()
     {
@@ -153,6 +155,15 @@ public class SiteWeather : MonoBehaviour
     {
         if (rain != null && rain.isPlaying) FollowCamera(rain);
         if (snow != null && snow.isPlaying) FollowCamera(snow);
+        SyncDay();
+    }
+
+    /// <summary>
+    /// 날짜가 바뀌었으면 그날 날씨로 (실측 달력). 시뮬레이션 걸음마다 ShipyardSim.Tick이 부름 (2026-12-16 Round2:
+    /// 프레임마다만 보면 비 정지 시작이 프레임 시간에 따라 한 걸음씩 밀려 같은 시드도 결과가 달라졌음)
+    /// </summary>
+    public void SyncDay()
+    {
         if (!calendar || sim == null || !sim.Ready) return;
         int day = DayIndex;
         if (day == lastDay) return;

@@ -28,6 +28,11 @@ public static class SiteSupports
     //   곡블록은 밑면이 뜬 자리를, 큰 블록(바닥 LargeAreaMin 300 m² 이상)은 모든 받침 자리를 지그로. 세운 블록 서포트도 지그 무게로 셈
     //   평블록(작은 · 중간)은 예전처럼 반목 + 잭. TODO(팀 확정): 지그 높이 한계 · 간격
     public const float KeelT = 0.055f, JackT = 0.095f, JigT = 0.325f;
+    /// <summary>
+    /// 받침 산식 이름 (2026-12-16 Round2 4번: 팀과 합의 전이라 실행 기록에 남김). 폭 방향 줄 = clamp(round(W / 3.5) + 1, 2, 6),
+    /// 길이 방향 = floor((L − 2 × 0.7) / 3) + 1, 가장자리 0.7 m, 폭 9 m 이상이면 가운데 ± 3.4 m(차 들어가는 자리) 비움, 곡면 높이로 반목 · 잭 · 지그 판정
+    /// </summary>
+    public const string RuleName = "unity_v1 grid W/3.5 x L/3.0 edge0.7 lane3.4";
     const float JigMax = 6f;   // 지그가 받칠 수 있는 가장 높은 밑면 m
 
     /// <summary>받침 종류: 0 반목 · 1 잭 · 2 지그 · −1 없음 (밑면이 너무 높음)</summary>
