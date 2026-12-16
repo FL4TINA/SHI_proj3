@@ -533,8 +533,24 @@ public class ShipyardSiteHud : MonoBehaviour
         GUI.Box(new Rect(x, y, w, h), content, tipStyle);
     }
 
+    /// <summary>
+    /// 설명이 붙은 토글 버튼: 그릴 때 마우스가 버튼 안이면 설명을 잡아 둠 (OnGUI 끝에서 DrawHoverTip).
+    /// GUI.tooltip은 웹에서 버튼을 벗어나도 지워지지 않아 쓰지 않음 (2026-12-16)
+    /// </summary>
+    bool TipToggle(bool on, string label, string tip)
+    {
+        bool r = GUILayout.Toggle(on, label, speedButton);
+        if (Event.current.type == EventType.Repaint && GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition))
+        {
+            hoverTip = tip;
+            hoverAt = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
+        }
+        return r;
+    }
+
     void DrawMetrics()
     {
+        if (Event.current.type == EventType.Repaint) hoverTip = null;   // 이번 그림에서 마우스가 올라간 버튼만
         var m = sim.Metrics;
         float w = Mathf.Min(380f, Screen.width - 24f);
         float top = buttonsBottom + 10f;   // 왼쪽 버튼 바로 아래 (720 높이 화면에서 비교 표 3줄까지 들어감)
@@ -553,7 +569,7 @@ public class ShipyardSiteHud : MonoBehaviour
             for (int i = row * 2; i < row * 2 + 2 && i < ShipyardSim.ExperimentNames.Length; i++)
             {
                 bool on = (int)sim.Exp == i;
-                if (GUILayout.Toggle(on, new GUIContent(ShipyardSim.ExperimentNames[i], ShipyardSim.ExperimentTips[i]), speedButton) && !on) sim.Restart((ShipyardSim.Experiment)i);
+                if (TipToggle(on, ShipyardSim.ExperimentNames[i], ShipyardSim.ExperimentTips[i]) && !on) sim.Restart((ShipyardSim.Experiment)i);
             }
             GUILayout.EndHorizontal();
         }
@@ -574,7 +590,7 @@ public class ShipyardSiteHud : MonoBehaviour
                   "· 조립 중인 블록은 진행률을 채워 조립장에서 이어 갑니다.\n" +
                   "· 도장 중이던 블록은 도장을 처음부터 다시 합니다.\n" +
                   "대기 · 운반 시간은 보지 않아서, 처음부터 돌린 결과와는\n자리가 다릅니다 (시연용).";
-            if (GUILayout.Toggle(on, new GUIContent(label, tip), speedButton) && !on) { ShipyardSim.StartPercent = pct; sim.Restart(sim.Rule); }
+            if (TipToggle(on, label, tip) && !on) { ShipyardSim.StartPercent = pct; sim.Restart(sim.Rule); }
         }
         GUILayout.EndHorizontal();
         if (sim.WarmStartSec > 0f)
@@ -588,17 +604,11 @@ public class ShipyardSiteHud : MonoBehaviour
             for (int i = 0; i < ShipyardSim.RuleNames.Length; i++)
             {
                 bool on = (int)sim.Rule == i;
-                if (GUILayout.Toggle(on, new GUIContent(ShipyardSim.RuleNames[i], $"<b>{ShipyardSim.RuleNames[i]}</b>\n{ShipyardSim.RuleDescs[i]}"), speedButton) && !on) sim.Restart((ShipyardSim.SlotRule)i);
+                if (TipToggle(on, ShipyardSim.RuleNames[i], $"<b>{ShipyardSim.RuleNames[i]}</b>\n{ShipyardSim.RuleDescs[i]}") && !on) sim.Restart((ShipyardSim.SlotRule)i);
             }
             GUILayout.EndHorizontal();
         }
-        // 마우스를 올린 버튼의 설명 (OnGUI 끝에서 마우스 옆에 그림)
-        if (Event.current.type == EventType.Repaint)
-        {
-            hoverTip = GUI.tooltip;
-            hoverAt = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
-            if (DebugTipExperiment >= 0) { hoverTip = ShipyardSim.ExperimentTips[DebugTipExperiment]; hoverAt = new Vector2(200f, 140f); }   // 확인용 (MCP)
-        }
+        if (Event.current.type == EventType.Repaint && DebugTipExperiment >= 0) { hoverTip = ShipyardSim.ExperimentTips[DebugTipExperiment]; hoverAt = new Vector2(200f, 140f); }   // 확인용 (MCP)
         // 설명은 비교 표가 없을 때만 (낮은 화면에서 자리 아낌)
         if (ShipyardSim.History.Count == 0)
             GUILayout.Label($"<color=#BBBBBB>{(sim.Exp == ShipyardSim.Experiment.SlotRules ? ShipyardSim.RuleDescs[(int)sim.Rule] : ShipyardSim.ExperimentDescs[(int)sim.Exp])}</color>", small);
