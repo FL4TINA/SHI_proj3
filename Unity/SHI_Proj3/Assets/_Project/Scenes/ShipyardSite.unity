@@ -44232,7 +44232,7 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: d2566f9dd5cd2e642b8795f7bf5f1930, type: 3}
   bottomProfiles: {fileID: 11400000, guid: 976ea6db882a334489a68571fc7d5234, type: 2}
   shipOutAbove: 0.6
-  planFile: site_plan.json
+  planFile: site_plan_v0.3.json
   dueHorizon: 21600
   maxOutgoing: 3
   shipOutMargin: 2400

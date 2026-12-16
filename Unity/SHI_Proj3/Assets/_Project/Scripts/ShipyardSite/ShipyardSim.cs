@@ -241,7 +241,18 @@ public class ShipyardSim : MonoBehaviour
                 if (pb.in_yard_at_start) planById[pb.block_id] = pb;
                 else planNew.Add(pb);
             }
-            planNew.Sort((a, c) => a.release_min.CompareTo(c.release_min));
+            planNew.Sort((a, c) =>
+            {
+                int r = a.release_min.CompareTo(c.release_min);
+                if (r != 0) return r;
+                if (a.initial_wip != c.initial_wip) return a.initial_wip ? -1 : 1;   // 처음부터 조립 중인 블록 먼저 (생산 일정 v0.3)
+                return string.CompareOrdinal(a.block_id, c.block_id);
+            });
+            if (!string.IsNullOrEmpty(Plan.start_date))
+            {
+                if (weather == null) weather = GetComponent<SiteWeather>();
+                if (weather != null) weather.UseStartDate(Plan.start_date);   // 날씨 달력 1일차 = 일정 시작일
+            }
             PlanTotal = planNew.Count;
         }
         foreach (var info in infos)
@@ -387,6 +398,9 @@ public class ShipyardSim : MonoBehaviour
         {
             b.Due = pb.ship_out_min * 60f;
             b.PlanSlot = string.IsNullOrEmpty(pb.yard_slot) ? null : pb.yard_slot;
+            b.PaintHours = pb.paint_hours;
+            b.AllowedYards = string.IsNullOrEmpty(pb.allowed_yards) ? null : pb.allowed_yards;
+            b.Phase = pb.load_phase;
         }
         var info = b.Go.GetComponent<SiteBlockInfo>();
         if (info != null)
@@ -479,7 +493,9 @@ public class ShipyardSim : MonoBehaviour
     // ── 조립 자리 48개 (v1.2, 2026-12-15 지시문 · v1.2 그림 「계획 일정 유지」, 사용자 선택 「논리 48」) ──
     //  공장에 48칸을 다 그리면 안 들어가서, 동시에 조립하는 블록 수(자리)로만 센다. 조립이 끝난 블록은 화면의 칸 2개
     //  (평블록 정반 · 곡블록 핀 지그)에 나타나 천장 크레인을 기다린다. 처음에는 공장이 돌고 있던 상태로 시작 (진행률을 엇갈려 채움)
-    class AsmJob { public BlockCatalog.Pick Pick; public SitePlanBlockDto Pb; public float Progress, Born; }
+    class AsmJob { public BlockCatalog.Pick Pick; public SitePlanBlockDto Pb; public float Progress, Born, Need; }
+    /// <summary>지금 조립을 시작한 블록들의 시기 (생산 일정 load_phase: normal · peak)</summary>
+    public string CurrentPhase { get; private set; }
     readonly List<AsmJob> asmPool = new();
     bool asmPoolStarted;
     [Tooltip("조립 자리 하나에서 블록 하나를 조립하는 시간 (시뮬레이션 초). 48자리라 블록이 나오는 간격 = 이 값 / 48. TODO(팀 확정)")]
@@ -496,6 +512,13 @@ public class ShipyardSim : MonoBehaviour
             // 계획 순서대로, 조립 시작 가능 시각이 된 블록만. 계획이 끝나면 더 만들지 않음
             if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) return false;
             pb = planNew[PlanStarted++];
+            if (!string.IsNullOrEmpty(pb.load_phase)) CurrentPhase = pb.load_phase;
+            if (!string.IsNullOrEmpty(pb.size_code) && pb.shape > 0)
+            {
+                // 생산 일정 v0.3: 크기 코드 · 모양 · 높이 · 무게를 일정 값 그대로
+                pick = new BlockCatalog.Pick { Type = BlockCatalog.TypeOf(pb.size_code), Shape = BlockCatalog.ShapeOf(pb.shape), Height = pb.height_m, WeightT = pb.weight_t };
+                return true;
+            }
         }
         pick = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
         return true;
@@ -508,14 +531,18 @@ public class ShipyardSim : MonoBehaviour
         {
             // 계획이 있으면 조립 시작 가능 시각부터 진행한 것으로 (계획 일정 유지: 0 전에 시작한 블록은 그만큼 진행된 채로).
             //   계획이 없으면 처음 채울 때만 엇갈려 → 공장이 이미 돌던 상태
-            float start = pb != null ? Mathf.Clamp01((SimTime - pb.release_min * 60f) / assemblyTimePerPosition)
+            // 생산 일정 v0.3: 블록마다 조립 시간 (처음부터 조립 중인 블록은 남은 시간), 자리가 난 때부터 0으로 시작
+            bool sched = pb != null && pb.asm_hours > 0f;
+            float need = sched ? pb.asm_hours * 3600f : assemblyTimePerPosition;
+            float start = sched ? 0f
+                : pb != null ? Mathf.Clamp01((SimTime - pb.release_min * 60f) / assemblyTimePerPosition)
                 : asmPoolStarted ? 0f : asmPool.Count / (float)ShipyardSiteLayout.AssemblyPositions;
-            asmPool.Add(new AsmJob { Pick = pick, Pb = pb, Progress = start, Born = SimTime });
+            asmPool.Add(new AsmJob { Pick = pick, Pb = pb, Progress = start, Born = SimTime, Need = need });
             Made++;
         }
         asmPoolStarted = true;
         // 2) 조립 (공장 안 → 비 와도 계속)
-        foreach (var j in asmPool) if (j.Progress < 1f) j.Progress = Mathf.Min(1f, j.Progress + dtIn / assemblyTimePerPosition);
+        foreach (var j in asmPool) if (j.Progress < 1f) j.Progress = Mathf.Min(1f, j.Progress + dtIn / j.Need);
         // 3) 끝난 블록 → 비어 있는 화면 칸 (곡블록은 핀 지그 칸만, 평블록은 정반 먼저 · 핀 지그 칸이 비면 거기도)
         for (int i = 0; i < asmBlock.Length; i++)
         {
@@ -787,6 +814,7 @@ public class ShipyardSim : MonoBehaviour
 
     float PaintTimeOf(SiteBlock b)
     {
+        if (b.PaintHours > 0f) return b.PaintHours * 3600f;   // 생산 일정 v0.3의 블록별 도장 시간
         var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
         int cls = 1;
         if (info != null && !string.IsNullOrEmpty(info.SizeCode) && info.SizeCode != "GRAND") cls = BlockCatalog.SizeClass(BlockCatalog.TypeOf(info.SizeCode));
@@ -1410,7 +1438,7 @@ public class ShipyardSim : MonoBehaviour
         for (int si = 0; si < area.Strips.Count; si++)
         {
             var s = area.Strips[si];
-            if (ctx.WidthM >= SiteRoutes.YardAisleW[s.Zone]) continue;   // 블록 폭이 통로 · 출입구 폭보다 작아야 함
+            if (ctx.WidthM >= SiteRoutes.YardAisleW[s.Zone] || !AllowedIn(b, s.YardCode)) continue;   // 블록 폭이 통로 · 출입구 폭보다 작아야 함 · 일정의 allowed_yards
             bool temp = s.YardCode == ShipyardSiteLayout.TempYardCode;
             for (int o = 0; o < 2; o++)
             {
@@ -1559,7 +1587,16 @@ public class ShipyardSim : MonoBehaviour
     {
         var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
         float w = info != null ? Mathf.Min(info.WidthM, info.LengthM) : BlockCatalog.MaxWidth;
+        if (!AllowedIn(b, ShipyardSiteLayout.YardCodeOfSlot(spots[slot].Name))) return false;
         return w < SiteRoutes.YardAisleW[spots[slot].Zone];
+    }
+
+    /// <summary>생산 일정의 allowed_yards에 그 야적장이 있는가 (없으면 통로 폭으로만 판단)</summary>
+    static bool AllowedIn(SiteBlock b, string yardCode)
+    {
+        if (string.IsNullOrEmpty(b.AllowedYards)) return true;
+        foreach (var y in b.AllowedYards.Split('|')) if (y == yardCode) return true;
+        return false;
     }
 
     [Tooltip("크기 등급이 야적장과 한 단계 안 맞을 때 더하는 거리 벌점 m (큰 블록 → 동쪽 2, 작은 블록 → 서쪽 위주)")]

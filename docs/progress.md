@@ -15,6 +15,19 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
 
+### X — 생산 일정 v0.3 넣음 (2026-12-16, 사용자 「Apply schedule」)
+
+- 원본: 팀 `생산_일정_데이터_v0.3.xlsx` (블록 2,200개, 2023-01-01 08:00부터 약 3년, 하루 평균 2개). 변환기 `tools/schedule/xlsx_to_plan.py` (표준 라이브러리만, `python -I tools/schedule/xlsx_to_plan.py <xlsx> Unity/SHI_Proj3/Assets/StreamingAssets/shipyard/site_plan_v0.3.json`) → `site_plan_v0.3.json`. 장면 `ShipyardSim.planFile`을 이 파일로 바꿈 (옛 mock `site_plan.json`은 남겨 둠)
+- 계획 JSON에 필드 추가 (`SitePlanDto`): `start_date` · `start_hour`, 블록마다 `size_code` · `size_class` · `shape` (RB01 = 1, Blk01 = 101) · `curved` · `upright` · `allowed_yards` · `initial_wip` · `asm_hours` · `paint_hours` · `height_m` · `weight_t` · `load_phase`. 비어 있으면(옛 mock) 예전처럼 카탈로그에서 뽑고 기본 시간
+- 시뮬레이터가 쓰는 방법 (제안한 기본값 그대로):
+  - 크기 코드 · 모양 · 높이 · 무게 = 일정 값 (카탈로그에서 뽑지 않음). `is_upright` 43개 = 세우는 모양(11 · 12 · 19 · 29 · 111 · 112)과 모두 맞음
+  - 조립 시간 = 블록마다 `asm_hours` (자리가 난 때부터 셈). 처음부터 조립 중인 31개는 시작 때 먼저 자리에 들어가고 `asm_hours`가 남은 시간. `assemblyTimePerPosition` 8시간은 일정이 없는 계획에만
+  - 도장 시간 = 블록마다 `paint_hours` (크기 등급 규칙은 일정이 없을 때만)
+  - `allowed_yards`에 없는 야적장에는 안 놓음 (칸 · 면적 배치 모두, 통로 폭 규칙과 같이)
+  - 날씨 달력 1일차 = `start_date` 2023-01-01 (`SiteWeather.UseStartDate`)
+  - `load_phase`는 HUD 지표 패널에 「보통 / 혼잡기」로 표시만
+- 확인 (3600배, 실험 1): 611 h (2023-01-26)에 조립 시작 83 · 반입대 13 · 야적장 25 · 지연 0 · 임시로 간 블록 4 (E2|T 블록 38 %인데 동2 칸 12개) · 겹침 2 · 비로 멈춤 48 h · fps 76 ~ 133. 3년 전체는 3600배로 약 7.3시간
+
 ### W — 새 마스터 명세서 (2026-12-16) 반영: 도장 셀 13 · 1800 · 3600배 · 면적 배치 · 실험 4가지 · 벌점
 
 기준 문서: [shipyard-master-spec.html](shipyard-master-spec.html) (사용자가 준 2026-12-16 「마스터 명세서」로 덮어씀). 앞 단계의 「전체 경로 예약」 시도는 사용자 요청으로 되돌림 (겹침 21 · 반입 83, 다른 차 평균 기다림 275 s)

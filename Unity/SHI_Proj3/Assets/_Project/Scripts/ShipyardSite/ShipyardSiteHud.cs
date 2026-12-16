@@ -515,7 +515,7 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.BeginVertical(panelBox);
         GUILayout.Label("<b>지표</b>", body);
         GUILayout.Label(sim.Plan != null
-            ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted} / {sim.PlanTotal} 조립 시작"
+            ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted} / {sim.PlanTotal} 조립 시작" + (string.IsNullOrEmpty(sim.CurrentPhase) ? "" : sim.CurrentPhase == "peak" ? " · <color=#FFB74D>혼잡기</color>" : " · 보통")
             : "계획 파일 없음 → 적치율 기준 반출", small);
 
         // 배치 실험 4가지 (2026-12-16 마스터 명세 7장): 누르면 처음부터 다시 (지금 결과는 비교 표로)

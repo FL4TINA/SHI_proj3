@@ -24,6 +24,9 @@ public class SiteBlock
     public float WaitSince;                      // 반출대에 놓인 / 도장이 끝난 시각 (대기 시간 계산용)
     public float TempSince = -1f;                // 임시 야적장에 놓인 시각 (벌점, 2026-12-16). 없으면 −1
     public float CarryM;                         // 짐으로 실려 달린 거리 m (블록당 운반 거리)
+    public float PaintHours;                     // 생산 일정의 도장 시간 (0이면 크기 등급 규칙)
+    public string AllowedYards;                  // 생산 일정의 들어갈 수 있는 야적장 "W|E1|E2|T" (비면 통로 폭으로만 판단)
+    public string Phase;                         // 생산 일정 시기 normal · peak
     (Renderer r, int slot, Color from)[] paintSlots;
     MaterialPropertyBlock mpb;
 

@@ -20,6 +20,9 @@ public class SiteWeather : MonoBehaviour
     public Kind Current => current;
     public bool Calendar => calendar;
 
+    /// <summary>계획(생산 일정)이 정한 1일차 날짜로 바꿈 (예: 2023-01-01)</summary>
+    public void UseStartDate(string date) { if (!string.IsNullOrEmpty(date) && System.DateTime.TryParse(date, out _)) { startDate = date; lastDay = -1; } }
+
     public System.DateTime StartDate => System.DateTime.TryParse(startDate, out var d) ? d.Date : new System.DateTime(2024, 6, 18);
     /// <summary>시뮬레이션 몇째 날 (0 = 1일차). 시뮬레이션은 08:00에 시작</summary>
     public int DayIndex => sim != null ? Mathf.FloorToInt((sim.SimTime + 8f * 3600f) / 86400f) : 0;
