@@ -1,7 +1,7 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-15
+마지막 갱신: 2026-12-16
 
 **지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
 CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기준이고, 조선소 쪽 기준은 이 문서와 코드 안의 표(`ShipyardSiteLayout`, `SiteRoutes`, `Core/BlockCatalog`)다.
@@ -14,6 +14,24 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 ## 1. 가상 조선소 (지금 작업)
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+
+### Z — 실험 이름 · 설명 툴팁 · 중간 시점 시작 · 웹 HUD 수정 (2026-12-16 저녁)
+
+- 실험 이름을 줄임말 대신 풀어 씀 (`ShipyardSim.ExperimentNames`, 실행 기록 `experiment` 열에도 그대로): 1 고정 칸 · 기존 규칙(+ 고른 칸 규칙) / 2 고정 칸 · 점수 배치(개발안) / 3 자유 면적 · 모서리 우선 규칙 / 4 자유 면적 · 점수 배치(개발안). 지표 패널에서 실험 버튼 두 줄. 이미 낸 Round2 · 3 zip에는 옛 이름(칸·기존 …)이 남아 있음
+- 버튼 툴팁 (`ExperimentTips`, 칸 고르기 `RuleDescs`, 시작 시점): 실험마다 무엇을 보고 고르는지, 점수식(m 환산: 들어오는 거리 + 반출 거리 × (1.5 − u) + 크기 등급 차이 × 300 + 임시 100,000, 실험 4는 + 앞 블록 빼기 × 400 + 막는 블록 × 600 / × 60 − (u − 0.5) × 깊이 × 4, u = 반출까지 남은 시간 ÷ 3일). 점수식은 `SiteYardArea.TempScoreChooser`와 같게 고칠 것
+  - 웹에서 겪은 것: 웹 글꼴이 긴 줄을 접지 않아 잘림 → 설명 줄을 짧게 끊음(한 줄 약 35자 이하), 상자는 지표 패널 쪽(마우스 − 60)에 붙여 오른쪽 드론 · 라이다 패널에 안 가림. `GUI.tooltip`은 웹에서 버튼을 벗어나도 안 지워짐 → `TipToggle`이 그릴 때 마우스가 버튼 안인지 직접 봄
+  - 확인용 `ShipyardSiteHud.DebugTipExperiment` (0 ~ 3이면 마우스 없이 그 설명 상자를 띄움, MCP 스크린샷용, 기본 −1)
+- **중간 시점에서 시작 (방법 C, 시연용)**: 지표 패널 「시작 시점」 처음 / 25 / 50 / 75 % (`ShipyardSim.StartPercent`, static이라 실험을 바꿔도 남음). 마지막 반출 시각 × % 가 되는 날 08:00으로 시계를 옮기고 (`WarmStart`):
+  - 그때 일정상 도장이 끝나고 반출 전인 블록(조립 시작 + `asm_hours` + `paint_hours` ≤ 시작 < 반출)을 도장 끝 순서대로 지금 실험의 자리 고르기 규칙으로 바로 놓음. 자리가 없으면 뺌
+  - 이미 반출된 블록은 건너뜀, 조립 중인 블록은 진행률을 채워(최대 95 %) 조립장에서 이어 감, 도장 중이던 블록은 도장을 처음부터
+  - 대기 · 운반 시간을 안 봐서 처음부터 돌린 결과와 자리가 다름 → 팀 비교 실험에 쓰지 않음. 실행 기록 events.csv에 `warm_start` 한 줄
+  - 50 % 확인: 569일차 시작, 실험 1 = 야적장 30개(정규 26 + 임시 4, 적치율 75 %) · 뺌 1 · 반출 끝 1,087 · 조립 중 49 / 실험 4 = 28개 · 뺌 3. 그날 비라 처음 몇 시간 야외 운반 멈춤 (반출 시각 지난 3개는 바로 나감). 25 % 35개, 75 % 32개 예상 (일정만으로 셈)
+  - 50 % 시점 SimTime 약 4,900만 초 → float로 바꾼 값의 간격이 약 4초 (시계 자체는 double). 시연에는 문제 없음
+- 지표 패널 위치: 화면 높이가 낮아(웹 600 px) 왼쪽 메뉴 아래 자리가 420 px 안 되면 메뉴 오른쪽 · 시각 막대 아래에 띄움 (`metricsBeside`, 그동안 바닥 화살표 범례는 숨김). 전에는 화면 밖으로 밀려 M을 눌러도 안 보였음
+- 웹 데모: https://fl4tina.github.io/SHI_proj3-demo/shipyard/ (데모 저장소 마지막 `ee4ff1d`, `v=202612161858`). 웹에서는 `round3Fixes` · 검증 모드 · 동2 보호 모두 장면 기본값(끔)
+- 커밋 (모두 push 됨): `fa8040b` 이름 · 툴팁, `1e36b2a` 툴팁 줄 · 위치, `a16e00f` 시작 시점, `c9ea800` 툴팁 직접 판정, `3de8ab2` 지표 패널 위치
+- 웹 빌드 방법 (MCP): Web1 프로필에 장면 목록을 잠깐 `ShipyardSite` 하나로 넣고 `BuildPipeline.BuildPlayer(new BuildPlayerWithProfileOptions{…, locationPathName = Builds/Shipyard})`, 끝나면 되돌림. **`EditorApplication.delayCall` 안에서 부를 것** (바로 부르면 가끔 「player loop 안에서는 빌드 못 함」으로 실패). 약 7분, MCP 응답은 시간 초과로 비어 오지만 빌드는 계속됨 → 로그 한 줄이나 파일 시각으로 확인. 데모 저장소 `shipyard/`에 복사하고 `index.html`의 네 파일 주소에 `?v=<시각>` 바꿔 캐시 무효화
+- 블록 이동 순서 제안(`Block_Move_Rules.md`: PE 반출 > 도장 → 야적장 > 조립 → 도장, 같으면 납기 → 번호)은 검토만 함. 지금 Unity는 생긴 순서(FIFO), 단계는 조립 → 도장이 먼저 만들어짐. `moveOrder` 옵션으로 넣을 수 있음 (요청 없음)
 
 ### Y — 팀 Round2 · Unity 담당 7개 항목 (2026-12-16)
 
@@ -462,7 +480,7 @@ D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), �
   - 대안 바로가기: `"D:\proj3\tools\Unity\6000.6.11f1\Editor\Unity.exe" -projectPath "D:\git\SHI_proj3\Unity\SHI_Proj3"`
 - 이 PC는 **UAC 꺼짐** → Unity 시작 시 관리자 권한 경고는 매번 "Ignore Warning" (해결 불가, IT 문의 사항)
 - 입력: **새 Input System 전용** (`Keyboard.current`, `Mouse.current`). `Input.GetAxis` 금지
-- WebGL IMGUI(OnGUI)에 한글 폰트 없음 → 버튼 라벨 영어. 한글 UI는 P8에서 폰트 에셋으로
+- WebGL IMGUI(OnGUI) 한글: 처음엔 폰트가 없어 영어 라벨이었고, 지금 조선소 HUD는 한글로 나옴. 다만 웹 글꼴이 에디터보다 넓고 긴 줄을 접지 않아 잘릴 수 있음 → 긴 설명은 줄을 직접 끊는다 (Z 참고)
 - Build Profiles: `Web - Desktop - Development`(연습용, 압축 무시), `Web1`(=Release, Brotli + Decompression Fallback, Pages용)
 - 빌드 출력: `D:\git\SHI_proj3\Unity\Build\<이름>` (`.gitignore` 제외)
 - 로컬 서버: 빌드 폴더에서 `python -m http.server 8000`
@@ -488,7 +506,7 @@ D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), �
 
 - 처음엔 "직접 짜고 리뷰" 방식이었으나, **P3부터는 "코드를 짜 주고 기능별로 설명"을 선호** (시간 절약)
 - 설명은 한국어, 기능별로 왜 그렇게 했는지 + 완료까지 확인 체크리스트
-- 빌드는 사용자가 Unity에서 직접 (에디터가 프로젝트를 열고 있어 명령줄 빌드 불가), 업로드·Pages는 Claude
+- 빌드: 에디터가 프로젝트를 열고 있어 명령줄 빌드는 불가. 지금은 Claude가 Unity MCP로 에디터 안에서 빌드하고(Z의 「웹 빌드 방법」) 업로드 · Pages까지 함. 웹 빌드 · 배포는 요청할 때만
 
 ---
 
