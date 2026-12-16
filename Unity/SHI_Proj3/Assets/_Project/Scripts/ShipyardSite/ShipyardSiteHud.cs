@@ -524,10 +524,10 @@ public class ShipyardSiteHud : MonoBehaviour
             var bg = new Texture2D(1, 1); bg.SetPixel(0, 0, new Color(0.08f, 0.09f, 0.11f, 0.96f)); bg.Apply();
             tipStyle.normal.background = bg;
         }
-        float w = Mathf.Min(460f, Screen.width - 24f);
+        float w = Mathf.Min(520f, Screen.width - 24f);   // 웹 글꼴이 넓어 긴 줄이 잘렸음 → 설명 줄을 짧게 끊고 폭도 넓힘
         var content = new GUIContent(hoverTip);
         float h = tipStyle.CalcHeight(content, w);
-        float x = Mathf.Clamp(hoverAt.x + 16f, 12f, Screen.width - w - 12f);
+        float x = Mathf.Clamp(hoverAt.x - 60f, 12f, Screen.width - w - 12f);   // 지표 패널 쪽으로 붙임 (오른쪽 드론 · 라이다 패널이 나중에 그려져 덮음)
         float y = hoverAt.y + 18f;
         if (y + h > Screen.height - 8f) y = Mathf.Max(8f, hoverAt.y - h - 8f);
         GUI.Box(new Rect(x, y, w, h), content, tipStyle);
