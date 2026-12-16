@@ -192,7 +192,7 @@ public class ShipyardSiteHud : MonoBehaviour
             if (showMetrics) DrawMetrics();
         }
 
-        if (HudPanels.On(PMenu) && !IsFirstPerson) DrawFlowLegend();
+        if (HudPanels.On(PMenu) && !IsFirstPerson && !(showMetrics && metricsBeside)) DrawFlowLegend();   // 지표 패널이 메뉴 옆에 뜨면 화살표 범례와 겹침
         DrawHoverTip();
         HandleWorldClick();
 
@@ -509,6 +509,7 @@ public class ShipyardSiteHud : MonoBehaviour
     /// <summary>왼쪽 아래 지표 패널: 계획·규칙·지표·적치율 그래프·비교 표</summary>
     /// <summary>확인용: 0 이상이면 그 실험 설명 상자를 마우스 없이 띄움 (MCP 스크린샷)</summary>
     public static int DebugTipExperiment = -1;
+    bool metricsBeside;   // 지표 패널을 메뉴 오른쪽에 띄움 (화면 높이가 낮을 때)
     string hoverTip;
     Vector2 hoverAt;
     GUIStyle tipStyle;
@@ -554,7 +555,11 @@ public class ShipyardSiteHud : MonoBehaviour
         var m = sim.Metrics;
         float w = Mathf.Min(380f, Screen.width - 24f);
         float top = buttonsBottom + 10f;   // 왼쪽 버튼 바로 아래 (720 높이 화면에서 비교 표 3줄까지 들어감)
-        GUILayout.BeginArea(new Rect(12, top, w, Screen.height - top - 34));
+        float x = 12f;
+        // 2026-12-16: 웹 화면(높이 600)에서는 메뉴 아래 자리가 없어 패널이 화면 밖으로 밀림 → 메뉴 오른쪽 · 시각 막대 아래(달력 위)에 띄움
+        metricsBeside = Screen.height - top - 34f < 420f && HudPanels.On(PMenu) && Screen.width >= 214f + w + 12f;
+        if (metricsBeside) { x = 214f; top = (HudPanels.On(PTime) ? 10f + (sim.WorkStop ? 100f : 80f) : 10f) + 8f; }
+        GUILayout.BeginArea(new Rect(x, top, w, Screen.height - top - 34));
         GUILayout.BeginVertical(panelBox);
         GUILayout.Label("<b>지표</b>", body);
         GUILayout.Label(sim.Plan != null
