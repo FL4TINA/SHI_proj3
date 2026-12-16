@@ -146,6 +146,21 @@ public class ShipyardSim : MonoBehaviour
     public string RunLabel => Exp == Experiment.SlotRules ? $"{ExperimentNames[0]}({RuleNames[(int)Rule]})" : ExperimentNames[(int)Exp];
     public SitePlanDto Plan { get; private set; }
     public int PlanStarted, PlanTotal, PlanSlotUsed;
+
+    // ── 중간 시점에서 시작 (2026-12-16 사용자 요청, 방법 C) ──
+    /// <summary>
+    /// 일정의 몇 %(마지막 반출 시각 기준) 시점에서 시작할지. 0 = 처음부터. static이라 다시 시작해도 남는다.
+    /// 그 시점에 일정상 도장이 끝나고 반출 전인 블록(조립 시작 + 조립 시간 + 도장 시간 ≤ 시작 시각 < 반출 시각)을 도장 끝 순서대로
+    /// 지금 실험의 자리 고르기 규칙으로 바로 놓는다. 이미 반출된 블록은 건너뛰고, 조립 중인 블록은 진행률을 채워 조립장에서 이어 감.
+    /// 도장 중이던 블록은 도장을 처음부터 다시 한다. 대기 · 운반 시간은 보지 않으므로 같은 시점의 실제 시뮬레이션 결과와는 다르다 (시연용)
+    /// </summary>
+    public static float StartPercent;
+    public static readonly float[] StartPercents = { 0f, 25f, 50f, 75f };
+    /// <summary>시작할 때 채운 결과: 야적장에 놓음 · 반출 끝(건너뜀) · 자리가 없어 못 놓음(건너뜀) · 조립 진행 채움</summary>
+    public int WarmYard, WarmShipped, WarmOverflow, WarmAsm;
+    public float WarmStartSec { get; private set; }
+    public int PlanDoneAtStart => WarmYard + WarmShipped + WarmOverflow;
+    readonly Dictionary<SitePlanBlockDto, float> warmAsm = new();
     public SiteMetrics Metrics { get; private set; }
     public bool Ready { get; private set; }
     readonly List<SitePlanBlockDto> planNew = new();
@@ -321,6 +336,7 @@ public class ShipyardSim : MonoBehaviour
             if (int.TryParse(info.Id.Replace("B-", ""), out int n)) nextId = Mathf.Max(nextId, n + 1);
         }
         for (int i = 0; i < nc; i++) SetLamp(i, LampOff);
+        WarmStart();
         peBuilding = SiteRoutes.Shops.FindIndex(x => x.Station.PreErection);
         peShop = usePreErection ? peBuilding : -1;
         if (peBuilding >= 0)
@@ -645,6 +661,8 @@ public class ShipyardSim : MonoBehaviour
                 r.Due = pb.ship_out_min * 60f; r.Phase = pb.load_phase ?? ""; r.SizeCode = pb.size_code ?? "";
             }
         Log.WriteLayout(layoutArea, SiteRoutes.PaintCells[0].Node, OutboundNode);
+        if (WarmStartSec > 0f)
+            Log.Event(SimTime, "warm_start", reason: $"start {StartPercent:0}% (day {WarmStartSec / 86400f + 1f:0}) filled from schedule: yard {WarmYard}, shipped skipped {WarmShipped}, no spot skipped {WarmOverflow}, assembly progress {WarmAsm}");
         nextFlush = 0f;
         Debug.Log($"ShipyardSim: 실행 기록 → {Log.Folder}");
     }
@@ -958,15 +976,70 @@ public class ShipyardSim : MonoBehaviour
             if (PlanStarted >= planNew.Count || SimTime < planNew[PlanStarted].release_min * 60f) return false;
             pb = planNew[PlanStarted++];
             if (!string.IsNullOrEmpty(pb.load_phase)) CurrentPhase = pb.load_phase;
-            if (!string.IsNullOrEmpty(pb.size_code) && pb.shape > 0)
-            {
-                // 생산 일정 v0.3: 크기 코드 · 모양 · 높이 · 무게를 일정 값 그대로
-                pick = new BlockCatalog.Pick { Type = BlockCatalog.TypeOf(pb.size_code), Shape = BlockCatalog.ShapeOf(pb.shape), Height = pb.height_m, WeightT = pb.weight_t };
-                return true;
-            }
+            if (PickOf(pb, out pick)) return true;
         }
         pick = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
         return true;
+    }
+
+    /// <summary>생산 일정 v0.3: 크기 코드 · 모양 · 높이 · 무게를 일정 값 그대로. 일정에 없으면 false</summary>
+    static bool PickOf(SitePlanBlockDto pb, out BlockCatalog.Pick pick)
+    {
+        pick = default;
+        if (pb == null || string.IsNullOrEmpty(pb.size_code) || pb.shape <= 0) return false;
+        pick = new BlockCatalog.Pick { Type = BlockCatalog.TypeOf(pb.size_code), Shape = BlockCatalog.ShapeOf(pb.shape), Height = pb.height_m, WeightT = pb.weight_t };
+        return true;
+    }
+
+    /// <summary>StartPercent 시점에서 시작: 시계를 그날 08:00로 옮기고 일정대로 야적장을 채운다 (방법 C, StartPercent 설명 참고)</summary>
+    void WarmStart()
+    {
+        warmAsm.Clear();
+        if (Plan == null || StartPercent <= 0f || planNew.Count == 0) return;
+        float last = 0f;
+        foreach (var pb in planNew) last = Mathf.Max(last, pb.ship_out_min);
+        // SimTime 0 = 1일차 08:00 → 하루 단위로 내림 (그날 08:00)
+        double t0 = System.Math.Floor(last * 60.0 * StartPercent / 100.0 / 86400.0) * 86400.0;
+        if (t0 <= 0.0) return;
+        clock = t0;
+        float now = (float)t0;
+        WarmStartSec = now;
+        var keep = new List<SitePlanBlockDto>();
+        var toYard = new List<(SitePlanBlockDto pb, float end)>();
+        foreach (var pb in planNew)
+        {
+            float rel = pb.release_min * 60f;
+            float end = rel + (Mathf.Max(0f, pb.asm_hours) + Mathf.Max(0f, pb.paint_hours)) * 3600f;
+            if (pb.ship_out_min * 60f <= now) WarmShipped++;
+            else if (end <= now) toYard.Add((pb, end));
+            else
+            {
+                keep.Add(pb);
+                if (rel < now && pb.asm_hours > 0f) { warmAsm[pb] = Mathf.Clamp((now - rel) / (pb.asm_hours * 3600f), 0f, 0.95f); WarmAsm++; }
+            }
+        }
+        toYard.Sort((a, c) => a.end != c.end ? a.end.CompareTo(c.end) : string.CompareOrdinal(a.pb.block_id, c.pb.block_id));
+        var from = SiteRoutes.PaintCells[0];
+        foreach (var (pb, end) in toYard)
+        {
+            if (!PickOf(pb, out var pick)) pick = BlockCatalog.Sample(rng);
+            var b = NewBlock(from, pb, pick);
+            int k = ChooseSlot(from, b);
+            if (k < 0) { WarmOverflow++; Blocks.Remove(b); Destroy(b.Go); continue; }
+            var st = spots[k];
+            b.T.SetPositionAndRotation(st.Pos + Vector3.up * st.Top, Quaternion.Euler(0f, st.Yaw, 0f));
+            AddSupports(b, st);
+            b.SetPaint(1f);
+            b.BornTime = pb.release_min * 60f;
+            PlaceSpot(k, b);
+            b.YardTime = end;
+            b.State = $"적치 {st.Name}";
+            WarmYard++;
+        }
+        planNew.Clear();
+        planNew.AddRange(keep);
+        if (!string.IsNullOrEmpty(planNew.Count > 0 ? planNew[0].load_phase : null)) CurrentPhase = planNew[0].load_phase;
+        Debug.Log($"ShipyardSim: {StartPercent:0}% 시점({now / 86400f + 1f:0}일차)에서 시작 · 야적장 {WarmYard} · 반출 끝 {WarmShipped} · 못 놓음 {WarmOverflow} · 조립 중 {WarmAsm}");
     }
 
     void Assembly()
@@ -979,7 +1052,7 @@ public class ShipyardSim : MonoBehaviour
             // 생산 일정 v0.3: 블록마다 조립 시간 (처음부터 조립 중인 블록은 남은 시간), 자리가 난 때부터 0으로 시작
             bool sched = pb != null && pb.asm_hours > 0f;
             float need = sched ? pb.asm_hours * 3600f : assemblyTimePerPosition;
-            float start = sched ? 0f
+            float start = sched ? (warmAsm.TryGetValue(pb, out float wp) ? wp : 0f)
                 : pb != null ? Mathf.Clamp01((SimTime - pb.release_min * 60f) / assemblyTimePerPosition)
                 : asmPoolStarted ? 0f : asmPool.Count / (float)ShipyardSiteLayout.AssemblyPositions;
             asmPool.Add(new AsmJob { Pick = pick, Pb = pb, Progress = start, Born = SimTime, Need = need });

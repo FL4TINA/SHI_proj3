@@ -542,7 +542,7 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.BeginVertical(panelBox);
         GUILayout.Label("<b>지표</b>", body);
         GUILayout.Label(sim.Plan != null
-            ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted} / {sim.PlanTotal} 조립 시작" + (string.IsNullOrEmpty(sim.CurrentPhase) ? "" : sim.CurrentPhase == "peak" ? " · <color=#FFB74D>혼잡기</color>" : " · 보통")
+            ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted + sim.PlanDoneAtStart} / {sim.PlanTotal} 조립 시작" + (string.IsNullOrEmpty(sim.CurrentPhase) ? "" : sim.CurrentPhase == "peak" ? " · <color=#FFB74D>혼잡기</color>" : " · 보통")
             : "계획 파일 없음 → 적치율 기준 반출", small);
 
         // 배치 실험 4가지 (2026-12-16 마스터 명세 7장): 누르면 처음부터 다시 (지금 결과는 비교 표로)
@@ -557,6 +557,29 @@ public class ShipyardSiteHud : MonoBehaviour
             }
             GUILayout.EndHorizontal();
         }
+        // 시작 시점 (방법 C: 일정표로 야적장을 채우고 그 시점부터)
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("시작 시점", small, GUILayout.Width(64));
+        for (int i = 0; i < ShipyardSim.StartPercents.Length; i++)
+        {
+            float pct = ShipyardSim.StartPercents[i];
+            bool on = Mathf.Approximately(ShipyardSim.StartPercent, pct);
+            string label = pct <= 0f ? "처음" : $"{pct:0}%";
+            string tip = pct <= 0f
+                ? "<b>처음부터</b>\n일정 1일차(2023-01-01) 08:00, 빈 야적장에서 시작합니다."
+                : $"<b>일정 {pct:0}% 시점에서 시작</b>\n" +
+                  "마지막 반출 시각의 " + $"{pct:0}" + "%가 되는 날 08:00에서 시작합니다.\n" +
+                  "· 그때 일정상 도장이 끝나고 반출 전인 블록을\n  도장 끝 순서대로, 지금 실험의 규칙으로 바로 놓습니다.\n" +
+                  "· 이미 반출된 블록은 건너뜁니다.\n" +
+                  "· 조립 중인 블록은 진행률을 채워 조립장에서 이어 갑니다.\n" +
+                  "· 도장 중이던 블록은 도장을 처음부터 다시 합니다.\n" +
+                  "대기 · 운반 시간은 보지 않아서, 처음부터 돌린 결과와는\n자리가 다릅니다 (시연용).";
+            if (GUILayout.Toggle(on, new GUIContent(label, tip), speedButton) && !on) { ShipyardSim.StartPercent = pct; sim.Restart(sim.Rule); }
+        }
+        GUILayout.EndHorizontal();
+        if (sim.WarmStartSec > 0f)
+            GUILayout.Label($"<color=#BBBBBB>{ShipyardSim.StartPercent:0}% 시점({sim.WarmStartSec / 86400f + 1f:0}일차)에서 시작 · 처음 적치 {sim.WarmYard}개" +
+                (sim.WarmOverflow > 0 ? $" · 자리 없어 뺌 {sim.WarmOverflow}" : "") + $" · 반출 끝 {sim.WarmShipped} · 조립 중 {sim.WarmAsm}</color>", small);
         if (sim.Exp == ShipyardSim.Experiment.SlotRules)
         {
             // 칸 고르기 규칙 (실험 1)
