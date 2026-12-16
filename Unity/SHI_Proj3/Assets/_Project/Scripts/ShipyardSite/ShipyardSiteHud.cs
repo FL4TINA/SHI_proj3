@@ -193,6 +193,7 @@ public class ShipyardSiteHud : MonoBehaviour
         }
 
         if (HudPanels.On(PMenu) && !IsFirstPerson) DrawFlowLegend();
+        DrawHoverTip();
         HandleWorldClick();
 
         if (!HudPanels.On(PHelp)) return;
@@ -506,6 +507,32 @@ public class ShipyardSiteHud : MonoBehaviour
     }
 
     /// <summary>왼쪽 아래 지표 패널: 계획·규칙·지표·적치율 그래프·비교 표</summary>
+    /// <summary>확인용: 0 이상이면 그 실험 설명 상자를 마우스 없이 띄움 (MCP 스크린샷)</summary>
+    public static int DebugTipExperiment = -1;
+    string hoverTip;
+    Vector2 hoverAt;
+    GUIStyle tipStyle;
+
+    /// <summary>실험 · 칸 고르기 버튼 설명 상자 (마우스 오른쪽 아래, 화면 밖으로 안 나가게)</summary>
+    void DrawHoverTip()
+    {
+        if (string.IsNullOrEmpty(hoverTip) || !(showMetrics && sim != null && sim.Ready)) { if (Event.current.type == EventType.Repaint) hoverTip = null; return; }
+        if (tipStyle == null)
+        {
+            tipStyle = new GUIStyle(GUI.skin.box) { richText = true, wordWrap = true, alignment = TextAnchor.UpperLeft, fontSize = small != null ? small.fontSize : 12, padding = new RectOffset(10, 10, 8, 8) };
+            tipStyle.normal.textColor = Color.white;
+            var bg = new Texture2D(1, 1); bg.SetPixel(0, 0, new Color(0.08f, 0.09f, 0.11f, 0.96f)); bg.Apply();
+            tipStyle.normal.background = bg;
+        }
+        float w = Mathf.Min(460f, Screen.width - 24f);
+        var content = new GUIContent(hoverTip);
+        float h = tipStyle.CalcHeight(content, w);
+        float x = Mathf.Clamp(hoverAt.x + 16f, 12f, Screen.width - w - 12f);
+        float y = hoverAt.y + 18f;
+        if (y + h > Screen.height - 8f) y = Mathf.Max(8f, hoverAt.y - h - 8f);
+        GUI.Box(new Rect(x, y, w, h), content, tipStyle);
+    }
+
     void DrawMetrics()
     {
         var m = sim.Metrics;
@@ -519,14 +546,17 @@ public class ShipyardSiteHud : MonoBehaviour
             : "계획 파일 없음 → 적치율 기준 반출", small);
 
         // 배치 실험 4가지 (2026-12-16 마스터 명세 7장): 누르면 처음부터 다시 (지금 결과는 비교 표로)
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("실험", small, GUILayout.Width(34));
-        for (int i = 0; i < ShipyardSim.ExperimentNames.Length; i++)
+        GUILayout.Label("실험", small);
+        for (int row = 0; row < 2; row++)   // 이름이 길어 두 줄 (고정 칸 1 · 2 / 자유 면적 3 · 4)
         {
-            bool on = (int)sim.Exp == i;
-            if (GUILayout.Toggle(on, ShipyardSim.ExperimentNames[i], speedButton) && !on) sim.Restart((ShipyardSim.Experiment)i);
+            GUILayout.BeginHorizontal();
+            for (int i = row * 2; i < row * 2 + 2 && i < ShipyardSim.ExperimentNames.Length; i++)
+            {
+                bool on = (int)sim.Exp == i;
+                if (GUILayout.Toggle(on, new GUIContent(ShipyardSim.ExperimentNames[i], ShipyardSim.ExperimentTips[i]), speedButton) && !on) sim.Restart((ShipyardSim.Experiment)i);
+            }
+            GUILayout.EndHorizontal();
         }
-        GUILayout.EndHorizontal();
         if (sim.Exp == ShipyardSim.Experiment.SlotRules)
         {
             // 칸 고르기 규칙 (실험 1)
@@ -535,9 +565,16 @@ public class ShipyardSiteHud : MonoBehaviour
             for (int i = 0; i < ShipyardSim.RuleNames.Length; i++)
             {
                 bool on = (int)sim.Rule == i;
-                if (GUILayout.Toggle(on, ShipyardSim.RuleNames[i], speedButton) && !on) sim.Restart((ShipyardSim.SlotRule)i);
+                if (GUILayout.Toggle(on, new GUIContent(ShipyardSim.RuleNames[i], $"<b>{ShipyardSim.RuleNames[i]}</b>\n{ShipyardSim.RuleDescs[i]}"), speedButton) && !on) sim.Restart((ShipyardSim.SlotRule)i);
             }
             GUILayout.EndHorizontal();
+        }
+        // 마우스를 올린 버튼의 설명 (OnGUI 끝에서 마우스 옆에 그림)
+        if (Event.current.type == EventType.Repaint)
+        {
+            hoverTip = GUI.tooltip;
+            hoverAt = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
+            if (DebugTipExperiment >= 0) { hoverTip = ShipyardSim.ExperimentTips[DebugTipExperiment]; hoverAt = new Vector2(200f, 140f); }   // 확인용 (MCP)
         }
         // 설명은 비교 표가 없을 때만 (낮은 화면에서 자리 아낌)
         if (ShipyardSim.History.Count == 0)

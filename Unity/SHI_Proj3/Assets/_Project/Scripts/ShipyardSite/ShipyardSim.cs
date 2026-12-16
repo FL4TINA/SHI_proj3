@@ -87,13 +87,54 @@ public class ShipyardSim : MonoBehaviour
 
     /// <summary>배치 실험 4가지 (2026-12-16 마스터 명세 7장): 같은 일정 · 날씨 · 장비로 돌려 비교</summary>
     public enum Experiment { SlotRules, SlotOurs, AreaSimple, AreaOurs }
-    public static readonly string[] ExperimentNames = { "1 칸·기존", "2 칸·우리", "3 면적·단순", "4 면적·우리" };
+    // 이름 = 배치 방식(고정 칸 40개 / 야적장 면적에 자유 배치) + 자리 고르는 방법 (2026-12-16 사용자 요청: 「칸·기존」처럼 줄이지 말 것)
+    public static readonly string[] ExperimentNames = { "1 고정 칸 · 기존 규칙", "2 고정 칸 · 점수 배치(개발안)", "3 자유 면적 · 모서리 우선 규칙", "4 자유 면적 · 점수 배치(개발안)" };
     public static readonly string[] ExperimentDescs =
     {
-        "칸 배치 + 기존 칸 고르기 규칙 3종 (목표 1의 비교 기준)",
-        "칸 배치 + 우리 알고리즘 (지금은 임시 점수: 운반 거리 · 반출 시각 · 크기 등급)",
-        "면적 배치 + 단순 규칙: 왕복 짧은 야적장부터, 통로에서 가장 먼 안쪽 · 왼쪽부터, 직각 먼저 (목표 2의 비교 기준)",
-        "면적 배치 + 우리 알고리즘 (지금은 임시 점수: 운반 거리 · 막힘 · 반출 시각)",
+        "고정 칸 40개 + 칸 고르기 규칙 하나 (거리 · 반출일 중 한 가지 기준, 비교 기준)",
+        "고정 칸 40개 + 칸마다 점수를 매겨 가장 낮은 칸 (임시 점수: 운반 거리 · 반출 시각 · 크기 등급)",
+        "야적장 면적에 자유 배치 + 모서리 우선: 가까운 야적장 → 직각 → 통로에서 먼 안쪽 → 왼쪽 (비교 기준)",
+        "야적장 면적에 자유 배치 + 자리마다 점수 (임시 점수: 운반 거리 · 앞 블록 막힘 · 반출 시각 · 크기 등급)",
+    };
+    /// <summary>실험 버튼에 마우스를 올리면 보이는 설명 (2026-12-16 사용자 요청). 점수식은 SiteYardArea.TempScoreChooser와 같게 고칠 것</summary>
+    public static readonly string[] ExperimentTips =
+    {
+        "<b>1 고정 칸 · 기존 규칙</b>\n" +
+        "야적장에 미리 정한 칸 40개(서 · 동1 · 동2 · 임시)에만 블록을 놓습니다.\n" +
+        "빈 칸 중에서 아래 「칸 고르기」 규칙 하나로 고릅니다.\n" +
+        "· 가까운 칸: 도장 셀에서 길 따라 가장 가까운 빈 칸\n" +
+        "· 왕복 최단: 도장 셀 → 칸 + 칸 → 반출 거리 합이 가장 짧은 칸\n" +
+        "· 반출일 고려: 곧 나갈 블록일수록 왕복이 짧은 칸\n" +
+        "앞 블록 막힘과 크기 등급은 보지 않습니다. 개발안과 비교하는 기준입니다.",
+
+        "<b>2 고정 칸 · 점수 배치(개발안)</b>\n" +
+        "실험 1과 같은 고정 칸 40개에서, 빈 칸마다 점수를 매겨 가장 낮은 칸을 고릅니다.\n" +
+        "점수(m 환산) = 들어오는 거리 + 반출 거리 × (1.5 − u)\n" +
+        "              + 크기 등급 차이 × 300 + (임시 야적장이면 100,000)\n" +
+        "· u = 반출까지 남은 시간 ÷ 3일 (0 ~ 1). 곧 나갈 블록일수록 반출 길이 짧은 칸\n" +
+        "· 크기 등급: 작은 블록 = 서, 중간 = 동1, 큰 블록 = 동2\n" +
+        "· 임시는 정규 칸이 없을 때만\n" +
+        "팀 알고리즘이 오면 바꿀 임시 점수입니다. 「동2 보호」를 켜면 후보를 먼저 거릅니다.",
+
+        "<b>3 자유 면적 · 모서리 우선 규칙</b>\n" +
+        "칸 대신 야적장 면적 안에 블록 크기대로(사방 0.5 m 여유) 겹치지 않게 놓습니다.\n" +
+        "놓을 수 있는 자리 중 이 순서로 고릅니다.\n" +
+        "1) 정규 야적장 먼저 (임시는 자리가 없을 때만)\n" +
+        "2) 왕복 거리가 짧은 야적장\n" +
+        "3) 통로와 직각인 방향 먼저 (안 되면 90° 돌림)\n" +
+        "4) 통로에서 가장 먼 안쪽\n" +
+        "5) 왼쪽\n" +
+        "반출 시각과 앞 블록 막힘은 보지 않습니다. 개발안과 비교하는 기준입니다.",
+
+        "<b>4 자유 면적 · 점수 배치(개발안)</b>\n" +
+        "실험 3처럼 면적에 자유 배치하고, 놓을 수 있는 자리마다 점수를 매겨 가장 낮은 자리를 고릅니다.\n" +
+        "점수(m 환산) = 들어오는 거리 + 반출 거리 × (1.5 − u)\n" +
+        "              + 넣을 때 빼야 할 앞 블록 × 400\n" +
+        "              + 막게 되는 블록 × 600 (반출이 더 이름) 또는 × 60 (더 늦음)\n" +
+        "              + 크기 등급 차이 × 300 + (임시면 100,000)\n" +
+        "              − (u − 0.5) × 안쪽 깊이 × 4\n" +
+        "· u = 반출까지 남은 시간 ÷ 3일 (0 ~ 1). 오래 둘 블록은 안쪽, 곧 나갈 블록은 통로 쪽\n" +
+        "팀 알고리즘이 오면 바꿀 임시 점수입니다. 「동2 보호」를 켜면 후보를 먼저 거릅니다.",
     };
     public static Experiment SelectedExperiment = Experiment.SlotRules;
     public Experiment Exp { get; private set; }
@@ -101,7 +142,7 @@ public class ShipyardSim : MonoBehaviour
     /// <summary>「우리 알고리즘」 자리. TODO(팀 확정): 팀 알고리즘이 오면 IYardSpotChooser를 구현해 여기에 넣는다</summary>
     public static IYardSpotChooser OurChooser = new TempScoreChooser();
     static readonly IYardSpotChooser simpleChooser = new CornerFirstChooser();
-    public string RunLabel => Exp == Experiment.SlotRules ? $"1 칸·{RuleNames[(int)Rule]}" : ExperimentNames[(int)Exp];
+    public string RunLabel => Exp == Experiment.SlotRules ? $"{ExperimentNames[0]}({RuleNames[(int)Rule]})" : ExperimentNames[(int)Exp];
     public SitePlanDto Plan { get; private set; }
     public int PlanStarted, PlanTotal, PlanSlotUsed;
     public SiteMetrics Metrics { get; private set; }
