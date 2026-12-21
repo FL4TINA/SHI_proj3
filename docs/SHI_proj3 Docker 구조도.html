@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHI_proj3 Docker 구조도</title>
+<style>
+  :root {
+    --concrete: #E7E9EC;
+    --asphalt: #23303B;
+    --steel: #5E6B76;
+    --blue: #1F5F8B;
+    --green: #2F6F5E;
+    --yellow: #F2B705;
+    --white: #FFFFFF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 24px 64px;
+    background: var(--concrete);
+    color: var(--asphalt);
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+  h2 { margin: 48px 0 12px; font-size: 21px; font-weight: 700; }
+  p { margin: 0; max-width: 62ch; }
+  code { font-family: Consolas, "D2Coding", monospace; font-size: 0.93em; }
+
+  .yard {
+    margin-top: 28px;
+    background: var(--white);
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+  .yard svg { display: block; width: 100%; min-width: 780px; height: auto; }
+  svg text { font-family: inherit; fill: var(--asphalt); }
+  .t-name { font-size: 19px; font-weight: 800; fill: var(--white); }
+  .t-sub { font-size: 13px; fill: var(--white); opacity: 0.9; }
+  .t-body { font-size: 13.5px; }
+  .t-note { font-size: 12.5px; fill: var(--steel); }
+  .t-file { font-family: Consolas, "D2Coding", monospace; font-size: 13.5px; font-weight: 700; }
+  .line { stroke: var(--asphalt); stroke-width: 2; fill: none; }
+  .feed { stroke: var(--steel); stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .legend span { display: inline-block; width: 26px; height: 12px; margin-right: 8px; vertical-align: -1px; }
+  .k-req { border-top: 2px solid var(--asphalt); height: 0 !important; vertical-align: 4px !important; }
+  .k-feed { border-top: 2px dashed var(--steel); height: 0 !important; vertical-align: 4px !important; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--white); border-radius: 6px; overflow: hidden; }
+  th, td { padding: 10px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--concrete); }
+  th { font-size: 14px; color: var(--steel); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { white-space: nowrap; }
+  h2 + p { margin-bottom: 14px; }
+  .wms tbody th { color: var(--asphalt); font-weight: 700; white-space: nowrap; border-right: 1px solid var(--concrete); }
+  .wms td:nth-child(2), .wms tbody th + td { white-space: nowrap; }
+  .tree { color: var(--steel); }
+  @media (max-width: 560px) {
+    h1 { font-size: 26px; }
+    td:first-child { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>SHI_proj3 Docker 구조도</h1>
+  <p><code>docker compose up -d --build</code> 한 번으로 컨테이너 세 개가 뜹니다. 기본 설정에서는 세 포트 모두 이 컴퓨터 안에서만 열립니다. 배포 서버의 <code>.env</code>에 <code>WEB_BIND=0.0.0.0</code>을 넣으면 웹 포트 3000 하나만 밖으로 열립니다.</p>
+
+  <div class="yard">
+    <svg viewBox="0 0 1000 640" role="img" aria-label="브라우저의 웹 대시보드가 3000번 포트로 web 컨테이너(Express)에 요청하고 Unity에는 SendMessage로 데이터를 넘기며, web이 내부망으로 mysql 컨테이너와 inference 컨테이너(FastAPI)에 접속하고, mysql 컨테이너 안에 simulator와 wms 두 데이터베이스가 있고 데이터는 mysql_data 볼륨에 저장되는 구조도">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#23303B"/>
+        </marker>
+        <marker id="arrow-feed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#5E6B76"/>
+        </marker>
+        <pattern id="ribs" width="12" height="12" patternUnits="userSpaceOnUse">
+          <rect width="6" height="12" fill="#000" opacity="0.14"/>
+        </pattern>
+      </defs>
+
+      <!-- 호스트 경계 -->
+      <rect x="262" y="34" width="716" height="576" rx="4" fill="#F4F5F7" stroke="#23303B" stroke-width="2" stroke-dasharray="10 6"/>
+      <text x="282" y="62" class="t-body" font-weight="700">내 PC 또는 배포 서버</text>
+
+      <!-- .env -->
+      <rect x="320" y="80" width="580" height="38" rx="3" fill="#FFFFFF" stroke="#5E6B76" stroke-width="1.5"/>
+      <text x="336" y="104" class="t-file">.env</text>
+      <text x="380" y="104" class="t-note">DB 이름, 계정, 비밀번호, 포트. git에 올라가지 않고 PC와 서버에서 각각 만듭니다.</text>
+      <path class="feed" d="M440 118 V146" marker-end="url(#arrow-feed)"/>
+      <path class="feed" d="M780 118 V146" marker-end="url(#arrow-feed)"/>
+
+      <!-- 브라우저 -->
+      <rect x="20" y="170" width="180" height="130" rx="4" fill="#FFFFFF" stroke="#23303B" stroke-width="2"/>
+      <text x="36" y="200" class="t-body" font-weight="800" font-size="17">브라우저</text>
+      <text x="36" y="226" class="t-body">웹 대시보드</text>
+      <text x="36" y="250" class="t-note">↓ SendMessage</text>
+      <text x="36" y="274" class="t-body">Unity 시뮬레이터</text>
+
+      <!-- 요청 화살표 -->
+      <path class="line" d="M200 235 H318" marker-end="url(#arrow)"/>
+
+      <!-- web 컨테이너 -->
+      <rect x="320" y="150" width="240" height="170" rx="3" fill="#FFFFFF" stroke="#1F5F8B" stroke-width="2"/>
+      <rect x="320" y="150" width="240" height="58" fill="#1F5F8B"/>
+      <rect x="320" y="150" width="240" height="58" fill="url(#ribs)"/>
+      <text x="336" y="176" class="t-name">web</text>
+      <text x="336" y="196" class="t-sub">Express · Node 24</text>
+      <text x="336" y="236" class="t-body">/api/… 요청을 처리</text>
+      <text x="336" y="260" class="t-body">대시보드·Unity 파일을 전달</text>
+      <text x="336" y="300" class="t-note">server/ 폴더로 이미지 빌드</text>
+
+      <!-- web → mysql -->
+      <path class="line" d="M560 235 H658" marker-end="url(#arrow)"/>
+      <text x="609" y="226" text-anchor="middle" class="t-note">mysql:3306</text>
+      <text x="609" y="254" text-anchor="middle" class="t-note">내부망</text>
+
+      <!-- mysql 컨테이너 -->
+      <rect x="660" y="150" width="240" height="170" rx="3" fill="#FFFFFF" stroke="#2F6F5E" stroke-width="2"/>
+      <rect x="660" y="150" width="240" height="58" fill="#2F6F5E"/>
+      <rect x="660" y="150" width="240" height="58" fill="url(#ribs)"/>
+      <text x="676" y="176" class="t-name">mysql</text>
+      <text x="676" y="196" class="t-sub">MySQL 8.4</text>
+      <rect x="672" y="218" width="216" height="30" rx="2" fill="#EEF4F1" stroke="#2F6F5E"/>
+      <text x="682" y="238" class="t-file">simulator</text>
+      <text x="878" y="238" text-anchor="end" class="t-note">시뮬레이터용</text>
+      <rect x="672" y="254" width="216" height="30" rx="2" fill="#EEF4F1" stroke="#2F6F5E"/>
+      <text x="682" y="274" class="t-file">wms</text>
+      <text x="878" y="274" text-anchor="end" class="t-note">창고관리 테이블 11개</text>
+      <text x="676" y="308" class="t-note">준비되면 web이 시작</text>
+
+      <!-- inference 컨테이너 -->
+      <path class="line" d="M440 320 V382" stroke-dasharray="3 4" marker-end="url(#arrow)"/>
+      <text x="452" y="348" class="t-note">inference:8000</text>
+      <text x="452" y="366" class="t-note">내부망, 아직 연결 전</text>
+      <rect x="320" y="384" width="240" height="170" rx="3" fill="#FFFFFF" stroke="#6B4A7A" stroke-width="2"/>
+      <rect x="320" y="384" width="240" height="58" fill="#6B4A7A"/>
+      <rect x="320" y="384" width="240" height="58" fill="url(#ribs)"/>
+      <text x="336" y="410" class="t-name">inference</text>
+      <text x="336" y="430" class="t-sub">FastAPI · Python 3.12</text>
+      <text x="336" y="470" class="t-body">사진으로 등급·부피·치수 추정</text>
+      <text x="336" y="494" class="t-body">지금은 고정값만 응답</text>
+      <text x="336" y="534" class="t-note">이 컴퓨터에서 :8000/docs</text>
+      <!-- 볼륨 -->
+      <path class="line" d="M780 320 V378" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <path d="M660 396 a120 14 0 0 1 240 0 v48 a120 14 0 0 1 -240 0 z" fill="#FFFFFF" stroke="#2F6F5E" stroke-width="2"/>
+      <path d="M660 396 a120 14 0 0 0 240 0" fill="none" stroke="#2F6F5E" stroke-width="2"/>
+      <text x="780" y="424" text-anchor="middle" class="t-file">mysql_data 볼륨</text>
+      <text x="780" y="443" text-anchor="middle" class="t-note">컨테이너를 지워도 남는 데이터</text>
+    </svg>
+  </div>
+
+  <ul class="legend">
+    <li><span class="k-req"></span>요청과 데이터가 오가는 길</li>
+    <li><span class="k-feed"></span>시작할 때 읽어 가는 설정</li>
+  </ul>
+
+  <h2>wms 데이터베이스의 테이블</h2>
+  <p>상용 창고관리시스템이 공통으로 쓰는 구조를 따랐습니다. <code>simulator</code>와는 별개의 데이터베이스입니다.</p>
+  <table class="wms">
+    <thead>
+      <tr><th>영역</th><th>테이블</th><th>담는 것</th></tr>
+    </thead>
+    <tbody>
+      <tr><th rowspan="5" scope="rowgroup">기준정보</th><td><code>warehouse</code></td><td>창고</td></tr>
+      <tr><td><code>zone</code></td><td>구역. 보관, 입고장, 출고장</td></tr>
+      <tr><td><code>location</code></td><td>선반 칸. 통로-랙-단-칸 코드, 가로·세로·높이, 최대 하중</td></tr>
+      <tr><td><code>item</code></td><td>품목. 코드, 이름, 가로·세로·높이, 무게</td></tr>
+      <tr><td><code>partner</code></td><td>거래처. 공급사와 고객</td></tr>
+      <tr><th rowspan="2" scope="rowgroup">입고</th><td><code>inbound_order</code></td><td>입고 예정</td></tr>
+      <tr><td><code>inbound_order_line</code></td><td>입고 예정의 품목별 수량</td></tr>
+      <tr><th rowspan="2" scope="rowgroup">출고</th><td><code>outbound_order</code></td><td>출고 주문</td></tr>
+      <tr><td><code>outbound_order_line</code></td><td>출고 주문의 품목별 수량</td></tr>
+      <tr><th rowspan="2" scope="rowgroup">재고</th><td><code>inventory</code></td><td>어느 칸에 어느 품목이 로트별로 몇 개 있는지</td></tr>
+      <tr><td><code>inventory_transaction</code></td><td>입고, 출고, 이동, 조정 이력</td></tr>
+      <tr><th scope="row">조회용 뷰</th><td><code>v_location_usage</code></td><td>칸별 남은 공간. 칸 부피에서 들어 있는 품목 부피를 뺀 값</td></tr>
+    </tbody>
+  </table>
+
+  <h2>어느 파일이 무엇을 정하나</h2>
+  <table>
+    <thead>
+      <tr><th>파일</th><th>하는 일</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>docker-compose.yml</code></td><td>컨테이너 세 개, 포트, 볼륨, 시작 순서를 정합니다. 위 그림 전체가 이 파일 하나입니다.</td></tr>
+      <tr><td><code>.env.example</code></td><td><code>.env</code>의 견본입니다. 복사해서 비밀번호를 채웁니다.</td></tr>
+      <tr><td><span class="tree">init/</span><code>01-wms-schema.sql</code></td><td><code>wms</code> 데이터베이스와 테이블을 만듭니다.</td></tr>
+      <tr><td><span class="tree">init/</span><code>02-wms-grant.sh</code></td><td>앱 계정이 <code>wms</code>를 쓸 수 있게 권한을 줍니다.</td></tr>
+      <tr><td><span class="tree">test/</span><code>wms-smoke.sql</code></td><td><code>wms</code>가 제대로 만들어졌는지 확인합니다.</td></tr>
+      <tr><td><span class="tree">inference/</span><code>app/main.py</code></td><td>사진 업로드를 받아 검사합니다. <code>POST /predict</code></td></tr>
+      <tr><td><span class="tree">inference/</span><code>app/model.py</code></td><td>추정값을 만듭니다. 모델이 생기면 이 파일만 바꿉니다.</td></tr>
+      <tr><td><code>inference/Dockerfile</code></td><td>inference 컨테이너의 이미지를 만드는 방법입니다.</td></tr>
+      <tr><td><code>server/Dockerfile</code></td><td>web 컨테이너의 이미지를 만드는 방법입니다.</td></tr>
+      <tr><td><span class="tree">server/</span><code>src/index.js</code></td><td>MySQL에 연결하고 서버를 시작합니다.</td></tr>
+      <tr><td><span class="tree">server/</span><code>src/app.js</code></td><td>API를 정의합니다. 지금은 <code>GET /api/health</code> 하나입니다.</td></tr>
+      <tr><td><span class="tree">server/</span><code>public/</code></td><td>대시보드와 Unity WebGL 빌드를 넣는 곳입니다.</td></tr>
+      <tr><td><span class="tree">server/</span><code>test/</code></td><td>서버 동작을 확인하는 테스트입니다.</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

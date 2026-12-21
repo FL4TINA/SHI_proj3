@@ -68,6 +68,7 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
 
 # ---------- OS ----------
 .DS_Store
@@ -79,3 +80,15 @@ Unity/SHI_Proj3/Data/
 
 # 합성 데이터셋 출력 (수 GB, git 제외)
 data/yard_synth_*/
+
+# ---------- 웹 (React) · 서버 (FastAPI) ----------
+node_modules/
+dist/
+.pytest_cache/
+*.db
+backend/models/*.keras
+backend/data/
+# Unity 웹 빌드를 직접 넣는 자리 (README만 올림)
+!frontend/public/unity/Build/
+frontend/public/unity/Build/*
+!frontend/public/unity/Build/README.md

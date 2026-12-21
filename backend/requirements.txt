@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+pymysql>=1.1
+cryptography>=42        # MySQL 8 기본 인증(caching_sha2_password)에 필요
+python-multipart>=0.0.9 # 이미지 업로드(multipart/form-data)
+pillow>=10
+numpy>=1.26
+# 비전 모델을 넣을 때 아래 줄의 # 를 지우고 다시 빌드: docker compose up -d --build
+# (학습 환경(Colab 등)과 같은 버전으로 맞추는 것이 가장 안전함)
+# tensorflow==2.21.*
