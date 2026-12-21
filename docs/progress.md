@@ -1,7 +1,7 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-16
+마지막 갱신: 2026-12-21
 
 **지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
 CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기준이고, 조선소 쪽 기준은 이 문서와 코드 안의 표(`ShipyardSiteLayout`, `SiteRoutes`, `Core/BlockCatalog`)다.
@@ -14,6 +14,21 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 ## 1. 가상 조선소 (지금 작업)
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+
+### AA — 마스터 명세서 2026-12-21판 · 생산 일정 v0.5 (2026-12-21)
+
+- 기준: 사용자가 준 「마스터 명세서」(2026-12-19, 12-20 · 12-21 고침) + 팀 `생산_일정_데이터_v0.5.xlsx` (블록 2,200개, 크기 코드 · 모양 열 없음, `length_m` · `breadth_m`)
+- **블록 카탈로그 v3.0** (`BlockCatalog`): 크기 코드 16종 · 모양 · 곡블록 · 세운 블록 없앰. 일정이 없을 때 뽑기 = L 8.3 ~ 24 (흔한 값 16) · B 5.2 ~ 20 (흔한 값 12.5) 삼각분포, B > L이면 다시, 0.1 m. 등급 = 바닥 180 · 300 m², 높이 = 등급별 2 ~ 3 · 3 ~ 4 · 4 ~ 5 m, 무게 = L × B × 0.64 t. 2만 개 뽑기: 작은 41 · 중간 51 · 큰 8 %, 평균 16.9 × 11.7 m, 폭 14 m 초과 20.7 % (명세 40.2 · 51.5 · 8.4 %, 17.0 × 11.8, 20.7 %)
+  - 겉모습만 RB 모델 중 밑면이 평평하고 세우지 않는 것(곡면 · 선수 · 선미 · 17 · 30 뺌, `VisualShapes`)에서 가로세로 비율이 가까운 3개 중 블록 번호로 하나 → L × B × 높이로 늘임. 계산에는 안 씀
+- **일정 v0.5**: 변환기 `tools/schedule/xlsx_to_plan.py`가 `length_m` · `breadth_m`을 읽음 (v0.3도 읽힘) → `StreamingAssets/shipyard/site_plan_v0.5.json`, 장면 `planFile`. 일정의 L · B · 높이 · 무게 그대로 (`BlockCatalog.FromSchedule`). 옛 크기 코드만 있는 계획은 더 안 읽음 (규칙으로 뽑음)
+- **야적장 (7장)**: 동2 · 임시 통로 20 → 22 m (`ShipyardSiteLayout.E2TAisleWidth`, E2 서쪽 통로 x 238 → 239). 둘 수 있는 폭 = 서 · 동1 14 m, 동2 · 임시 20 m (`YardMaxBlockWidth`, `ShipyardSim.FitsYardWidth`로 칸 · 면적 배치 모두). 칸 = 25 × 15 · 25 × 21 m → **칸 43개 (서 21 · 동1 10 · 동2 8 · 임시 4, 예전 14 · 10 · 12 · 4)**. 동2는 폭 100 m에 통로 22 m 두 줄 + 21 m 칸 2열만 들어감 → 폭 14 m 초과 블록(21 %)의 정규 자리가 8칸뿐. 팀에 알릴 것
+- **받침 (8장)**: 밑면 평평 → 가장자리 0.7 m 안쪽 3 m 격자, 바닥 300 m² 미만 반목 · 이상 지그, 잭 · 서포트 안 씀 (`SiteSupports`, 규칙 이름 `unity_v3 …`). 트랜스포터 자리(가운데 ± 3.4 m)는 그대로 비움
+- 반출 여유 `shipOutMargin` 2400 → 7200 s (5장 확정 2시간). 핀 지그 칸은 곡블록이 없어 아무 블록이나 받음
+- HUD 블록 패널: 크기 코드 → 크기 등급 + 「폭 14 m 초과 (동쪽 2 · 임시만)」
+- 다시 구움: Bake Scene → Put Blocks In Stockyard → Place Showcase → Fleet Place In Shipyard Site → Drone 3 Place
+- 확인 (3600배): 실험 1 18.5일 = 조립 시작 67 · 야적장 26 (서 12 · 동1 6 · 동2 1) · 반출 9 · 지연 3 · 겹침 0 · fps 125, 서 · 동1에 폭 14 m 초과 블록 없음. 실험 4 14일 = 야적장 20 · 반출 5 · 지연 3 · 겹침 0. 지연 3개(평균 약 17.5시간)는 처음 14일 비로 야외 48시간 정지 때문으로 봄 (일정상 반출 전 여유는 1일 이상)
+- 명세의 「코드 반영 전」 중 도장 셀 13 · 면적 배치 · 막힘 · 실험 4가지 · 벌점 · 폭 넓은 블록 혼자 통행은 W · V에서 이미 넣음
+- 유니티 MCP: 이 PC는 프로그램이 관리자 권한으로 떠서 유니티 「Administrator Privileges Detected」에서 Ignore Warning을 눌러야 함. MCP 서버는 `uvx --from "mcpforunityserver==10.3.0" mcp-for-unity --transport http --http-url http://localhost:8080 --project-scoped-tools`로 켜고 유니티 MCP 창(Ctrl+Shift+M)에서 Connect
 
 ### Z — 실험 이름 · 설명 툴팁 · 중간 시점 시작 · 웹 HUD 수정 (2026-12-16 저녁)
 
