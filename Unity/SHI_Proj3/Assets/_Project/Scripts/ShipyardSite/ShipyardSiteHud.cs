@@ -325,9 +325,13 @@ public class ShipyardSiteHud : MonoBehaviour
         {
             // 1인칭에서는 공정 이름표가 벽·지붕 너머로 비쳐 헷갈리므로 안 그린다 (오른쪽 패널이 지금 공정을 알려 줌)
             Vector3 top = s.Center + Vector3.up * (s.Height + 10f);
-            if (!IsFirstPerson) Tag(top, $"{s.No}  {s.Name}", label, 2000f);
-            if (!IsFirstPerson && s.Role == SiteRole.Yard)   // 야적장 가로 × 세로 · 넓이 (2026-12-14 사용자 요청)
-                Tag(s.Center + Vector3.up * (s.Height + 3f), $"가로 {s.Area.width:0} m × 세로 {s.Area.height:0} m · {s.Area.width * s.Area.height:N0} m²", subLabel, 2000f);
+            if (!IsFirstPerson)
+            {
+                // 2026-12-21 사용자 요청: 이름과 가로 × 세로 · 넓이가 위에서 보면 겹쳐서, 넓이 줄은 화면에서 이름 바로 아래에 붙임
+                float h = Tag(top, $"{s.No}  {s.Name}", label, 2000f);
+                if (s.Role == SiteRole.Yard && h > 0f)   // 야적장 가로 × 세로 · 넓이 (2026-12-14 사용자 요청)
+                    Tag(top, $"가로 {s.Area.width:0} m × 세로 {s.Area.height:0} m · {s.Area.width * s.Area.height:N0} m²", subLabel, 2000f, h / 2f + 2f);
+            }
             foreach (var sub in s.SubAreas)
                 Tag(new Vector3(sub.At.x, 4f, sub.At.y), sub.Name, subLabel, subLabelDistance);
         }
@@ -344,15 +348,18 @@ public class ShipyardSiteHud : MonoBehaviour
     }
 
     /// <summary>월드 점을 화면에 투영해 이름표를 그린다. 카메라 뒤이거나 maxDistance보다 멀면 안 그림</summary>
-    void Tag(Vector3 world, string text, GUIStyle style, float maxDistance)
+    /// <summary>world 자리에 이름표 (dy: 화면에서 아래로 더 내림, px, 위 끝 기준). 그린 높이를 돌려줌 (안 그렸으면 0)</summary>
+    float Tag(Vector3 world, string text, GUIStyle style, float maxDistance, float dy = 0f)
     {
         Vector3 p = cam.WorldToScreenPoint(world);
-        if (p.z <= 0f || p.z > maxDistance) return;
+        if (p.z <= 0f || p.z > maxDistance) return 0f;
         Vector2 size = style.CalcSize(new GUIContent(text));
         // 화면 좌표는 아래가 0, GUI 좌표는 위가 0
-        var r = new Rect(p.x - size.x / 2, Screen.height - p.y - size.y / 2, size.x, size.y);
-        if (r.xMax < 0 || r.x > Screen.width || r.yMax < 0 || r.y > Screen.height) return;
+        float y = dy > 0f ? Screen.height - p.y + dy : Screen.height - p.y - size.y / 2;
+        var r = new Rect(p.x - size.x / 2, y, size.x, size.y);
+        if (r.xMax < 0 || r.x > Screen.width || r.yMax < 0 || r.y > Screen.height) return 0f;
         GUI.Label(r, text, style);
+        return size.y;
     }
 
     // ───────────────────────── 블록 클릭 (2026-12-15) ─────────────────────────
@@ -412,7 +419,6 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.EndHorizontal();
         // 마스터 명세 2026-12-21판: 크기 코드 · 모양 없음 (모두 밑면이 평평한 직육면체). 등급 = 바닥 넓이 180 · 300 m² 기준
         GUILayout.Label($"크기 등급  <b>{SizeClassText(b)} 블록</b>{(BlockCatalog.FitsNarrowYard(Mathf.Min(b.LengthM, b.WidthM)) ? "" : " · 폭 14 m 초과 (동쪽 2 · 임시만)")}", body);
-        GUILayout.Label($"겉모습 모델  {b.ShapeName}", small);
         GUILayout.Space(4);
         GUILayout.Label($"길이 × 폭  <b>{b.LengthM:0.#} × {b.WidthM:0.#} m</b>  (바닥 {b.LengthM * b.WidthM:0} m²)", body);
         GUILayout.Label($"높이  <b>{b.HeightM:0.0} m</b>", body);

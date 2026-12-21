@@ -287,6 +287,7 @@ public static class SiteRoutes
 
         // 6) 야적장 (도장 앞마당 동쪽 끝 = 동쪽 야적장 2 서쪽 통로에 잇는 점을 먼저 만듦)
         RoadNode("PA_E", ShipyardSiteLayout.E2AisleX, ShipyardSiteLayout.PaintApronZ);
+        RoadNode("E2_GE", ShipyardSiteLayout.E2EastAisleX, ShipyardSiteLayout.E2MidLaneZ);   // 동쪽 야적장 2 가운데 통로 → 동쪽 끝 도로 (2026-12-21)
         foreach (var s in ShipyardSiteLayout.Stations)
             if (s.Role == SiteRole.Yard) Yard(s);
 
@@ -425,7 +426,11 @@ public static class SiteRoutes
             for (int l = 0; l < laneZ.Count; l++)
             {
                 string n = $"{pre}_V{tag}{l}";
-                g.Node(n, vx, laneZ[l]); laneNodes[l].Add((vx, n)); chain.Add(n);
+                // 그 자리에 이미 길 노드가 있으면(예: 동쪽 야적장 2 동쪽 출입구 E2_GE) 그것을 씀
+                var here = new Vector2(vx, laneZ[l]);
+                string same = roadNodes.Find(rn => (g.Pos[rn] - here).sqrMagnitude < 0.01f);
+                if (same != null) n = same; else g.Node(n, vx, laneZ[l]);
+                laneNodes[l].Add((vx, n)); chain.Add(n);
                 if (tag == "W" && !float.IsNaN(s.YardWestRoadX))   // 줄 통로 서쪽 끝 → 세로 도로 (출입구)
                 {
                     RoadNode($"{pre}_G{l}", s.YardWestRoadX, laneZ[l]);

@@ -63,6 +63,7 @@ public class SiteBlock
         var m = Object.Instantiate(model, size);
 #endif
         m.name = model.name;
+        m.SetActive(true);   // 직육면체 틀(ShipyardSim.BoxModel)은 꺼 둔 채로 복제됨
         m.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f) * Lie(pick.Shape.Id));   // 모델 길이 x → 90° 돌려 z로
 
         // 눕힌 자세의 원래 크기 (블록 로컬 축 기준) → 배율: 폭 B → x, 높이 h → y, 길이 L → z

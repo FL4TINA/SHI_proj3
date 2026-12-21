@@ -137,7 +137,14 @@ public static class ShipyardSiteLayout
     /// 문 앞마당 (2026-12-15): 도로를 지우고 남은, 트랜스포터만 다니는 콘크리트 바닥 (도로 표시 없음).
     /// 선행탑재 공정장 동문 앞(큰길 ↔ 반입·반출대 ↔ 서쪽 야적장 동쪽 통로), 도장 공장 남문 앞(동쪽 야적장 2 서쪽 통로 ↔ 셀 4개)
     /// </summary>
-    public static readonly Rect[] Aprons = { R(-166f, MainZ + RoadWidth / 2f, -140f, 268f), R(100f, 272f, 228f, 292f) };
+    public static readonly Rect[] Aprons = { R(-166f, MainZ + RoadWidth / 2f, -140f, 268f), R(100f, 272f, 228f, 292f), E2EastGate };
+    /// <summary>
+    /// 동쪽 야적장 2 가운데 가로 통로(z 271, 명세 7장)의 동쪽 출입구 (2026-12-21 사용자 요청: 자전거·오토바이 주차장이 막고 있던 곳을 뚫음).
+    /// 야적장 동쪽 울타리(x 328)에서 동쪽 끝 도로 가장자리(x 353)까지 콘크리트, 폭 = 통로 폭 22 m. 주차장은 그 남 · 북 두 칸으로 나눔
+    /// </summary>
+    public const float E2MidLaneZ = 271f;
+    public static Rect E2EastGate => R(328f, E2MidLaneZ - E2TAisleWidth / 2f, EastX - RoadWidth / 2f, E2MidLaneZ + E2TAisleWidth / 2f);
+    public static float E2EastAisleX => 328f - E2TAisleWidth / 2f;   // 동쪽 야적장 2 동쪽 세로 통로
     public const float PeApronX = -144f, PaintApronZ = 282f;
     /// <summary>블록 사이 이격 m (2026-12-15 팀 답: 최소 1 m). 칸 = 그 야적장에 두는 가장 큰 블록 + 사방 절반. 울타리와도 이만큼 떨어지고, 공장 건물 벽에만 붙인다</summary>
     public const float BlockGap = 1f;
@@ -165,7 +172,7 @@ public static class ShipyardSiteLayout
     public const float E2TAisleWidth = 22f;
     public static float E2AisleX => 228f + E2TAisleWidth / 2f;   // 동쪽 야적장 2 통로 폭의 절반   // 동쪽 야적장 2 서쪽 세로 통로 (조립 공장 동문 반출대 · 도장 앞마당이 여기에 이어짐)
     /// <summary>앞마당 안 길 (길 찾기에만 씀, 그리지 않음). 도로와 같이 왕복 2차로</summary>
-    public static readonly SiteRoad[] ApronLanes = { new(false, PeApronX, MainZ, 262f, 8f), new(true, PaintApronZ, 100f, E2AisleX, 8f) };
+    public static readonly SiteRoad[] ApronLanes = { new(false, PeApronX, MainZ, 262f, 8f), new(true, PaintApronZ, 100f, E2AisleX, 8f), new(true, E2MidLaneZ, E2EastAisleX, EastX, 8f) };
     public static SiteRoad[] DriveLanes => System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(Roads, ApronLanes));
 
     /// <summary>차선 구분선을 그리는 도로 (그림의 도크 양옆 점선)</summary>
@@ -179,7 +186,8 @@ public static class ShipyardSiteLayout
 
     public static readonly Rect[] BikeParking =
     {
-        R(-280f, 166f, -166f, 188f), R(-28f, 166f, 228f, 192f), R(334f, 166f, 352f, 376f),
+        R(-280f, 166f, -166f, 188f), R(-28f, 166f, 228f, 192f),
+        R(334f, 166f, 352f, E2MidLaneZ - E2TAisleWidth / 2f), R(334f, E2MidLaneZ + E2TAisleWidth / 2f, 352f, 376f),   // 동쪽 야적장 2 옆: 가운데 통로 출입구 자리를 비우고 두 칸 (2026-12-21)
     };
 
     public static readonly SiteFacility[] Facilities =

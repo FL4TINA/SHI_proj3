@@ -12,7 +12,7 @@ using System.Linq;
 ///   중량 = L × B × 0.64 t
 ///   둘 수 있는 야적장: 폭 14 m 이하 전부, 14 m 초과 동쪽 2 · 임시
 /// 생산 일정 데이터가 있으면 그 값을 그대로 쓰고, 이 뽑기는 일정이 없을 때(옛 mock · 처음 적치장 채우기)만 쓴다.
-/// Blender 모델(RB 30종 · 옛 14종)은 겉모습으로만 쓴다: 밑면이 평평하고 세우지 않는 모양 중 가로세로 비율이 가까운 것을 골라 L × B × 높이로 늘인다 (VisualShapes).
+/// 화면의 블록도 직육면체 하나 (L × B × 높이, BlockCatalog.Box). Blender 모델(RB 30종 · 옛 14종)은 블록 견본 전시에만 쓴다.
 /// </summary>
 public static class BlockCatalog
 {
@@ -123,13 +123,11 @@ public static class BlockCatalog
     /// </summary>
     public static readonly Shape[] VisualShapes = Rb.Where(s => !s.Curved && !s.Standing && s.Id != 17 && s.Id != 30).ToArray();
 
-    /// <summary>바닥 크기에 맞는 겉모습 모양: 가로세로 비율이 가까운 3개 중 key(블록 번호)로 하나 (같은 블록은 늘 같은 모양)</summary>
-    public static Shape VisualFor(float L, float B, int key)
-    {
-        double r = Math.Log(Math.Max(L, B) / Math.Max(0.1, Math.Min(L, B)));
-        var near = VisualShapes.OrderBy(s => Math.Abs(Math.Log(s.L0 / s.B0) - r)).ThenBy(s => s.Id).Take(3).ToArray();
-        return near[(int)((uint)key % (uint)near.Length)];
-    }
+    /// <summary>직육면체 블록 (명세 6 · 8장: 모든 블록이 밑면이 평평한 직육면체). 모양 번호 0, 화면 모델은 ShipyardSim.BoxModel</summary>
+    public static readonly Shape Box = new() { Id = 0, Name = "직육면체", Codes = new string[0] };
+
+    /// <summary>블록 겉모습: 늘 직육면체 (L · B · key는 예전 호출과 맞추려고 남김)</summary>
+    public static Shape VisualFor(float L, float B, int key) => Box;
 
     /// <summary>
     /// 크기 등급 (명세 6장 확정): 바닥 넓이 180 m² 이하 작은(0), 300 m² 이하 중간(1), 그보다 크면 큰(2).
@@ -144,7 +142,7 @@ public static class BlockCatalog
     /// <summary>생산 일정 size_class S · M · L → 0 · 1 · 2 (모르면 −1)</summary>
     public static int SizeClassOf(string sml) => sml switch { "S" => 0, "M" => 1, "L" => 2, _ => -1 };
 
-    public static Shape ShapeOf(int id) => Shapes.FirstOrDefault(s => s.Id == id) ?? VisualShapes[0];
+    public static Shape ShapeOf(int id) => id == 0 ? Box : Shapes.FirstOrDefault(s => s.Id == id) ?? Box;
     public static float MaxLength => LMax;
     public static float MaxWidth => BMax;
     /// <summary>폭 b 블록을 둘 수 있는 야적장인가 (명세 7장: 14 m 초과는 동쪽 2 · 임시만)</summary>

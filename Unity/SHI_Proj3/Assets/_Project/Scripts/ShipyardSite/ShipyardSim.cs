@@ -396,6 +396,39 @@ public class ShipyardSim : MonoBehaviour
     }
 
     /// <summary>모양 번호 → Blender 모델: 1 ~ 30 = RB01_…, 101 ~ 114 = 옛 블록 Blk_01_…</summary>
+    GameObject boxModel;
+    /// <summary>
+    /// 직육면체 블록 틀 (마스터 명세 6 · 8장: 모든 블록이 밑면이 평평한 직육면체): 1 × 1 × 1 m 상자 하나, 도장 재질(이름에 Paint)은 RB 모델의 것을 빌려 씀 → SetPaint가 강재색 → 도장색으로 칠함.
+    /// SiteBlock.Create가 L × 높이 × B로 늘림. 꺼 둔 채로 두고 복제할 때 켬
+    /// </summary>
+    GameObject BoxModel()
+    {
+        if (boxModel != null) return boxModel;
+        boxModel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        boxModel.name = "BlockBox";
+        Destroy(boxModel.GetComponent<Collider>());
+        boxModel.SetActive(false);
+        boxModel.transform.SetParent(transform, false);
+        Material paint = null;
+        if (blockModels != null)
+            foreach (var m in blockModels)
+            {
+                if (m == null || paint != null) continue;
+                foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+                    foreach (var mat in r.sharedMaterials)
+                        if (paint == null && mat != null && mat.name.Contains("Paint")) paint = mat;
+            }
+        var mr = boxModel.GetComponent<MeshRenderer>();
+        if (paint != null) mr.sharedMaterial = new Material(paint) { name = "Block_Paint" };
+        else
+        {
+            var mat = new Material(mr.sharedMaterial) { name = "Block_Paint" };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.62f, 0.28f, 0.22f));
+            mr.sharedMaterial = mat;
+        }
+        return boxModel;
+    }
+
     GameObject ModelOf(int shapeId)
     {
         string prefix = shapeId > 100 ? $"Blk_{shapeId - 100:00}_" : $"RB{shapeId:00}_";
@@ -460,7 +493,7 @@ public class ShipyardSim : MonoBehaviour
     SiteBlock NewBlock(SiteStand at, SitePlanBlockDto pb, BlockCatalog.Pick p)
     {
         string id = pb != null && !string.IsNullOrEmpty(pb.block_id) ? pb.block_id : $"B-{nextId++:000}";
-        var b = SiteBlock.Create(rig.Dynamic, id, ModelOf(p.Shape.Id) ?? blockModels[0], p);
+        var b = SiteBlock.Create(rig.Dynamic, id, p.Shape.Id == 0 ? BoxModel() : ModelOf(p.Shape.Id) ?? BoxModel(), p);
         if (pb != null)
         {
             b.Due = pb.ship_out_min * 60f;
