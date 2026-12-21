@@ -1,3 +1,10 @@
 .env
 node_modules/
+dist/
 __pycache__/
+.pytest_cache/
+*.db
+backend/models/*.keras
+backend/data/
+frontend/public/unity/Build/*
+!frontend/public/unity/Build/README.md

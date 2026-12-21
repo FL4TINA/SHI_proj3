@@ -1,54 +1,66 @@
+# 테트리스(SHI_DT_3rd_Project) — 웹 백엔드 + DB
+# 포트는 127.0.0.1에만 열어 이 컴퓨터에서만 접속됨 (Docker가 방화벽을 우회해 밖으로 여는 것을 막음)
+#   docker compose up -d --build              → db(MySQL) + backend(FastAPI)
+#   docker compose --profile web up -d --build → 위 + 대시보드 빌드본(nginx, :8080)
+# 값은 .env 파일로 바꿀 수 있음 (.env.example 참고). .env가 없으면 아래 기본값을 씀.
+
 services:
-  mysql:
+  db:
     image: mysql:8.4
+    container_name: tetris-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env에 MYSQL_ROOT_PASSWORD를 설정하세요}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:?.env에 MYSQL_DATABASE를 설정하세요}
-      MYSQL_USER: ${MYSQL_USER:?.env에 MYSQL_USER를 설정하세요}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?.env에 MYSQL_PASSWORD를 설정하세요}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-simulator}
+      MYSQL_USER: ${MYSQL_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tetris_pw}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_pw}
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     ports:
-      # 127.0.0.1을 빼면 Docker가 방화벽을 우회해 DB를 인터넷에 연다.
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
-      - mysql_data:/var/lib/mysql
-      - ./init:/docker-entrypoint-initdb.d:ro
+      - db_data:/var/lib/mysql
     healthcheck:
-      # 초기화 중에는 TCP가 닫혀 있어서, 초기화가 끝나야 통과한다.
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
-      interval: 10s
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 10
-      start_period: 30s
+      retries: 30
+      start_period: 20s
 
-  web:
-    build: ./server
+  backend:
+    build: ./backend
+    container_name: tetris-backend
     restart: unless-stopped
-    depends_on:
-      mysql:
-        condition: service_healthy
     environment:
-      DB_HOST: mysql
-      MYSQL_PORT: "3306"
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-tetris_pw}@db:3306/${MYSQL_DATABASE:-simulator}?charset=utf8mb4
+      MODEL_PATH: /app/models/${MODEL_FILE:-vision_model.keras}
+      IMAGE_DIR: /data/images
+      SAVE_IMAGES: ${SAVE_IMAGES:-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080}
+      TZ: Asia/Seoul
     ports:
-      # 기본은 이 컴퓨터 전용. 배포 서버의 .env에서만 WEB_BIND=0.0.0.0으로 연다.
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      # 학습한 Keras 모델(.keras)을 backend/models/ 에 넣으면 재시작 시 자동으로 읽음
+      - ./backend/models:/app/models:ro
+      - images:/data/images
+    depends_on:
+      db:
+        condition: service_healthy
 
-  inference:
-    build: ./inference
+  # 선택: 발표·시연용으로 대시보드 빌드본을 nginx로 띄움 (개발 중에는 npm run dev 사용)
+  frontend:
+    profiles: ["web"]
+    build: ./frontend
+    container_name: tetris-frontend
     restart: unless-stopped
     ports:
-      # 개발 중 /docs 확인용. 다른 컨테이너는 http://inference:8000 으로 접속한다.
-      - "127.0.0.1:${INFERENCE_PORT:-8000}:8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
 
 volumes:
-  mysql_data:
+  db_data:
+  images:
