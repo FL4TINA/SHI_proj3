@@ -5,8 +5,8 @@
 ```
 브라우저 ─ 웹 대시보드 (Vite + React)          frontend/
    ├─ Unity 시뮬레이터 (Unity Web Player)       frontend/public/unity/Build/  ← WebGL 빌드
-   │    ├─ 드론뷰 카메라 ── 드론뷰 이미지 ──▶   unity/Scripts/DroneCapture.cs
-   │    ├─ 배치 알고리즘(C#) ◀── 후보 자리 추천  unity/Scripts/TetrisApiClient.cs
+   │    ├─ 드론뷰 카메라 ── 드론뷰 이미지 ──▶   (다음 단계)
+   │    ├─ 배치 알고리즘(C#) ◀── 후보 자리 추천  (다음 단계)
    │    └─ 시뮬레이션 결과 ── 배치 결과·지표 ──▶
    └─ 대시보드 화면: Unity 시뮬레이터 / 배치 결과 / 지표
 
@@ -75,24 +75,22 @@ python tools/seed_demo.py       # [데모] 실험 4개를 API로 넣음 (무작�
 
 ## 3. Unity 연결
 
-1. `unity/Scripts/` 의 파일 5개를 Unity 프로젝트 `Assets/Scripts/Api/` 등에 복사
-2. 씬에 빈 GameObject → `TetrisApiClient` 붙이기 (`apiBaseUrl = http://localhost:8000`)
-3. 드론뷰 카메라: Projection **Orthographic**, Rotation **(90, 0, 0)** → `DroneCapture` 붙이기
-4. 후보 표시용 빈 GameObject → `CandidateMarkers`
-5. 흐름은 `TetrisSimBridgeExample.cs` 참고 — 팀 시뮬레이터의 해당 지점에서 같은 순서로 호출
+Unity 프로젝트는 `Unity/SHI_Proj3/`, 연결 코드는 그 안의 `Assets/_Project/Scripts/Api/` 에 있습니다. **장면에 붙일 것은 없습니다.** `ShipyardApiBridge` 가 실행 때 스스로 생겨 `ShipyardSim` 을 따라다니며 보냅니다.
 
-```
-시뮬레이션 시작   CreateRun
-블록 도착        CapturePng → Predict → markers.Show → (배치 알고리즘) → PostPlacements
-블록 반출        PostDepartures
-하루 끝          PostMetrics   (벌점은 Unity에서 계산해서 보냄)
-시뮬레이션 끝     FinishRun
-```
+| 언제 | 보내는 것 |
+|---|---|
+| 시뮬레이션 시작 (규칙을 바꿔 다시 시작할 때도) | `POST /api/runs` |
+| 블록이 적치장 자리에 놓임 / 나감 | `placements` / `departures` |
+| 5초마다, 하루가 끝날 때 | `metrics` (벌점 · 거리 · 다시 옮김은 그날 늘어난 만큼) |
+| 다시 시작 | `finish` (탭을 그냥 닫으면 `running` 으로 남음) |
 
-**WebGL로 대시보드에 넣기**
-- Player Settings → Publishing Settings → Compression Format: **Disabled** (`npm run dev` 용). Gzip/Brotli 빌드는 nginx 빌드본(:8080)에서만 열림 → `frontend/.env` 에 `VITE_UNITY_COMPRESSION_EXT=.gz`
-- 빌드 결과의 `Build/` 안 파일 4개를 `frontend/public/unity/Build/` 에 복사
-- 파일 이름이 `Build.*` 가 아니면 `frontend/.env` 의 `VITE_UNITY_BUILD_NAME` 수정
+- 웹 빌드는 페이지와 같은 주소의 `/api` 로 보냅니다. 서버가 없는 페이지에서는 기록만 멈추고 시뮬레이션은 계속됩니다.
+- Unity 에디터에서는 보내지 않습니다. 메뉴 `SHI ▸ Web ▸ 에디터 실행도 서버에 기록` 을 켜면 `http://localhost:8000` 으로 보냅니다.
+- 아직 안 된 것: 드론뷰 이미지 전송(`/api/predict`)과 후보 자리 표시. `DroneCapture`, `CandidateMarkers` 만 준비되어 있습니다.
+
+**웹 화면이 Unity 빌드를 찾는 순서**
+1. `frontend/public/unity/Build/` 에 넣은 빌드
+2. `VITE_UNITY_PAGE_URL` 의 빌드 (기본값: 팀 데모 https://fl4tina.github.io/SHI_proj3-demo/shipyard/). 새 빌드를 데모에 올리면 이 사이트에도 바로 바뀝니다.
 
 ## 4. API 요약
 
@@ -115,7 +113,22 @@ Unity `JsonUtility` 에 맞춰, 묶음은 `{items:[...]}` 이고 `prediction_id:
 
 **DB 테이블** (`backend/app/models.py`, 서버가 시작할 때 자동 생성): `simulation_runs`, `predictions`, `placements`, `daily_metrics`
 
-## 5. 테스트
+## 5. 배포
+
+`main` 또는 `feat/unity-web-deploy` 에 push하면 GitHub Actions(`.github/workflows/web.yml`)가 검사 → 이미지 만들기 → 서버 교체까지 합니다. 서버를 등록하기 전에는 검사만 합니다.
+
+**처음 한 번**
+1. Ubuntu 서버를 만든다 (메모리 2 GB 이상, x86). 방화벽은 22(SSH)와 80(HTTP)만 연다. 고정 IP를 붙인다.
+2. 배포용 SSH 키를 만들고 공개 키를 서버의 `~/.ssh/authorized_keys` 에 추가한다.
+3. 서버에서 `deploy/setup-server.sh` 를 실행한다. DB 비밀번호는 서버의 `/opt/tetris/.env` 에 자동으로 만들어진다.
+4. GitHub 저장소 Settings ▸ Secrets and variables ▸ Actions 에 등록한다.
+   - Variables: `DEPLOY_HOST` = 서버 IP, `DEPLOY_USER` = 접속 계정 (비우면 `ubuntu`)
+   - Secrets: `DEPLOY_SSH_KEY` = 배포용 개인 키 전체
+5. Actions ▸ web ▸ 마지막 실행 ▸ Re-run all jobs. 끝나면 `http://서버IP/` 로 접속한다.
+
+밖으로는 80번만 열리고 MySQL · FastAPI는 서버 안에서만 접속됩니다. 공개 주소에서는 삭제와 모델 다시 읽기를 막아 두었습니다. 로그인은 없어서 주소를 아는 사람이 시뮬레이션을 열면 그 결과도 DB에 쌓입니다.
+
+## 6. 테스트
 
 ```bash
 cd backend
@@ -131,5 +144,6 @@ pytest -q          # SQLite로 API 전체 흐름 확인
 docker-compose.yml   .env.example
 backend/   Dockerfile  requirements.txt  app/(main, db, models, schemas, vision, candidates, routers/)  models/  tools/  tests/
 frontend/  Dockerfile  nginx.conf  vite.config.js  src/(App, api, components/)  public/unity/Build/
-unity/Scripts/  TetrisApiClient.cs  TetrisApiModels.cs  DroneCapture.cs  CandidateMarkers.cs  TetrisSimBridgeExample.cs
+Unity/SHI_Proj3/Assets/_Project/Scripts/Api/   ShipyardApiBridge.cs(전송)  TetrisApiClient.cs  TetrisApiModels.cs  Plugins/ShipyardWeb.jslib
+deploy/    compose.yml(서버용)  setup-server.sh        .github/workflows/web.yml
 ```

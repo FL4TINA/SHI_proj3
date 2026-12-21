@@ -1,0 +1,80 @@
+# 웹(React) · 서버(FastAPI) · DB(MySQL): 검사 → 이미지 만들기 → 서버에 배포
+#  - 검사는 push · PR마다 돈다
+#  - 배포는 아래 두 가지가 있을 때만 돈다 (없으면 건너뜀, README 「배포」 참고)
+#      Variables: DEPLOY_HOST (서버 IP) · DEPLOY_USER (접속 계정, 비우면 ubuntu)
+#      Secrets:   DEPLOY_SSH_KEY (서버 접속용 개인 키)
+name: web
+
+on:
+  push:
+    branches: [main, feat/unity-web-deploy]
+    paths: ["backend/**", "frontend/**", "deploy/**", "docker-compose.yml", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["backend/**", "frontend/**", "deploy/**", "docker-compose.yml", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 서버 테스트
+        working-directory: backend
+        run: |
+          pip install -q -r requirements.txt pytest httpx
+          pytest -q
+      - name: 전체를 Docker로 띄워 확인 (화면 → API → MySQL)
+        run: |
+          docker compose --profile web up -d --build --wait --wait-timeout 180
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS -X POST http://localhost:8080/api/runs -H 'Content-Type: application/json' \
+            -d '{"name":"CI 확인","placement_mode":"grid","rule":"baseline"}'
+          curl -fsS http://localhost:8080/api/runs | grep -q 'CI 확인'
+      - name: 실패하면 로그 보기
+        if: failure()
+        run: docker compose --profile web logs --tail 100
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && vars.DEPLOY_HOST != '' && (github.ref_name == 'main' || github.ref_name == 'feat/unity-web-deploy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: deploy
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.sha }}
+      HOST: ${{ vars.DEPLOY_USER || 'ubuntu' }}@${{ vars.DEPLOY_HOST }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: 이미지를 만들어 GitHub 저장소(GHCR)에 올리기
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for app in backend frontend; do
+            docker build -t "$IMAGE-$app:$TAG" "$app"
+            docker push -q "$IMAGE-$app:$TAG"
+          done
+      - name: 서버에서 새 이미지로 바꾸기
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          OPT="-i $HOME/.ssh/id -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
+          scp $OPT deploy/compose.yml "$HOST:/opt/tetris/compose.yml"
+          echo "$GH_TOKEN" | ssh $OPT "$HOST" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh $OPT "$HOST" "cd /opt/tetris && export IMAGE='$IMAGE' TAG='$TAG' && docker compose pull -q backend frontend && docker compose up -d --wait --wait-timeout 180 && docker logout ghcr.io && docker image prune -af"
+      - name: 배포된 주소 확인
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "http://${{ vars.DEPLOY_HOST }}/api/health"
