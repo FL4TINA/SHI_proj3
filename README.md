@@ -113,20 +113,40 @@ Unity `JsonUtility` 에 맞춰, 묶음은 `{items:[...]}` 이고 `prediction_id:
 
 **DB 테이블** (`backend/app/models.py`, 서버가 시작할 때 자동 생성): `simulation_runs`, `predictions`, `placements`, `daily_metrics`
 
-## 5. 배포
+## 5. 배포 (웹은 Vercel, 서버와 DB는 내 PC)
 
-`main` 또는 `feat/unity-web-deploy` 에 push하면 GitHub Actions(`.github/workflows/web.yml`)가 검사 → 이미지 만들기 → 서버 교체까지 합니다. 서버를 등록하기 전에는 검사만 합니다.
+```
+브라우저 ─▶ Vercel (React 화면) ─ /api/* ─▶ Tailscale Funnel ─▶ 내 PC Docker: nginx(8080) ─▶ FastAPI ─▶ MySQL
+         └▶ GitHub Pages (Unity 웹 빌드)
+```
 
-**처음 한 번**
-1. Ubuntu 서버를 만든다 (메모리 2 GB 이상, x86). 방화벽은 22(SSH)와 80(HTTP)만 연다. 고정 IP를 붙인다.
-2. 배포용 SSH 키를 만들고 공개 키를 서버의 `~/.ssh/authorized_keys` 에 추가한다.
-3. 서버에서 `deploy/setup-server.sh` 를 실행한다. DB 비밀번호는 서버의 `/opt/tetris/.env` 에 자동으로 만들어진다.
-4. GitHub 저장소 Settings ▸ Secrets and variables ▸ Actions 에 등록한다.
-   - Variables: `DEPLOY_HOST` = 서버 IP, `DEPLOY_USER` = 접속 계정 (비우면 `ubuntu`)
-   - Secrets: `DEPLOY_SSH_KEY` = 배포용 개인 키 전체
-5. Actions ▸ web ▸ 마지막 실행 ▸ Re-run all jobs. 끝나면 `http://서버IP/` 로 접속한다.
+**1) PC에서 서버 열기**
 
-밖으로는 80번만 열리고 MySQL · FastAPI는 서버 안에서만 접속됩니다. 공개 주소에서는 삭제와 모델 다시 읽기를 막아 두었습니다. 로그인은 없어서 주소를 아는 사람이 시뮬레이션을 열면 그 결과도 DB에 쌓입니다.
+```powershell
+docker compose --profile web up -d --build --wait
+tailscale funnel --bg 8080      # 나온 https://….ts.net 주소가 PC의 고정 주소
+```
+
+**2) 주소 적기**: `frontend/vercel.json` 의 `CHANGE-ME.ts.net` 을 위 주소로 바꾸고 커밋한다. 안 바꾸면 Vercel 빌드가 일부러 실패한다.
+
+**3) 웹 올리기**
+
+```powershell
+cd frontend
+npx vercel --prod
+```
+
+**4) 자동 배포 (선택)**: 저장소 Settings ▸ Secrets and variables ▸ Actions 에 등록하면 push할 때마다 검사 후 Vercel에 올린다.
+- Variables: `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (3번을 하면 생기는 `frontend/.vercel/project.json` 의 `orgId`, `projectId`)
+- Secrets: `VERCEL_TOKEN` (Vercel ▸ Account Settings ▸ Tokens)
+- Vercel 무료(Hobby) 요금제는 비공개 저장소에서 Vercel 계정 주인이 쓴 커밋만 배포할 수 있다.
+
+**서버 코드를 바꿨을 때**: PC에서 `git pull` 후 `docker compose --profile web up -d --build --wait`
+
+**알아둘 것**
+- PC가 꺼지거나 절전에 들어가면 화면과 Unity는 뜨지만 데이터는 안 나온다.
+- 밖에서 닿는 것은 8080(nginx)뿐이고, 삭제와 모델 다시 읽기는 막혀 있다. 로그인은 없어서 주소를 아는 사람이 시뮬레이션을 열면 그 결과도 DB에 쌓인다.
+- 외부 공개 끄기: `tailscale funnel --https=443 off`
 
 ## 6. 테스트
 
@@ -145,5 +165,5 @@ docker-compose.yml   .env.example
 backend/   Dockerfile  requirements.txt  app/(main, db, models, schemas, vision, candidates, routers/)  models/  tools/  tests/
 frontend/  Dockerfile  nginx.conf  vite.config.js  src/(App, api, components/)  public/unity/Build/
 Unity/SHI_Proj3/Assets/_Project/Scripts/Api/   ShipyardApiBridge.cs(전송)  TetrisApiClient.cs  TetrisApiModels.cs  Plugins/ShipyardWeb.jslib
-deploy/    compose.yml(서버용)  setup-server.sh        .github/workflows/web.yml
+.github/workflows/web.yml   frontend/vercel.json
 ```

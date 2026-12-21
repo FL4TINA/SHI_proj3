@@ -1,16 +1,15 @@
-# 웹(React) · 서버(FastAPI) · DB(MySQL): 검사 → 이미지 만들기 → 서버에 배포
-#  - 검사는 push · PR마다 돈다
-#  - 배포는 아래 두 가지가 있을 때만 돈다 (없으면 건너뜀, README 「배포」 참고)
-#      Variables: DEPLOY_HOST (서버 IP) · DEPLOY_USER (접속 계정, 비우면 ubuntu)
-#      Secrets:   DEPLOY_SSH_KEY (서버 접속용 개인 키)
+# 웹(React) · 서버(FastAPI) · DB(MySQL): 검사 → 웹 화면을 Vercel에 배포
+#  - 검사는 push · PR마다 돈다. 서버와 DB는 PC의 Docker에서 돌므로 여기서 배포하지 않는다
+#  - 웹 배포는 아래 값이 있을 때만 돈다 (없으면 건너뜀, README 「배포」 참고)
+#      Variables: VERCEL_ORG_ID · VERCEL_PROJECT_ID     Secrets: VERCEL_TOKEN
 name: web
 
 on:
   push:
     branches: [main, feat/unity-web-deploy]
-    paths: ["backend/**", "frontend/**", "deploy/**", "docker-compose.yml", ".github/workflows/web.yml"]
+    paths: ["backend/**", "frontend/**", "docker-compose.yml", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["backend/**", "frontend/**", "deploy/**", "docker-compose.yml", ".github/workflows/web.yml"]
+    paths: ["backend/**", "frontend/**", "docker-compose.yml", ".github/workflows/web.yml"]
   workflow_dispatch:
 
 permissions:
@@ -42,39 +41,18 @@ jobs:
         if: failure()
         run: docker compose --profile web logs --tail 100
 
-  deploy:
+  deploy-web:
     needs: test
-    if: github.event_name != 'pull_request' && vars.DEPLOY_HOST != '' && (github.ref_name == 'main' || github.ref_name == 'feat/unity-web-deploy')
+    if: github.event_name != 'pull_request' && vars.VERCEL_PROJECT_ID != '' && (github.ref_name == 'main' || github.ref_name == 'feat/unity-web-deploy')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency: deploy
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 15
+    concurrency: deploy-web
     env:
-      TAG: ${{ github.sha }}
-      HOST: ${{ vars.DEPLOY_USER || 'ubuntu' }}@${{ vars.DEPLOY_HOST }}
-      GH_TOKEN: ${{ github.token }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - name: 이미지를 만들어 GitHub 저장소(GHCR)에 올리기
-        run: |
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for app in backend frontend; do
-            docker build -t "$IMAGE-$app:$TAG" "$app"
-            docker push -q "$IMAGE-$app:$TAG"
-          done
-      - name: 서버에서 새 이미지로 바꾸기
-        env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
-          OPT="-i $HOME/.ssh/id -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
-          scp $OPT deploy/compose.yml "$HOST:/opt/tetris/compose.yml"
-          echo "$GH_TOKEN" | ssh $OPT "$HOST" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
-          ssh $OPT "$HOST" "cd /opt/tetris && export IMAGE='$IMAGE' TAG='$TAG' && docker compose pull -q backend frontend && docker compose up -d --wait --wait-timeout 180 && docker logout ghcr.io && docker image prune -af"
-      - name: 배포된 주소 확인
-        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "http://${{ vars.DEPLOY_HOST }}/api/health"
+      - name: Vercel에 배포
+        working-directory: frontend
+        run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
