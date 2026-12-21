@@ -13,7 +13,7 @@ public class SiteBlockInfo : MonoBehaviour, IInspectable
         get
         {
             string slot = NearestYardSlot();
-            return (slot != null ? slot + " · " : "") + $"{SizeCode} {ShapeName} · {LengthM:F0}×{WidthM:F0}×{HeightM:F1} m · {WeightT:F0} t";
+            return (slot != null ? slot + " · " : "") + $"{LengthM:0.0}×{WidthM:0.0}×{HeightM:F1} m · {WeightT:F0} t";
         }
     }
 
@@ -45,7 +45,7 @@ public class SiteBlockInfo : MonoBehaviour, IInspectable
     public int Slot = -1;   // 적치장 칸 번호 (SiteRoutes.YardSlots), 칸에 없으면 −1
 
     [Header("크기 카탈로그 (BlockCatalog)")]
-    public string SizeCode;     // 예: B16x12
+    public string SizeCode;     // 바닥 크기 표기 (예: 16.8x15.6, 명세 v3에서 크기 코드 없음). 그랜드 블록은 GRAND
     public int ShapeId;         // 1 ~ 14 = Blender 모델 번호
     public string ShapeName;
     public bool Curved;

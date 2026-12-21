@@ -2,7 +2,7 @@
 
 표준 라이브러리만 씀 (openpyxl 없이 xlsx 안 XML을 직접 읽음). 실행:
     python -I tools/schedule/xlsx_to_plan.py <생산_일정.xlsx> <출력.json> [plan_id]
-첫 시트 「생산 일정」의 열 이름(첫 줄)을 그대로 읽는다. 시각은 「2023-01-01 08:00부터 센 초」(asm_ready_s · ship_out_s)를 분으로 바꿈.
+첫 시트 「생산 일정」의 열 이름(첫 줄)을 그대로 읽는다. v0.5부터 length_m · breadth_m (크기 코드 · 모양 열 없음), v0.3 파일도 그대로 읽힘. 시각은 「2023-01-01 08:00부터 센 초」(asm_ready_s · ship_out_s)를 분으로 바꿈.
 """
 import html
 import json
@@ -59,7 +59,7 @@ def shape_number(s):
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
-    plan_id = sys.argv[3] if len(sys.argv) > 3 else 'SCHEDULE-v0.3'
+    plan_id = sys.argv[3] if len(sys.argv) > 3 else 'SCHEDULE-v0.5'
     rows = read_sheet(src)
     num = lambda r, k: float(r[k]) if r.get(k, '') != '' else 0.0
     blocks = []
@@ -70,9 +70,12 @@ def main():
             'release_min': round(num(r, 'asm_ready_s') / 60.0, 3),
             'ship_out_min': round(num(r, 'ship_out_s') / 60.0, 3),
             'yard_slot': '',
-            'size_code': r['size_code'],
+            # v0.5 (마스터 명세서 2026-12-21판): 크기 코드 · 모양 · 곡블록 없음, 길이 · 폭을 블록마다
+            'length_m': num(r, 'length_m'),
+            'breadth_m': num(r, 'breadth_m'),
+            'size_code': r.get('size_code', ''),
             'size_class': r['size_class'],
-            'shape': shape_number(r['shape_id']),
+            'shape': shape_number(r['shape_id']) if r.get('shape_id') else 0,
             'curved': r.get('is_curved') == '1',
             'upright': r.get('is_upright') == '1',
             'allowed_yards': r.get('allowed_yards', ''),

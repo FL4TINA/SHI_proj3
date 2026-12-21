@@ -395,11 +395,8 @@ public class ShipyardSiteHud : MonoBehaviour
         return best;
     }
 
-    static string SizeClassText(string code)
-    {
-        var t = System.Array.Find(BlockCatalog.Types, x => x.Code == code);
-        return t != null ? BlockCatalog.SizeClassNames[BlockCatalog.SizeClass(t)] : "?";
-    }
+    static string SizeClassText(SiteBlockInfo b) =>
+        b.SizeCode == "GRAND" || b.LengthM <= 0f ? "?" : BlockCatalog.SizeClassNames[BlockCatalog.SizeClass(b.LengthM * b.WidthM)];
 
     void DrawBlockPanel(SiteBlockInfo b)
     {
@@ -413,8 +410,9 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.Label($"블록 {b.Id}", title);
         if (GUILayout.Button("X", GUILayout.Width(28))) pickedBlock = null;
         GUILayout.EndHorizontal();
-        GUILayout.Label($"크기 코드  <b>{b.SizeCode}</b> ({SizeClassText(b.SizeCode)} 블록)", body);
-        GUILayout.Label($"모양  {b.ShapeName}{(b.Curved ? " · 곡블록" : "")}", body);
+        // 마스터 명세 2026-12-21판: 크기 코드 · 모양 없음 (모두 밑면이 평평한 직육면체). 등급 = 바닥 넓이 180 · 300 m² 기준
+        GUILayout.Label($"크기 등급  <b>{SizeClassText(b)} 블록</b>{(BlockCatalog.FitsNarrowYard(Mathf.Min(b.LengthM, b.WidthM)) ? "" : " · 폭 14 m 초과 (동쪽 2 · 임시만)")}", body);
+        GUILayout.Label($"겉모습 모델  {b.ShapeName}", small);
         GUILayout.Space(4);
         GUILayout.Label($"길이 × 폭  <b>{b.LengthM:0.#} × {b.WidthM:0.#} m</b>  (바닥 {b.LengthM * b.WidthM:0} m²)", body);
         GUILayout.Label($"높이  <b>{b.HeightM:0.0} m</b>", body);

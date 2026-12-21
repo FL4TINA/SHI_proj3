@@ -32,17 +32,22 @@ public static class SiteSupports
     /// 받침 산식 이름 (2026-12-16 Round2 4번: 팀과 합의 전이라 실행 기록에 남김). 폭 방향 줄 = clamp(round(W / 3.5) + 1, 2, 6),
     /// 길이 방향 = floor((L − 2 × 0.7) / 3) + 1, 가장자리 0.7 m, 폭 9 m 이상이면 가운데 ± 3.4 m(차 들어가는 자리) 비움, 곡면 높이로 반목 · 잭 · 지그 판정
     /// </summary>
-    public const string RuleName = "unity_v1 grid W/3.5 x L/3.0 edge0.7 lane3.4";
+    public const string RuleName = "unity_v3 grid 3.0x3.0 edge0.7 lane3.4 flat; jig if area>=300";
     const float JigMax = 6f;   // 지그가 받칠 수 있는 가장 높은 밑면 m
 
-    /// <summary>받침 종류: 0 반목 · 1 잭 · 2 지그 · −1 없음 (밑면이 너무 높음)</summary>
+    /// <summary>
+    /// 받침 종류 (마스터 명세 2026-12-21판 8장): 블록은 모두 밑면이 평평한 직육면체라 밑면 높이로 고르지 않는다.
+    /// 바닥 300 m² 이상 큰 블록 = 모든 자리 지그(2), 그 밖 = 반목(0). 잭은 더 안 씀. 지그 한계 6 m (밑면 KeelTop 1 m라 늘 안)
+    /// </summary>
     static int Kind(SiteBlockInfo info, float lift, float bottom)
     {
         bool large = info.LengthM * info.WidthM >= BlockCatalog.LargeAreaMin;
-        if (large || (info.Curved && lift > KeelGap)) return bottom <= JigMax ? 2 : -1;
-        if (lift <= KeelGap) return 0;
-        return bottom <= JackMax ? 1 : -1;
+        if (large) return bottom <= JigMax ? 2 : -1;
+        return 0;
     }
+
+    /// <summary>폭 · 길이 방향 받침 수: 가장자리 0.7 m 안쪽을 3 m 간격 격자 (명세 8장 「받침 간격 3 m」)</summary>
+    static int Across(float w) => Mathf.Max(2, Mathf.FloorToInt((w - 2f * Margin) / RowStep) + 1);
 
     /// <summary>지그: H빔 기둥(밑판 · 기둥 · 윗판, 회색 강재), 윗면 = top</summary>
     public static void JigStand(BoxMesh mb, Vector3 at, float top)
@@ -67,9 +72,9 @@ public static class SiteSupports
     {
         keels = jacks = shores = 0;
         float W = info.WidthM, L = info.LengthM, H = info.HeightM;
-        bool standing = BlockCatalog.ShapeOf(info.ShapeId).Standing;
-        int nx = standing ? 1 : Mathf.Clamp(Mathf.RoundToInt(W / 3.5f) + 1, 2, 6);
-        int nz = Mathf.Max(2, Mathf.FloorToInt((L - 2f * Margin) / RowStep) + 1);
+        const bool standing = false;   // 명세 v3: 세우는 블록 없음
+        int nx = Across(W);
+        int nz = Across(L);
         float hx = W / 2f - Margin, hz = L / 2f - Margin;
         for (int i = 0; i < nx; i++)
         {
@@ -78,13 +83,11 @@ public static class SiteSupports
             for (int k = 0; k < nz; k++)
             {
                 float z = Mathf.Lerp(-hz, hz, nz == 1 ? 0.5f : k / (float)(nz - 1));
-                float v = standing || prof == null || prof.Of(info.ShapeId) == null ? 0f : prof.Sample(info.ShapeId, x, z, W, L);
-                if (v < 0f) continue;
+                const float v = 0f;   // 밑면 평평 (명세 8장)
                 float bottom = KeelTop + v * H;
                 switch (Kind(info, v * H, bottom)) { case 0: keels++; break; case 1: jacks++; break; case 2: shores++; break; }
             }
         }
-        if (standing) shores = 6;
     }
 
     /// <summary>받침 무게 t (반목 · 잭 · 지그 수 × 무게)</summary>
@@ -96,11 +99,9 @@ public static class SiteSupports
         float worst = 0f;
         foreach (var (w, l) in new[] { (B, L), (L, B) })
         {
-            int nx = Mathf.Clamp(Mathf.RoundToInt(w / 3.5f) + 1, 2, 6);
-            int nz = Mathf.Max(2, Mathf.FloorToInt((l - 2f * Margin) / RowStep) + 1);
-            worst = Mathf.Max(worst, nx * nz * JigT);
+            worst = Mathf.Max(worst, Across(w) * Across(l) * JigT);
         }
-        return worst + 6 * JigT;
+        return worst;
     }
 
     public static GameObject BuildYard(Transform parent, SiteBlockInfo info, Vector3 pos, float yaw, BlockBottomProfiles prof, Material[] mats,
@@ -109,11 +110,11 @@ public static class SiteSupports
         keels = jacks = shores = 0;
         var mb = new BoxMesh(4);
         float W = info.WidthM, L = info.LengthM, H = info.HeightM;
-        bool standing = BlockCatalog.ShapeOf(info.ShapeId).Standing;
+        const bool standing = false;   // 명세 v3: 세우는 블록 없음
 
-        // 받침 자리: 폭 방향 몇 줄 × 길이 방향 RowStep 간격
-        int nx = standing ? 1 : Mathf.Clamp(Mathf.RoundToInt(W / 3.5f) + 1, 2, 6);   // 세운 블록은 밑 모서리 한 줄
-        int nz = Mathf.Max(2, Mathf.FloorToInt((L - 2f * Margin) / RowStep) + 1);
+        // 받침 자리: 가장자리 0.7 m 안쪽 3 m 간격 격자 (명세 8장)
+        int nx = Across(W);
+        int nz = Across(L);
         float hx = W / 2f - Margin, hz = L / 2f - Margin;
         for (int i = 0; i < nx; i++)
         {
@@ -122,9 +123,8 @@ public static class SiteSupports
             for (int k = 0; k < nz; k++)
             {
                 float z = Mathf.Lerp(-hz, hz, nz == 1 ? 0.5f : k / (float)(nz - 1));
-                // 밑면 높이: 세운 블록·표 없는 모양은 평평한 바닥으로 본다
-                float v = standing || prof == null || prof.Of(info.ShapeId) == null ? 0f : prof.Sample(info.ShapeId, x, z, W, L);
-                if (v < 0f) continue;   // 이 자리 위에는 블록이 없음
+                // 밑면 높이: 명세 8장 「블록은 모두 밑면이 평평한 직사각형」 → 바닥에서 KeelTop
+                const float v = 0f;
                 float bottom = KeelTop + v * H;
                 var at = new Vector3(x, 0f, z);
                 switch (Kind(info, v * H, bottom))

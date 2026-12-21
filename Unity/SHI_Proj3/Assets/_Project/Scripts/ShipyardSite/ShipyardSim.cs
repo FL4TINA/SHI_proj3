@@ -66,8 +66,8 @@ public class ShipyardSim : MonoBehaviour
     [SerializeField] float dueHorizon = 6f * 3600f;
     [Tooltip("계획이 있을 때 동시에 반출하러 가는 블록 수 (2026-12-15: 선행탑재 끔 → 야적장 → 도크 직행, 시간당 6개를 따라가게 2 → 3)")]
     [SerializeField] int maxOutgoing = 3;
-    [Tooltip("반출 출발 여유(초): 빈 차가 칸까지 오고 · 골리앗이 싣고 · 도크 골리앗이 들 때까지. 칸 → 도크 운반 시간에 더해 그만큼 납기보다 먼저 출발. 2026-12-15 v1.2 속도(빈 차 8 km/h)로 300 → 2400 (300이면 블록이 모두 평균 27분 늦음). TODO(팀 확정)")]
-    [SerializeField] float shipOutMargin = 2400f;
+    [Tooltip("반출 출발 여유(초): 빈 차가 칸까지 오고 · 골리앗이 싣고 · 도크 골리앗이 들 때까지. 칸 → 도크 운반 시간에 더해 그만큼 납기보다 먼저 출발. 마스터 명세 5장 확정: 여유 2시간 = 7200 s, 모든 실험에 똑같이 (예전 2400)")]
+    [SerializeField] float shipOutMargin = 7200f;
 
     /// <summary>적치장 칸 고르기 규칙 (계획 JSON이 칸을 정하지 않은 블록에 씀)</summary>
     public enum SlotRule { Nearest, RoundTrip, DueAware }
@@ -419,7 +419,7 @@ public class ShipyardSim : MonoBehaviour
         for (int i = 0; i < ny; i++) slots.Add(i);
         for (int k = slots.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (slots[k], slots[x]) = (slots[x], slots[k]); }
         var shapes = new List<int>();
-        foreach (var sh in BlockCatalog.Shapes) shapes.Add(sh.Id);
+        foreach (var sh in BlockCatalog.VisualShapes) shapes.Add(sh.Id);
         for (int k = shapes.Count - 1; k > 0; k--) { int x = pick.Next(k + 1); (shapes[k], shapes[x]) = (shapes[x], shapes[k]); }
         // 1) 블록 뽑기 (모양을 섞은 순서로 하나씩, 남으면 카탈로그 비율)
         var picks = new List<BlockCatalog.Pick>();
@@ -658,7 +658,8 @@ public class ShipyardSim : MonoBehaviour
             foreach (var pb in Plan.blocks)
             {
                 var r = Log.B(pb.block_id);
-                r.Due = pb.ship_out_min * 60f; r.Phase = pb.load_phase ?? ""; r.SizeCode = pb.size_code ?? "";
+                r.Due = pb.ship_out_min * 60f; r.Phase = pb.load_phase ?? "";
+                r.SizeCode = pb.length_m > 0f ? BlockCatalog.SizeType.Of(pb.length_m, pb.breadth_m).Code : pb.size_code ?? "";
             }
         Log.WriteLayout(layoutArea, SiteRoutes.PaintCells[0].Node, OutboundNode);
         if (WarmStartSec > 0f)
@@ -845,7 +846,7 @@ public class ShipyardSim : MonoBehaviour
             if (st.Role != SiteRole.Yard || st.Code == ShipyardSiteLayout.TempYardCode) continue;
             string why;
             if (!AllowedIn(b, st.Code)) why = "not_allowed";
-            else if (ctx.WidthM >= st.YardAisleWidth) why = "too_wide";
+            else if (!FitsYardWidth(ctx.WidthM, st.YardAisleWidth)) why = "too_wide";
             else if (AreaMode)
             {
                 bool any = false;
@@ -951,7 +952,7 @@ public class ShipyardSim : MonoBehaviour
     // ───────────────────────── 조립 ─────────────────────────
 
     /// <summary>곡블록(세우지 않는 것)은 핀 지그 칸에서만 조립한다</summary>
-    static bool NeedsPinJig(BlockCatalog.Pick p) => p.Shape.Curved && !p.Shape.Standing;
+    static bool NeedsPinJig(BlockCatalog.Pick p) => false;   // 명세 2026-12-21판: 곡블록 없음 (모두 평평한 밑면) → 핀 지그 칸을 안 씀
 
     // ── 조립 자리 48개 (v1.2, 2026-12-15 지시문 · v1.2 그림 「계획 일정 유지」, 사용자 선택 「논리 48」) ──
     //  공장에 48칸을 다 그리면 안 들어가서, 동시에 조립하는 블록 수(자리)로만 센다. 조립이 끝난 블록은 화면의 칸 2개
@@ -978,17 +979,31 @@ public class ShipyardSim : MonoBehaviour
             if (!string.IsNullOrEmpty(pb.load_phase)) CurrentPhase = pb.load_phase;
             if (PickOf(pb, out pick)) return true;
         }
-        pick = BlockCatalog.Sample(rng);   // 크기 코드 → 모양 → 높이·중량 (팀 크기 카탈로그)
+        pick = BlockCatalog.Sample(rng);   // 명세 6장 크기 뽑기 규칙 (일정에 크기가 없을 때만)
         return true;
     }
 
-    /// <summary>생산 일정 v0.3: 크기 코드 · 모양 · 높이 · 무게를 일정 값 그대로. 일정에 없으면 false</summary>
+    /// <summary>
+    /// 생산 일정 v0.5: 길이 · 폭 · 높이 · 무게를 일정 값 그대로 (겉모습 모델만 BlockCatalog.VisualFor로 고름). 일정에 크기가 없으면 false.
+    /// v0.3처럼 옛 크기 코드만 있는 계획은 더 읽지 않는다 (크기 코드 표를 없앰, 명세 2026-12-21판) → 규칙으로 뽑음
+    /// </summary>
     static bool PickOf(SitePlanBlockDto pb, out BlockCatalog.Pick pick)
     {
         pick = default;
-        if (pb == null || string.IsNullOrEmpty(pb.size_code) || pb.shape <= 0) return false;
-        pick = new BlockCatalog.Pick { Type = BlockCatalog.TypeOf(pb.size_code), Shape = BlockCatalog.ShapeOf(pb.shape), Height = pb.height_m, WeightT = pb.weight_t };
+        if (pb == null || pb.length_m <= 0f || pb.breadth_m <= 0f) return false;
+        pick = BlockCatalog.FromSchedule(pb.length_m, pb.breadth_m, pb.height_m, pb.weight_t, StableKey(pb.block_id));
         return true;
+    }
+
+    /// <summary>블록 번호로 정해지는 수 (같은 블록은 실행마다 같은 겉모습)</summary>
+    static int StableKey(string id)
+    {
+        unchecked
+        {
+            int h = 17;
+            if (id != null) foreach (char c in id) h = h * 31 + c;
+            return h & 0x7fffffff;
+        }
     }
 
     /// <summary>StartPercent 시점에서 시작: 시계를 그날 08:00로 옮기고 일정대로 야적장을 채운다 (방법 C, StartPercent 설명 참고)</summary>
@@ -1336,7 +1351,7 @@ public class ShipyardSim : MonoBehaviour
         if (b.PaintHours > 0f) return b.PaintHours * 3600f;   // 생산 일정 v0.3의 블록별 도장 시간
         var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
         int cls = 1;
-        if (info != null && !string.IsNullOrEmpty(info.SizeCode) && info.SizeCode != "GRAND") cls = BlockCatalog.SizeClass(BlockCatalog.TypeOf(info.SizeCode));
+        if (info != null && info.SizeCode != "GRAND" && info.LengthM > 0f) cls = BlockCatalog.SizeClass(info.LengthM * info.WidthM);
         float h = ShipyardSiteLayout.PaintHoursByClass[cls] * (1f + ShipyardSiteLayout.PaintJitter * (2f * (float)rng.NextDouble() - 1f));
         return h * 3600f;   // TODO(팀 확정): 생산 일정 데이터가 오면 블록마다 그 값
     }
@@ -1918,8 +1933,8 @@ public class ShipyardSim : MonoBehaviour
     int SizeClassOf(SiteBlock b)
     {
         var info = InfoOf(b);
-        if (info == null || string.IsNullOrEmpty(info.SizeCode) || info.SizeCode == "GRAND") return 1;
-        return BlockCatalog.SizeClass(BlockCatalog.TypeOf(info.SizeCode));
+        if (info == null || info.SizeCode == "GRAND" || info.LengthM <= 0f) return 1;
+        return BlockCatalog.SizeClass(info.LengthM * info.WidthM);   // 명세 6장: 바닥 넓이로 등급
     }
 
     YardChoiceContext ContextOf(SiteBlock b)
@@ -1963,7 +1978,7 @@ public class ShipyardSim : MonoBehaviour
         for (int si = 0; si < area.Strips.Count; si++)
         {
             var s = area.Strips[si];
-            if (ctx.WidthM >= SiteRoutes.YardAisleW[s.Zone] || !AllowedIn(b, s.YardCode)) continue;   // 블록 폭이 통로 · 출입구 폭보다 작아야 함 · 일정의 allowed_yards
+            if (!FitsYardWidth(ctx.WidthM, SiteRoutes.YardAisleW[s.Zone]) || !AllowedIn(b, s.YardCode)) continue;   // 블록 폭이 통로 · 출입구 폭보다 작아야 함 · 일정의 allowed_yards
             bool temp = s.YardCode == ShipyardSiteLayout.TempYardCode;
             for (int o = 0; o < 2; o++)
             {
@@ -2017,7 +2032,7 @@ public class ShipyardSim : MonoBehaviour
         if (!E2Protect) return cands;
         int we1 = 0, e2 = 0, tmp = 0;
         foreach (var c in cands) { if (c.Temp) tmp++; else if (c.YardCode == "E2") e2++; else we1++; }
-        bool narrow = ctx.WidthM <= 14f + 1e-3f;
+        bool narrow = BlockCatalog.FitsNarrowYard(ctx.WidthM);
         System.Predicate<YardCandidate> drop;
         string note;
         if (narrow && we1 > 0) { drop = c => c.Temp || c.YardCode == "E2"; note = $"e2_protect narrow: W/E1 {we1} cand → E2 {e2} · T {tmp} dropped"; }
@@ -2171,8 +2186,14 @@ public class ShipyardSim : MonoBehaviour
         var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
         float w = info != null ? Mathf.Min(info.WidthM, info.LengthM) : BlockCatalog.MaxWidth;
         if (!AllowedIn(b, ShipyardSiteLayout.YardCodeOfSlot(spots[slot].Name))) return false;
-        return w < SiteRoutes.YardAisleW[spots[slot].Zone];
+        return FitsYardWidth(w, SiteRoutes.YardAisleW[spots[slot].Zone]);
     }
+
+    /// <summary>
+    /// 폭 w 블록을 통로 폭 aisle인 야적장에 둘 수 있나 (마스터 명세 2026-12-21판 7장): 블록 폭 &lt; 통로 폭, 그리고 통로 15 m(서 · 동1)는 폭 14 m 이하만.
+    /// 생산 일정의 allowed_yards와 같은 규칙 (일정이 없을 때도 지킴)
+    /// </summary>
+    public static bool FitsYardWidth(float w, float aisle) => w < aisle && (aisle > 15f + 1e-3f || BlockCatalog.FitsNarrowYard(w));
 
     /// <summary>생산 일정의 allowed_yards에 그 야적장이 있는가 (없으면 통로 폭으로만 판단)</summary>
     static bool AllowedIn(SiteBlock b, string yardCode)
@@ -2197,8 +2218,8 @@ public class ShipyardSim : MonoBehaviour
         string yard = ShipyardSiteLayout.YardCodeOfSlot(spots[slot].Name);
         if (yard == ShipyardSiteLayout.TempYardCode) return tempYardPenalty;   // 임시 야적장: 크기 구분 없이, 정규 야적장이 다 찼을 때만
         var info = b.Go != null ? b.Go.GetComponent<SiteBlockInfo>() : null;
-        if (info == null || string.IsNullOrEmpty(info.SizeCode)) return 0f;
-        int have = BlockCatalog.SizeClass(BlockCatalog.TypeOf(info.SizeCode));
+        if (info == null || info.LengthM <= 0f) return 0f;
+        int have = BlockCatalog.SizeClass(info.LengthM * info.WidthM);
         int want = ShipyardSiteLayout.YardSizeClass(ShipyardSiteLayout.YardCodeOfSlot(spots[slot].Name));
         return Mathf.Abs(have - want) * sizeMismatchPenalty;
     }

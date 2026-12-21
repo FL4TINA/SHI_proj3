@@ -77,7 +77,11 @@ public class SiteStation
     /// 이 폭보다 좁은 블록만 이 야적장에 둔다 (블록 짧은 변 &lt; 통로 폭, 실을 때 긴 변을 진행 방향으로)
     /// </summary>
     public float YardAisleWidth = 20f;
-    public float YardMaxBlockWidth => System.Linq.Enumerable.Max(System.Linq.Enumerable.Where(BlockCatalog.Types, t => t.B < YardAisleWidth), t => t.B);
+    /// <summary>
+    /// 이 야적장에 둘 수 있는 가장 넓은 블록 폭 m (마스터 명세 2026-12-21판 7장): 통로 15 m인 서 · 동1 = 14 m, 통로 22 m인 동2 · 임시 = 20 m (블록 폭 상한).
+    /// 칸 폭 = 이 값 + 사방 0.5 m (15 · 21 m)
+    /// </summary>
+    public float YardMaxBlockWidth => YardAisleWidth <= 15f + 1e-3f ? BlockCatalog.NarrowMaxWidth : Mathf.Min(BlockCatalog.BMax, YardAisleWidth - 1f);
     public float YardWestAisleX => Area.xMin + YardAisleWidth / 2f;
     public Vector3 YardCenterBuilding;         // 가운데 건물 크기 (x 폭, y 높이, z 깊이). 0이면 없음. 그 자리 칸은 뺌
     public Rect CenterBuildingRect => YardCenterBuilding.x <= 0f ? default
@@ -157,7 +161,9 @@ public static class ShipyardSiteLayout
     public const int GrandMinParts = 2, GrandMaxParts = 4;
     /// <summary>트랜스포터 등급별 허용 하중 t (v1.2 (2026-12-15 지시문 · v1.2 그림): 150 t급 3대 · 300 t급 2대 · 400 t급 1대, 예전 250 · 350 t급). 대기 자리 P1 ~ P6 순서</summary>
     public static readonly float[] TransporterCapacityT = { 150f, 150f, 150f, 300f, 300f, 400f };
-    public static float E2AisleX => 228f + 20f / 2f;   // 동쪽 야적장 2 통로 폭 20 m의 절반   // 동쪽 야적장 2 서쪽 세로 통로 (조립 공장 동문 반출대 · 도장 앞마당이 여기에 이어짐)
+    /// <summary>동쪽 2 · 임시 야적장 통로 · 출입구 폭 m (마스터 명세 2026-12-21판 7장: 블록 폭 상한 20 m에 맞춰 20 → 22)</summary>
+    public const float E2TAisleWidth = 22f;
+    public static float E2AisleX => 228f + E2TAisleWidth / 2f;   // 동쪽 야적장 2 통로 폭의 절반   // 동쪽 야적장 2 서쪽 세로 통로 (조립 공장 동문 반출대 · 도장 앞마당이 여기에 이어짐)
     /// <summary>앞마당 안 길 (길 찾기에만 씀, 그리지 않음). 도로와 같이 왕복 2차로</summary>
     public static readonly SiteRoad[] ApronLanes = { new(false, PeApronX, MainZ, 262f, 8f), new(true, PaintApronZ, 100f, E2AisleX, 8f) };
     public static SiteRoad[] DriveLanes => System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(Roads, ApronLanes));
@@ -252,7 +258,7 @@ public static class ShipyardSiteLayout
         {
             No = 6, Name = "동쪽 야적장 2", Code = "E2", Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(228f, 166f, 328f, 376f),   // 2026-12-15: 서쪽은 조립 · 도장 공장 벽(x 228)까지 넓힘
             YardMidLane = true,   // 2026-12-15 팀 요청: 가운데 가로 통로
-            YardAisleWidth = 20f,  // 2026-12-15 팀 답
+            YardAisleWidth = E2TAisleWidth,  // 2026-12-21 명세: 20 → 22 m (블록 폭 상한 20 m)
             YardSouthRoadZ = MainZ, YardNorthRoadZ = ShoreZ,
             Desc = "남북으로 긴 가장 큰 야적장. 도크에서 멀어 오래 둘 블록에 알맞다.",
             Input = "도장된 블록", Output = "탑재 순서에 맞춘 블록 → 도크",
@@ -270,7 +276,7 @@ public static class ShipyardSiteLayout
         {
             No = 8, Name = "임시 야적장", Code = TempYardCode, Kind = SiteKind.Open, Role = SiteRole.Yard, Area = R(DockEastX + RoadWidth / 2f, SouthZ + RoadWidth / 2f, 64f, 128f),   // 2026-12-15 도로 20 m: 서 −32 → −30, 남 16 → 17
             YardSouthRoadZ = SouthZ, YardNorthRoadZ = MainZ,
-            YardAisleWidth = 20f,  // 2026-12-15 팀 답
+            YardAisleWidth = E2TAisleWidth,  // 2026-12-21 명세: 20 → 22 m
             Desc = "넘칠 때만 쓰는 대기장. 서쪽 · 동쪽 야적장이 모두 차면 도장 끝난 블록을 여기에 잠시 둔다. 크기 구분 없음.",
             Input = "도장된 블록 (정규 야적장이 찼을 때)", Output = "탑재 순서에 맞춘 블록 → 도크",
             WalkPoint = new Vector3(16f, 0f, 7f), WalkYaw = 0f,

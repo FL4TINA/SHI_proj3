@@ -32,11 +32,12 @@ public class SitePlanBlockDto
     public float ship_out_min;
     public string yard_slot;
 
-    // ── 생산 일정 v0.3 (tools/schedule/xlsx_to_plan.py). 비어 있으면(옛 mock) 크기 · 모양은 카탈로그에서 뽑고 조립 · 도장 시간은 기본값 ──
-    public string size_code;      // 크기 코드 (BlockCatalog.Types)
-    public string size_class;     // S · M · L
-    public int shape;             // BlockCatalog.Shape.Id (RB01 = 1, Blk01 = 101)
-    public bool curved, upright;  // 곡블록 · 세워서 적치 (선수 · 선미)
+    // ── 생산 일정 (tools/schedule/xlsx_to_plan.py). 비어 있으면(옛 mock) 크기는 카탈로그 규칙으로 뽑고 조립 · 도장 시간은 기본값 ──
+    public float length_m, breadth_m;   // v0.5 (2026-12-21): 블록 길이 L · 폭 B m (크기 코드 · 모양 없음, 명세 6장 뽑기 규칙으로 만든 값)
+    public string size_code;      // v0.3: 옛 크기 코드 (v0.5에서는 비어 있음, 안 씀)
+    public string size_class;     // S · M · L (바닥 넓이 180 · 300 m² 기준)
+    public int shape;             // v0.3: 옛 모양 번호 (v0.5에서는 0, 안 씀)
+    public bool curved, upright;  // v0.3: 곡블록 · 세워서 적치 (v0.5에서는 없음, 안 씀)
     public string allowed_yards;  // 들어갈 수 있는 야적장 "W|E1|E2|T"
     public bool initial_wip;      // 시작할 때 이미 조립 중 (asm_hours = 남은 시간)
     public float asm_hours, paint_hours, height_m, weight_t;
