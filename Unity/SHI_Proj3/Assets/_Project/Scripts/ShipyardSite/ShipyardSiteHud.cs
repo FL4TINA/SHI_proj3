@@ -553,6 +553,20 @@ public class ShipyardSiteHud : MonoBehaviour
         return r;
     }
 
+    /// <summary>설명이 붙은 보통 버튼 (TipToggle과 같은 방식)</summary>
+    bool TipButton(string label, string tip, params GUILayoutOption[] opts)
+    {
+        bool r = GUILayout.Button(label, speedButton, opts);
+        if (Event.current.type == EventType.Repaint && GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition))
+        {
+            hoverTip = tip;
+            hoverAt = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
+        }
+        return r;
+    }
+
+    int dragDay;   // 시작 일자 드래그바 값 (「이 날부터 시작」 전까지는 화면 값만)
+
     void DrawMetrics()
     {
         if (Event.current.type == EventType.Repaint) hoverTip = null;   // 이번 그림에서 마우스가 올라간 버튼만
@@ -588,7 +602,7 @@ public class ShipyardSiteHud : MonoBehaviour
         for (int i = 0; i < ShipyardSim.StartPercents.Length; i++)
         {
             float pct = ShipyardSim.StartPercents[i];
-            bool on = Mathf.Approximately(ShipyardSim.StartPercent, pct);
+            bool on = ShipyardSim.StartDay == 0 && Mathf.Approximately(ShipyardSim.StartPercent, pct);
             string label = pct <= 0f ? "처음" : $"{pct:0}%";
             string tip = pct <= 0f
                 ? "<b>처음부터</b>\n일정 1일차(2023-01-01) 08:00, 빈 야적장에서 시작합니다."
@@ -599,11 +613,30 @@ public class ShipyardSiteHud : MonoBehaviour
                   "· 조립 중인 블록은 진행률을 채워 조립장에서 이어 갑니다.\n" +
                   "· 도장 중이던 블록은 도장을 처음부터 다시 합니다.\n" +
                   "대기 · 운반 시간은 보지 않아서, 처음부터 돌린 결과와는\n자리가 다릅니다 (시연용).";
-            if (TipToggle(on, label, tip) && !on) { ShipyardSim.StartPercent = pct; sim.Restart(sim.Rule); }
+            if (TipToggle(on, label, tip) && !on) { ShipyardSim.StartDay = 0; ShipyardSim.StartPercent = pct; sim.Restart(sim.Rule); dragDay = 0; }   // 드래그바는 그 % 시점 일차로 맞춤
         }
         GUILayout.EndHorizontal();
+        // 시작 일자 드래그바 (2026-12-21 사용자 요청): 1일차 ~ 마지막 날. 끄는 동안은 숫자만 바뀌고, 「시작」을 눌러야 다시 시작
+        int lastDay = sim.PlanLastDay;
+        if (dragDay < 1) dragDay = ShipyardSim.StartDay > 0 ? ShipyardSim.StartDay : Mathf.Max(1, Mathf.RoundToInt(sim.WarmStartSec / 86400f) + 1);
+        dragDay = Mathf.Clamp(dragDay, 1, lastDay);
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("시작 일자", small, GUILayout.Width(64));
+        GUILayout.BeginVertical();
+        GUILayout.Space(6);
+        dragDay = Mathf.RoundToInt(GUILayout.HorizontalSlider(dragDay, 1, lastDay));
+        GUILayout.EndVertical();
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        GUILayout.Label($"{dragDay}일차 / {lastDay}일  {sim.DateOfDay(dragDay)}", small);
+        if (GUILayout.Button("−", speedButton, GUILayout.Width(24))) dragDay = Mathf.Max(1, dragDay - 1);
+        if (GUILayout.Button("+", speedButton, GUILayout.Width(24))) dragDay = Mathf.Min(lastDay, dragDay + 1);
+        bool curDay = ShipyardSim.StartDay == dragDay;
+        if (TipButton("이 날부터 시작", $"<b>{dragDay}일차({sim.DateOfDay(dragDay)}) 08:00에서 시작</b>\n%버튼과 같은 방법으로, 그날 일정상 도장이 끝나고\n반출 전인 블록을 야적장에 바로 놓고 시작합니다.\n1일차 = 처음부터.", GUILayout.Width(96)) && !curDay)
+        { ShipyardSim.StartDay = dragDay; sim.Restart(sim.Rule); }
+        GUILayout.EndHorizontal();
         if (sim.WarmStartSec > 0f)
-            GUILayout.Label($"<color=#BBBBBB>{ShipyardSim.StartPercent:0}% 시점({sim.WarmStartSec / 86400f + 1f:0}일차)에서 시작 · 처음 적치 {sim.WarmYard}개" +
+            GUILayout.Label($"<color=#BBBBBB>" + (ShipyardSim.StartDay > 0 ? $"{ShipyardSim.StartDay}일차({sim.DateOfDay(ShipyardSim.StartDay)})" : $"{ShipyardSim.StartPercent:0}% 시점({sim.WarmStartSec / 86400f + 1f:0}일차)") + $"에서 시작 · 처음 적치 {sim.WarmYard}개" +
                 (sim.WarmOverflow > 0 ? $" · 자리 없어 뺌 {sim.WarmOverflow}" : "") + $" · 반출 끝 {sim.WarmShipped} · 조립 중 {sim.WarmAsm}</color>", small);
         if (sim.Exp == ShipyardSim.Experiment.SlotRules)
         {

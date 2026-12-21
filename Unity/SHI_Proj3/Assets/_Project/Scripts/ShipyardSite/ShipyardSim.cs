@@ -156,6 +156,26 @@ public class ShipyardSim : MonoBehaviour
     /// </summary>
     public static float StartPercent;
     public static readonly float[] StartPercents = { 0f, 25f, 50f, 75f };
+    /// <summary>시작 일차를 직접 고른 값 (2026-12-21 사용자 요청: 드래그바). 0 = StartPercent 버튼을 씀, 1 = 처음부터, n = n일차 08:00</summary>
+    public static int StartDay;
+    /// <summary>시작 시점 설명 (HUD · 로그): 「25%」 또는 「210일차」</summary>
+    public static string StartLabel => StartDay > 0 ? $"{StartDay}일차" : $"{StartPercent:0}%";
+    /// <summary>일정 마지막 날 (마지막 반출 시각이 든 날, 1일차부터)</summary>
+    public int PlanLastDay
+    {
+        get
+        {
+            float last = 0f;
+            foreach (var pb in planNew) last = Mathf.Max(last, pb.ship_out_min);
+            return Mathf.Max(1, Mathf.FloorToInt(last * 60f / 86400f) + 1);
+        }
+    }
+    /// <summary>n일차의 날짜 (일정 시작일 기준). 시작일을 모르면 빈 문자열</summary>
+    public string DateOfDay(int day)
+    {
+        if (Plan == null || !System.DateTime.TryParse(Plan.start_date, out var d0)) return "";
+        return d0.AddDays(day - 1).ToString("yyyy-MM-dd");
+    }
     /// <summary>시작할 때 채운 결과: 야적장에 놓음 · 반출 끝(건너뜀) · 자리가 없어 못 놓음(건너뜀) · 조립 진행 채움</summary>
     public int WarmYard, WarmShipped, WarmOverflow, WarmAsm;
     public float WarmStartSec { get; private set; }
@@ -696,7 +716,7 @@ public class ShipyardSim : MonoBehaviour
             }
         Log.WriteLayout(layoutArea, SiteRoutes.PaintCells[0].Node, OutboundNode);
         if (WarmStartSec > 0f)
-            Log.Event(SimTime, "warm_start", reason: $"start {StartPercent:0}% (day {WarmStartSec / 86400f + 1f:0}) filled from schedule: yard {WarmYard}, shipped skipped {WarmShipped}, no spot skipped {WarmOverflow}, assembly progress {WarmAsm}");
+            Log.Event(SimTime, "warm_start", reason: $"start {(StartDay > 0 ? "day" + StartDay : StartPercent.ToString("0") + "%")} (day {WarmStartSec / 86400f + 1f:0}) filled from schedule: yard {WarmYard}, shipped skipped {WarmShipped}, no spot skipped {WarmOverflow}, assembly progress {WarmAsm}");
         nextFlush = 0f;
         Debug.Log($"ShipyardSim: 실행 기록 → {Log.Folder}");
     }
@@ -1043,11 +1063,14 @@ public class ShipyardSim : MonoBehaviour
     void WarmStart()
     {
         warmAsm.Clear();
-        if (Plan == null || StartPercent <= 0f || planNew.Count == 0) return;
+        if (Plan == null || planNew.Count == 0) return;
+        if (StartDay > 0 ? StartDay <= 1 : StartPercent <= 0f) return;
         float last = 0f;
         foreach (var pb in planNew) last = Mathf.Max(last, pb.ship_out_min);
-        // SimTime 0 = 1일차 08:00 → 하루 단위로 내림 (그날 08:00)
-        double t0 = System.Math.Floor(last * 60.0 * StartPercent / 100.0 / 86400.0) * 86400.0;
+        // SimTime 0 = 1일차 08:00 → 하루 단위로 내림 (그날 08:00). 일차를 직접 고르면 그날 08:00
+        double t0 = StartDay > 0
+            ? System.Math.Min(StartDay - 1, PlanLastDay - 1) * 86400.0
+            : System.Math.Floor(last * 60.0 * StartPercent / 100.0 / 86400.0) * 86400.0;
         if (t0 <= 0.0) return;
         clock = t0;
         float now = (float)t0;
@@ -1087,7 +1110,7 @@ public class ShipyardSim : MonoBehaviour
         planNew.Clear();
         planNew.AddRange(keep);
         if (!string.IsNullOrEmpty(planNew.Count > 0 ? planNew[0].load_phase : null)) CurrentPhase = planNew[0].load_phase;
-        Debug.Log($"ShipyardSim: {StartPercent:0}% 시점({now / 86400f + 1f:0}일차)에서 시작 · 야적장 {WarmYard} · 반출 끝 {WarmShipped} · 못 놓음 {WarmOverflow} · 조립 중 {WarmAsm}");
+        Debug.Log($"ShipyardSim: {StartLabel} 시점({now / 86400f + 1f:0}일차)에서 시작 · 야적장 {WarmYard} · 반출 끝 {WarmShipped} · 못 놓음 {WarmOverflow} · 조립 중 {WarmAsm}");
     }
 
     void Assembly()
