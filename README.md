@@ -127,7 +127,11 @@ docker compose --profile web up -d --build --wait
 tailscale funnel --bg 8080      # 나온 https://….ts.net 주소가 PC의 고정 주소
 ```
 
-**2) 주소 적기**: `frontend/vercel.json` 의 `CHANGE-ME.ts.net` 을 위 주소로 바꾸고 커밋한다. 안 바꾸면 Vercel 빌드가 일부러 실패한다.
+**2) 주소 적기**: `frontend/vercel.json` 에 아래를 더하고 커밋한 뒤 다시 배포한다. 이것이 없으면 화면과 Unity만 뜨고 「백엔드 연결 안 됨」으로 나온다.
+
+```json
+"rewrites": [{ "source": "/api/:path*", "destination": "https://내주소.ts.net/api/:path*" }]
+```
 
 **3) 웹 올리기**
 
