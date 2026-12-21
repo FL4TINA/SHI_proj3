@@ -19,6 +19,8 @@ namespace Tetris.Api
         public string apiBaseUrl = "http://localhost:8000";
         public int timeoutSeconds = 30;
         public bool logRequests = true;
+        /// <summary>마지막 요청의 HTTP 상태 코드 (0 = 서버에 닿지 못함)</summary>
+        public long LastStatus { get; private set; }
 
         void Awake()
         {
@@ -33,8 +35,8 @@ namespace Tetris.Api
         public IEnumerator CreateRun(RunCreate body, Action<RunOut> onDone, Action<string> onError = null)
             => PostJson("/api/runs", body, onDone, onError);
 
-        public IEnumerator FinishRun(int runId, int lastSimDay, Action<RunOut> onDone = null, Action<string> onError = null)
-            => PostJson($"/api/runs/{runId}/finish", new RunFinish { last_sim_day = lastSimDay }, onDone, onError);
+        public IEnumerator FinishRun(int runId, int lastSimDay, Action<RunOut> onDone = null, Action<string> onError = null, string status = "finished")
+            => PostJson($"/api/runs/{runId}/finish", new RunFinish { status = status, last_sim_day = lastSimDay }, onDone, onError);
 
         // ---------- 비전 모델: 드론뷰 이미지 → 후보 자리 ----------
         /// <param name="png">DroneCapture.CapturePng() 결과</param>
@@ -91,6 +93,7 @@ namespace Tetris.Api
             req.timeout = timeoutSeconds;
             if (logRequests) Debug.Log($"[API] {req.method} {req.url}");
             yield return req.SendWebRequest();
+            LastStatus = req.responseCode;
 
             if (req.result != UnityWebRequest.Result.Success)
             {

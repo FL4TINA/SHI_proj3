@@ -1959,6 +1959,31 @@ public class ShipyardSim : MonoBehaviour
 
     bool IsTemp(int k) => spots[k] != null && ShipyardSiteLayout.YardCodeOfSlot(spots[k].Name) == ShipyardSiteLayout.TempYardCode;
 
+    // ───────────── 웹 서버 전송용 알림 (2026-12-22, Api/ShipyardApiBridge가 받음). 듣는 쪽이 없으면 아무 일도 하지 않는다 ─────────────
+
+    /// <summary>놓인 자리: 야적장 코드(W · E1 · E2 · T), 중심 월드 좌표, X · Z 방향 블록 길이(여유 0.5 m 빼고), 90° 돌림 여부</summary>
+    public struct YardPlacement { public string Yard; public float X, Z, SizeX, SizeZ; public bool Turned; }
+    public static event System.Action<ShipyardSim, SiteBlock, YardPlacement> YardPlaced;
+    public static event System.Action<ShipyardSim, SiteBlock> YardReleased;
+
+    YardPlacement PlacementOf(int k, SiteBlock b)
+    {
+        bool turned = areaSpot[k] != null && areaSpot[k].Turned;
+        float L = LengthOf(b), W = WidthOf(b);
+        var c = areaSpot[k] != null ? areaSpot[k].Foot.center : new Vector2(spots[k].Pos.x, spots[k].Pos.z);
+        return new YardPlacement
+        {
+            Yard = ShipyardSiteLayout.YardCodeOfSlot(spots[k].Name), X = c.x, Z = c.y,
+            SizeX = turned ? L : W, SizeZ = turned ? W : L, Turned = turned,
+        };
+    }
+
+    /// <summary>도장이 끝났는데 놓을 자리가 없어 셀에서 기다리는 블록 수 (지금)</summary>
+    public int PaintNoSlotNow
+    {
+        get { int n = 0; foreach (var j in paintPool) if (j.Progress >= 1f && !j.Taken && j.FailVer == yardVersion) n++; return n; }
+    }
+
     /// <summary>블록이 자리에 놓임 (골리앗이 내려놓음)</summary>
     void PlaceSpot(int k, SiteBlock b)
     {
@@ -1967,11 +1992,13 @@ public class ShipyardSim : MonoBehaviour
         if (IsTemp(k)) { Metrics.TempSent++; b.TempSince = SimTime; }
         else { Metrics.RegularNow++; Metrics.RegularMax = Mathf.Max(Metrics.RegularMax, Metrics.RegularNow); }
         yardVersion++;
+        YardPlaced?.Invoke(this, b, PlacementOf(k, b));
     }
 
     /// <summary>블록이 자리에서 들림 (트랜스포터 짐칸으로). 면적 배치 자리는 없앰</summary>
     void ReleaseSpot(int k)
     {
+        if (slotBlock[k] != null) YardReleased?.Invoke(this, slotBlock[k]);
         if (slotBlock[k] != null && !IsTemp(k)) Metrics.RegularNow--;
         slotBlock[k] = null; slotTaken[k] = false;
         if (areaSpot[k] != null) { areaSpot[k].S.Spots.Remove(areaSpot[k]); areaSpot[k] = null; spots[k] = null; }
