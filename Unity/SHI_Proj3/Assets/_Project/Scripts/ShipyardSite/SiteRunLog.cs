@@ -19,6 +19,7 @@ public class SiteRunLog
         public string Id, Yard = "", Zone = "", Slot = "", Phase = "", FrontIn = "", FrontOut = "";
         public float U = float.NaN, V = float.NaN, W = float.NaN, H = float.NaN, X = float.NaN, Z = float.NaN, Yaw = float.NaN;
         public float Reserve = float.NaN, Hand = float.NaN, Settled = float.NaN, Pickup = float.NaN, Finish = float.NaN, Due = float.NaN;
+        public float LoadedIO;   // 입고(IN) + 출고(OUT) 적재 운행 거리 m (팀 v0.5 positions.loaded_m)
         public float WaitS, InS = float.NaN, OutS = float.NaN, SupportT = float.NaN, Area = float.NaN;
         // 우리가 더한 열
         public float AsmDone = float.NaN, TransferWait = float.NaN, PaintDone = float.NaN, LengthM = float.NaN, WidthM = float.NaN;
@@ -44,8 +45,11 @@ public class SiteRunLog
     public SiteRunLog(string runId, string[] run)
     {
         RunId = runId; Run = run;
-        Folder = CanWrite ? System.IO.Path.Combine(RepoRoot, "exports", "runs", runId) : null;
+        Folder = FolderOverride ?? (CanWrite ? System.IO.Path.Combine(RepoRoot, "exports", "runs", runId) : null);
     }
+
+    /// <summary>기록 폴더를 직접 정함 (팀 v0.5 일괄 실행: -yardRun 폴더). null = 저장소 exports/runs/&lt;run_id&gt;</summary>
+    public static string FolderOverride;
 
     public static bool CanWrite =>
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -131,6 +135,7 @@ public class SiteRunLog
     public void Fleet(int attempt, string id, string leg, int truck, float capacity, float mass, float start, float loaded, float finish,
         float emptyM, float loadedM, float accessWait, string from, string to)
     {
+        if ((leg == "IN" || leg == "OUT") && !string.IsNullOrEmpty(id) && !float.IsNaN(loadedM)) B(id).LoadedIO += loadedM;
         fleet.Add(Row(RunId, attempt.ToString(Inv), id, leg, truck.ToString(Inv), F(capacity), F(mass), F(start), F(loaded), F(finish),
             F(emptyM), F(loadedM), F(accessWait), from, to));
     }
