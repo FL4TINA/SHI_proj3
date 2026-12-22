@@ -79,10 +79,11 @@ public class DroneHud : MonoBehaviour
         if (box != null) return;
         var bg = new Texture2D(1, 1); bg.SetPixel(0, 0, new Color(0.08f, 0.08f, 0.09f, 0.78f)); bg.Apply();
         box = new GUIStyle(GUI.skin.box) { normal = { background = bg }, padding = new RectOffset(10, 10, 8, 8) };
-        title = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, normal = { textColor = new Color(1f, 0.6f, 0.25f) } };
-        line = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = true, wordWrap = false, normal = { textColor = Color.white } };
-        small = new GUIStyle(line) { fontSize = 12, normal = { textColor = new Color(0.8f, 0.82f, 0.85f) } };
-        center = new GUIStyle(line) { alignment = TextAnchor.MiddleCenter, fontSize = 14 };
+        // 2026-12-22: 글자 한 단계씩 줄임 (조선소 화면과 맞춤)
+        title = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip, normal = { textColor = new Color(1f, 0.6f, 0.25f) } };
+        line = new GUIStyle(GUI.skin.label) { fontSize = 11, richText = true, wordWrap = false, clipping = TextClipping.Clip, margin = new RectOffset(2, 2, 0, 0), normal = { textColor = Color.white } };
+        small = new GUIStyle(line) { fontSize = 10, normal = { textColor = new Color(0.8f, 0.82f, 0.85f) } };
+        center = new GUIStyle(line) { alignment = TextAnchor.MiddleCenter, fontSize = 12 };
     }
 
     string Status()
@@ -102,31 +103,44 @@ public class DroneHud : MonoBehaviour
         Styles();
         float w = Screen.width, h = Screen.height;
 
+        // 2026-12-22: 패널마다 창 (HudWindow: 머리줄 끌기 · 오른쪽 위 X 닫기). 기본 자리는 전과 같고 크기만 줄임
         // ---- PIP (오른쪽 아래) ----
-        Rect pip = default;
+        Rect pip = default;      // 기본 자리 (다른 패널 기본 자리 계산용)
         if (PipVisible)
         {
-            float pw = Mathf.Min(Overlay ? 420f : pipSize.x, w * (Overlay ? 0.3f : 0.36f)), ph = pw * pipSize.y / pipSize.x;
-            pip = new Rect(w - pw - 14f, h - ph - (Overlay ? 60f : 34f), pw, ph);
-            GUI.Box(new Rect(pip.x - 4f, pip.y - 4f, pip.width + 8f, pip.height + 30f), GUIContent.none, box);
-            GUI.DrawTexture(pip, rt, ScaleMode.ScaleToFit, false);
-            var c = pip.center;   // 조준선
-            GUI.DrawTexture(new Rect(c.x - 10f, c.y, 20f, 1f), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(c.x, c.y - 10f, 1f, 20f), Texture2D.whiteTexture);
-            string cap = $"드론 카메라 · 피치 {drone.GimbalPitch:F0}° · FOV {drone.Fov:F0}°";
-            if (Overlay && HudPanels.On(PStatus)) cap += " · " + drone.StateText;
-            if (!string.IsNullOrEmpty(EnterHint) && Overlay) cap += " · " + EnterHint;
-            GUI.Label(new Rect(pip.x, pip.yMax + 2f, pip.width, 22f), cap, small);
+            float pw = Mathf.Min(Overlay ? 300f : 380f, w * (Overlay ? 0.24f : 0.3f)), ph = pw * pipSize.y / pipSize.x;
+            pip = new Rect(w - pw - 14f, h - ph - (Overlay ? 32f : 30f), pw, ph);
+            var pb = HudWindow.Place(PPip, new Rect(pip.x - 4f, pip.y - HudWindow.HeaderH, pip.width + 8f, pip.height + HudWindow.HeaderH + 4f));
+            if (HudWindow.Handle(PPip, pb)) HudPanels.Set(PPip, false);
+            else
+            {
+                var img = new Rect(pb.x + 4f, pb.y + HudWindow.HeaderH, pip.width, pip.height);
+                GUI.Box(pb, GUIContent.none, box);
+                GUI.DrawTexture(img, rt, ScaleMode.ScaleToFit, false);
+                var c = img.center;   // 조준선
+                GUI.DrawTexture(new Rect(c.x - 10f, c.y, 20f, 1f), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(c.x, c.y - 10f, 1f, 20f), Texture2D.whiteTexture);
+                string cap = $"드론 카메라 · 피치 {drone.GimbalPitch:F0}° · FOV {drone.Fov:F0}°";
+                if (Overlay && HudPanels.On(PStatus)) cap += " · " + drone.StateText;
+                if (!string.IsNullOrEmpty(EnterHint) && Overlay) cap += " · " + EnterHint;
+                GUI.Label(new Rect(pb.x + 6f, pb.y + 2f, pb.width - 32f, 18f), cap, small);
+                HudWindow.End(PPip, pb);
+            }
         }
 
         // ---- 상태 (드론 시점·시험 장면: 위 가운데) ----
         if (!Overlay && HudPanels.On(PStatus))
         {
             string status = Status();
-            float sw = Mathf.Min(620f, w - 40f);
-            var sr = new Rect((w - sw) / 2f, 40f, sw, 30f);   // 위 40: 오른쪽 위 「화면」 버튼과 겹치지 않게 한 줄 내림
-            GUI.Box(sr, GUIContent.none, box);
-            GUI.Label(sr, status, center);
+            float sw = Mathf.Min(520f, w - 40f);
+            var sr = HudWindow.Place(PStatus, new Rect((w - sw) / 2f, 40f, sw, 26f));   // 위 40: 오른쪽 위 「화면」 버튼과 겹치지 않게 한 줄 내림
+            if (HudWindow.Handle(PStatus, sr)) HudPanels.Set(PStatus, false);
+            else
+            {
+                GUI.Box(sr, GUIContent.none, box);
+                GUI.Label(new Rect(sr.x, sr.y, sr.width - 22f, sr.height), status, center);
+                HudWindow.End(PStatus, sr);
+            }
         }
 
         bool mosaicOn = survey != null && survey.Configured && HudPanels.On(PMosaic);
@@ -136,20 +150,22 @@ public class DroneHud : MonoBehaviour
         // ---- 스캔 로그 ----
         if (scanner != null && HudPanels.On(PLog))
         {
-            int n = Overlay ? Mathf.Min(mosaicRight ? 1 : 4, logLines) : logLines;
+            int n = Overlay ? Mathf.Min(mosaicRight ? 1 : 3, logLines) : Mathf.Min(5, logLines);
             var recent = scanner.Log.Recent(n);
-            float lw = Overlay ? (pip.width > 0f ? pip.width + 8f : 420f) : Mathf.Min(460f, w * 0.42f);
-            float lh = 44f + Mathf.Max(1, recent.Count) * 52f;   // 한 대상 = 이름 줄 + 설명 줄
+            float lw = Overlay ? (pip.width > 0f ? pip.width + 8f : 300f) : Mathf.Min(360f, w * 0.34f);
+            float lh = 40f + Mathf.Max(1, recent.Count) * 30f;   // 한 대상 = 이름 줄 + 설명 줄
             Rect r;
             if (Overlay)
             {
-                float bottom = mosaicRight ? mbox.y - 8f : pip.width > 0f ? pip.y - 10f : h - 60f;
+                float bottom = mosaicRight ? mbox.y - 8f : pip.width > 0f ? pip.y - HudWindow.HeaderH - 8f : h - 32f;
                 r = new Rect(w - lw - 10f, bottom - lh, lw, lh);
             }
             else r = new Rect(10f, 10f, lw, lh);
+            r = HudWindow.Place(PLog, r);
+            if (HudWindow.Handle(PLog, r)) { HudPanels.Set(PLog, false); goto afterLog; }
             GUI.Box(r, GUIContent.none, box);
-            GUILayout.BeginArea(new Rect(r.x + 10f, r.y + 6f, r.width - 20f, r.height - 10f));
-            GUILayout.Label($"라이다 스캔 로그 · 대상 {scanner.Log.UniqueCount}개 · 광선 {scanner.RaysPerScan}개 중 {scanner.HitsLastScan}개 맞음", title);
+            GUILayout.BeginArea(new Rect(r.x + 8f, r.y + 3f, r.width - 16f, r.height - 6f));
+            GUILayout.Label($"라이다 스캔 로그 · 대상 {scanner.Log.UniqueCount}개 · 광선 {scanner.RaysPerScan}개 중 {scanner.HitsLastScan}개", title, GUILayout.Width(r.width - 46f));
             if (recent.Count == 0) GUILayout.Label(drone.Docked ? "스테이션에 있음 (이륙하면 스캔 시작)" : "아직 맞은 대상 없음 (Inspectable)", small);
             float now = Time.time;
             foreach (var e in recent)
@@ -160,9 +176,16 @@ public class DroneHud : MonoBehaviour
                 GUILayout.Label(string.IsNullOrEmpty(e.Detail) ? $"맞은 횟수 {e.Hits}" : $"{e.Detail} · 맞은 횟수 {e.Hits}", small);
             }
             GUILayout.EndArea();
+            HudWindow.End(PLog, r);
         }
+        afterLog:
 
-        if (mosaicOn) DrawMosaic(mbox);
+        if (mosaicOn)
+        {
+            mbox = HudWindow.Place(PMosaic, mbox);
+            if (HudWindow.Handle(PMosaic, mbox, true, 106f)) HudPanels.Set(PMosaic, false);   // 106: 머리줄의 「촬영 시작」 버튼 자리
+            else { DrawMosaic(mbox); HudWindow.End(PMosaic, mbox); }
+        }
 
         // ---- 도움말 (드론 시점·시험 장면: 왼쪽 아래) ----
         if (!Overlay && HudPanels.On(PHelp))
@@ -173,10 +196,16 @@ public class DroneHud : MonoBehaviour
                 : "W/S 앞뒤 · A/D 좌우 · Q/E 회전 · Space 상승(스테이션에서는 이륙) · Ctrl 하강 · Shift 빠르게\n오른쪽 드래그 짐벌 · 휠 줌 · 왼쪽 드래그 카메라 · Tab 자동 순찰 · H 복귀·착륙";
             if (!string.IsNullOrEmpty(ExitHint)) help += " · " + ExitHint;
             help += " · U 화면 켜고 끄기";
-            float hw = Mathf.Min(620f, w * 0.55f);
-            var hr = new Rect(10f, h - 62f, hw, 52f);
-            GUI.Box(hr, GUIContent.none, box);
-            GUI.Label(new Rect(hr.x + 10f, hr.y + 6f, hr.width - 20f, hr.height - 8f), help, new GUIStyle(small) { wordWrap = true });
+            float hw = Mathf.Min(520f, w * 0.5f);
+            var hr = HudWindow.Place(PHelp, new Rect(10f, h - 58f, hw, 50f));
+            if (HudWindow.Handle(PHelp, hr)) HudPanels.Set(PHelp, false);
+            else
+            {
+                GUI.Box(hr, GUIContent.none, box);
+                GUI.Label(new Rect(hr.x + 8f, hr.y + 3f, hr.width - 34f, 16f), "드론 조작", title);
+                GUI.Label(new Rect(hr.x + 8f, hr.y + 18f, hr.width - 16f, hr.height - 20f), help, new GUIStyle(small) { wordWrap = true });
+                HudWindow.End(PHelp, hr);
+            }
         }
     }
 
@@ -193,37 +222,37 @@ public class DroneHud : MonoBehaviour
         var plan = survey.Plan;
         float aspect = plan != null ? plan.Area.width / Mathf.Max(1f, plan.Area.height) : 1f;   // Play 중 다시 컴파일되면 Plan이 비어 있음
         float mw;
-        if (!Overlay) { mw = Mathf.Min(520f, w * 0.38f); return new Rect(w - mw - 24f, 40f, mw + 20f, mw / aspect + 96f); }
-        float left = 360f, right = pip.width > 0f ? pip.width + 34f : 20f;
+        if (!Overlay) { mw = Mathf.Min(380f, w * 0.3f); return new Rect(w - mw - 24f, 40f, mw + 20f, mw / aspect + 88f); }
+        float left = 350f, right = pip.width > 0f ? pip.width + 34f : 20f;
         float avail = w - left - right;
         if (avail >= 300f)
         {
-            mw = Mathf.Min(520f, avail - 20f);
-            float bh = mw / aspect + 96f;
-            return new Rect(left + (avail - mw - 20f) / 2f, h - bh - 40f, mw + 20f, bh);
+            mw = Mathf.Min(380f, avail - 20f);
+            float bh = mw / aspect + 88f;
+            return new Rect(left + (avail - mw - 20f) / 2f, h - bh - 28f, mw + 20f, bh);
         }
-        mw = pip.width > 0f ? pip.width - 12f : Mathf.Min(420f, w * 0.3f);
-        float boxH = mw / aspect + 96f;
-        float bottom = pip.width > 0f ? pip.y - 12f : h - 60f;
+        mw = pip.width > 0f ? pip.width - 12f : Mathf.Min(300f, w * 0.24f);
+        float boxH = mw / aspect + 88f;
+        float bottom = pip.width > 0f ? pip.y - HudWindow.HeaderH - 8f : h - 32f;
         return new Rect(w - mw - 30f, bottom - boxH, mw + 20f, boxH);
     }
 
     void DrawMosaic(Rect box)
     {
         var plan = survey.Plan;
-        float mw = box.width - 20f, mh = box.height - 96f;
+        float mw = box.width - 20f, mh = box.height - 88f;
         GUI.Box(box, GUIContent.none, this.box);
-        var img = new Rect(box.x + 10f, box.y + 30f, mw, mh);
+        var img = new Rect(box.x + 10f, box.y + 24f, mw, mh);
 
         string head = survey.Running ? $"정사영상 촬영 중 · 사진 {survey.PhotosTaken}/{plan.PhotoCount}"
                     : survey.Done ? $"정사영상 · 사진 {survey.PhotosTaken}장" : "정사영상 · 아직 안 찍음";
-        GUI.Label(new Rect(box.x + 10f, box.y + 6f, mw - 120f, 22f), head, title);
+        GUI.Label(new Rect(box.x + 10f, box.y + 3f, mw - 130f, 18f), head, title);
         if (Overlay || !drone.ManualControl)
         {
             bool canStart = !drone.AutoMode && drone.Docked && drone.BlockReason == null;
             string label = drone.AutoMode ? "촬영 중단" : "촬영 시작";
             GUI.enabled = drone.AutoMode || canStart;
-            if (GUI.Button(new Rect(box.xMax - 110f, box.y + 5f, 100f, 22f), label)) drone.ToggleAuto();
+            if (GUI.Button(new Rect(box.xMax - 128f, box.y + 2f, 100f, 18f), label)) drone.ToggleAuto();   // 오른쪽 끝은 X 자리
             GUI.enabled = true;
         }
 
@@ -252,7 +281,7 @@ public class DroneHud : MonoBehaviour
             GUI.Label(new Rect(gx + 3f, gy - 16f, 60f, 16f), g.Seen > 0 ? $"<b>{g.Name}</b>" : g.Name, small);
         }
 
-        float y = img.yMax + 4f;
+        float y = img.yMax + 2f;
         string info = $"고도 {plan.Altitude:F0} m · 겹침 앞뒤 {plan.FrontOverlap:P0} 옆 {plan.SideOverlap:P0} · 줄 {plan.Lines.Count}개 · 경로 {plan.Length / 1000f:F1} km · 해상도 {plan.GsdCm(DroneSpec.PhotoWidthPx):F1} cm/px";
         GUI.Label(new Rect(img.x, y, mw, 20f), info, small);
         y += 20f;

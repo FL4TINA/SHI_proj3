@@ -31,6 +31,15 @@ public class SiteDroneMode : MonoBehaviour
     SiteWeather weather;
     float nextTagScan;
 
+    // 2026-12-22 사용자 요청: 화면이 복잡해서 드론 패널 · 광선 표시는 모두 꺼진 채 시작 (「화면」 메뉴 U로 켬, 「처음대로」도 꺼짐)
+    static readonly string[] DronePanels = { DroneHud.PMosaic, DroneHud.PPip, DroneHud.PLog, DroneHud.PStatus, DroneHud.PHelp, DroneHud.PBeams };
+
+    void Awake()
+    {
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(DroneHud).TypeHandle);   // 상수만 쓰면 등록(정적 생성자)이 안 돌 수 있음
+        foreach (var k in DronePanels) { HudPanels.SetDefault(k, false); HudPanels.Set(k, false); }
+    }
+
     void Start()
     {
         if (siteHud == null) siteHud = GetComponent<ShipyardSiteHud>();
@@ -103,6 +112,9 @@ public class SiteDroneMode : MonoBehaviour
         chase.SnapToTarget();
         drone.InputEnabled = true;   // Tab = 촬영 시작 / 중단
         if (droneHud != null) droneHud.Overlay = false;
+        // 드론 시점에 들어가면 상태 · 조작 도움말은 켬 (드론 시점에서만 보이는 패널, X로 닫을 수 있음)
+        HudPanels.Set(DroneHud.PStatus, true);
+        HudPanels.Set(DroneHud.PHelp, true);
     }
 
     public void Exit()

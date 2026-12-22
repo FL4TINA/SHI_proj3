@@ -43,5 +43,12 @@ public static class HudPanels
 
     public static void SetAll(bool on) { foreach (var e in entries) Set(e.Key, on); }
 
+    /// <summary>등록된 패널의 기본값(「처음대로」)을 바꾼다. 장면마다 처음 상태를 다르게 할 때 (조선소: 드론 패널은 꺼진 채 시작)</summary>
+    public static void SetDefault(string key, bool on)
+    {
+        for (int i = 0; i < entries.Count; i++)
+            if (entries[i].Key == key) { var e = entries[i]; e.Default = on; entries[i] = e; }
+    }
+
     public static void ResetDefaults() { foreach (var e in entries) Set(e.Key, e.Default); }
 }

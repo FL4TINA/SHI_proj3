@@ -40,7 +40,8 @@ public class ShipyardSiteHud : MonoBehaviour
     static readonly float[] Speeds = { 0f, 1f, 5f, 20f, 60f, 300f, 1800f, 3600f };   // 2026-12-16: 도장 블록당 평균 5일 → 1800 · 3600배 추가 (하루 48초 · 24초)
     // 패널 켜고 끄기 (HudPanels, 오른쪽 위 「화면」 메뉴 · U). 지표 M · 달력 C 키도 같은 값을 바꾼다
     public const string PMenu = "site.menu", PTime = "site.time", PCalendar = "site.calendar", PStation = "site.station",
-                        PMetrics = "site.metrics", PLabels = "site.labels", PHelp = "site.help";
+                        PMetrics = "site.metrics", PLabels = "site.labels", PHelp = "site.help", PLegend = "site.legend";
+    const string WRight = "site.right";   // 오른쪽 공정 · 블록 패널 창 (끈 자리를 함께 씀)
     static bool showMetrics { get => HudPanels.On(PMetrics); set => HudPanels.Set(PMetrics, value); }
     static bool showCalendar { get => HudPanels.On(PCalendar); set => HudPanels.Set(PCalendar, value); }
 
@@ -54,9 +55,17 @@ public class ShipyardSiteHud : MonoBehaviour
         HudPanels.Register(PMetrics, "왼쪽 아래 지표 (M)", g);
         HudPanels.Register(PLabels, "공정 · 블록 이름표", g);
         HudPanels.Register(PHelp, "아래 조작 도움말", g);
+        HudPanels.Register(PLegend, "바닥 화살표 범례", g);
     }
 
     float buttonsBottom = 300f;       // 왼쪽 버튼 아래 끝 (지표 패널을 그 밑에서 시작)
+    // 2026-12-22: 패널을 줄이고 창처럼 (HudWindow: 머리줄 끌기 · X 닫기)
+    const float MenuW = 150f, Gap = 8f;
+    float MenuRight => 12f + MenuW + Gap;                           // 왼쪽 메뉴 오른쪽 끝 (시각 막대 · 범례 기본 자리)
+    Rect simBarBox = new(170f, 10f, 480f, 64f);                    // 지난번 그린 시각 막대 (달력 · 지표 기본 자리)
+    Rect metricsBox;                                               // 지난번 그린 지표 패널 (달력이 비킬 자리)
+    SiteStation fpDismissed;   // 1인칭에서 X로 닫은 공정 패널 (다른 공정에 들어가면 다시 뜸)
+    GUIStyle head;
 
     SiteStation selected;
     bool rightPanel;               // 오른쪽 패널(공정 · 블록)이 떠 있나 → 위 시각 막대 폭
@@ -183,16 +192,20 @@ public class ShipyardSiteHud : MonoBehaviour
         if (HudPanels.On(PMenu)) DrawMenu();
         else buttonsBottom = 12f;   // 메뉴를 끄면 지표 패널이 위로 올라감
 
-        rightPanel = pickedBlock != null || (panel != null && HudPanels.On(PStation));
+        if (panel != fpDismissed) fpDismissed = null;
+        bool stationShown = panel != null && HudPanels.On(PStation) && panel != fpDismissed;
+        rightPanel = pickedBlock != null || stationShown;
         if (pickedBlock != null) DrawBlockPanel(pickedBlock);   // 클릭해서 고른 것이라 「화면」 켜고 끄기와 상관없이 보임
-        else if (panel != null && HudPanels.On(PStation)) DrawPanel(panel);
+        else if (stationShown) DrawPanel(panel);
         if (sim != null && sim.Ready)
         {
             DrawSimBar();
             if (showMetrics) DrawMetrics();
         }
 
-        if (HudPanels.On(PMenu) && !IsFirstPerson && !(showMetrics && metricsBeside)) DrawFlowLegend();   // 지표 패널이 메뉴 옆에 뜨면 화살표 범례와 겹침
+        // 지표 패널이 메뉴 옆 기본 자리에 뜨면 화살표 범례와 겹침 (둘 중 하나를 옮겼으면 그대로 그림)
+        bool legendHidden = showMetrics && metricsBeside && !HudWindow.Moved(PMetrics) && !HudWindow.Moved(PLegend);
+        if (HudPanels.On(PLegend) && !IsFirstPerson && !legendHidden) DrawFlowLegend();
         DrawHoverTip();
         HandleWorldClick();
 
@@ -200,24 +213,51 @@ public class ShipyardSiteHud : MonoBehaviour
         string help = IsFirstPerson
             ? "WASD 이동 · Shift 달리기 · Space 점프 · 화면 클릭 = 시선 고정 · Esc = 커서 풀기 · 1 ~ 8 공정으로 순간이동"
             : "블록 클릭 = 정보 · 드래그 = 회전 · 휠 = 확대 · 우클릭 드래그 = 이동 · 0 ~ 8 = 시점 · Space = 멈춤 · [ ] = 속도 · M = 지표 · U = 화면";
-        GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), help, small);
+        GUI.Label(new Rect(12, Screen.height - 22, Screen.width - 24, 20), help, small);
+    }
+
+    // ───────────────────────── 창 (2026-12-22) ─────────────────────────
+
+    /// <summary>
+    /// GUILayout 패널을 창으로 시작: def = 기본 자리 · 최대 크기 (배경 상자는 내용 높이만큼). 머리줄에 제목.
+    /// X를 눌렀으면 false (그리지 않음, 닫기는 부른 쪽에서)
+    /// </summary>
+    bool BeginWin(string key, Rect def, string titleText, out Rect area)
+    {
+        area = HudWindow.Place(key, def);
+        if (HudWindow.Handle(key, area)) return false;
+        GUILayout.BeginArea(area);
+        GUILayout.BeginVertical(panelBox);
+        GUILayout.Label(titleText, head, GUILayout.Width(area.width - 46f));   // 오른쪽 X 자리 비움
+        return true;
+    }
+
+    /// <summary>BeginWin 짝. 실제로 그린 상자(화면 좌표)를 돌려줌 (Repaint 때만 정확)</summary>
+    Rect EndWin(string key, Rect area)
+    {
+        GUILayout.EndVertical();
+        Rect box = GUILayoutUtility.GetLastRect();
+        GUILayout.EndArea();
+        box.position += area.position;
+        box.width = Mathf.Min(box.width, area.width);   // 내용이 넓으면 영역 밖은 잘리므로, X는 영역 오른쪽 끝(누름 판정과 같은 자리)에
+        HudWindow.End(key, box);
+        return box;
     }
 
     /// <summary>왼쪽 메뉴: 공정 이동 · 1인칭 · 지붕 · 지표 · 날씨 버튼</summary>
     void DrawMenu()
     {
-        GUILayout.BeginArea(new Rect(12, 12, 190, Screen.height - 24));
-        GUILayout.Label("가상 조선소", title);
+        if (!BeginWin(PMenu, new Rect(12, 12, MenuW, Screen.height - 24), "가상 조선소", out var area)) { HudPanels.Set(PMenu, false); buttonsBottom = 12f; return; }
         if (GUILayout.Button("0  전체 보기", button)) Overview(flyDuration);
         foreach (var s in ShipyardSiteLayout.Stations)
             if (GUILayout.Button($"{s.No}  {s.Name}", button)) Go(s);
-        GUILayout.Space(8);
+        GUILayout.Space(4);
         if (GUILayout.Button(IsFirstPerson ? "오빗 보기 (Tab)" : "1인칭 걷기 (Tab)", button)) switcher.Toggle();
         if (!IsFirstPerson && GUILayout.Button(roofsInOrbit ? "지붕 숨기기 (R)" : "지붕 보이기 (R)", button)) roofsInOrbit = !roofsInOrbit;
         if (sim != null && GUILayout.Button(showMetrics ? "지표 숨기기 (M)" : "지표 보기 (M)", button)) showMetrics = !showMetrics;
         if (weather != null) DrawWeatherButtons();
-        if (Event.current.type == EventType.Repaint) buttonsBottom = 12f + GUILayoutUtility.GetLastRect().yMax;
-        GUILayout.EndArea();
+        var box = EndWin(PMenu, area);
+        if (Event.current.type == EventType.Repaint) buttonsBottom = HudWindow.Moved(PMenu) ? 12f : box.yMax;   // 메뉴를 옮겼으면 지표는 맨 위부터
     }
 
     /// <summary>
@@ -230,22 +270,27 @@ public class ShipyardSiteHud : MonoBehaviour
     {
         // 세 줄 (웹 화면이 작아도 오른쪽 패널과 안 겹치게): 단계 두 개씩. 줄바꿈 끈 스타일로 크기를 재서 잘리지 않게
         if (legendStyle == null) legendStyle = new GUIStyle(small) { wordWrap = false, richText = true };
-        var sb = new System.Text.StringBuilder("바닥 화살표");
+        var sb = new System.Text.StringBuilder();
         var st = ShipyardSiteLayout.FlowStages;
         for (int i = 0; i < st.Length; i++)
-            sb.Append((i % 2 == 0 ? "\n" : "   ") + $"<color=#{ColorUtility.ToHtmlStringRGB(st[i].Color)}>■■</color> {st[i].Name}");
+            sb.Append((i == 0 ? "" : i % 2 == 0 ? "\n" : "   ") + $"<color=#{ColorUtility.ToHtmlStringRGB(st[i].Color)}>■■</color> {st[i].Name}");
         var content = new GUIContent(sb.ToString());
         Vector2 size = legendStyle.CalcSize(content);
-        var r = new Rect(210f, Screen.height - 34f - size.y - 8f, size.x + 16f, size.y + 8f);
+        float w = Mathf.Max(size.x + 16f, 120f), h = HudWindow.HeaderH + size.y + 8f;
+        float lx = HudPanels.On(PMenu) && !HudWindow.Moved(PMenu) ? MenuRight : 12f;
+        var r = HudWindow.Place(PLegend, new Rect(lx, Screen.height - 26f - h, w, h));
+        if (HudWindow.Handle(PLegend, r)) { HudPanels.Set(PLegend, false); return; }
         GUI.Box(r, GUIContent.none, panelBox);
-        GUI.Label(new Rect(r.x + 8f, r.y + 4f, size.x + 4f, size.y), content, legendStyle);
+        GUI.Label(new Rect(r.x + 8f, r.y + 2f, w - 30f, 18f), "바닥 화살표", head);
+        GUI.Label(new Rect(r.x + 8f, r.y + HudWindow.HeaderH, size.x + 4f, size.y), content, legendStyle);
+        HudWindow.End(PLegend, r);
     }
 
     /// <summary>날씨 버튼: 맑음 흐림 / 비 안개 / 눈 + 달력(실제 기록)</summary>
     void DrawWeatherButtons()
     {
-        GUILayout.Space(6);
-        GUILayout.BeginVertical(panelBox);
+        GUILayout.Space(4);
+        GUILayout.BeginVertical();
         GUILayout.Label($"<b>날씨: {SiteWeather.Names[(int)weather.Current]}" + (weather.Calendar ? " (달력)" : "") + (IsFirstPerson ? "" : "  · W") + "</b>", small);
         for (int row = 0; row < 3; row++)
         {
@@ -258,7 +303,7 @@ public class ShipyardSiteHud : MonoBehaviour
             if (row == 2 && GUILayout.Toggle(weather.Calendar, "달력", speedButton) && !weather.Calendar) weather.SetCalendar();
             GUILayout.EndHorizontal();
         }
-        GUILayout.Label("<color=#BBBBBB>비·눈 (일강수 1 mm 이상) = 야외 작업 정지 (공장 안은 계속) · 달력 = 거제 실제 기록</color>", small);
+        GUILayout.Label("<color=#BBBBBB>비·눈 = 야외 작업 정지 (공장 안은 계속) · 달력 = 거제 실제 기록</color>", small);
         GUILayout.EndVertical();
     }
 
@@ -272,26 +317,32 @@ public class ShipyardSiteHud : MonoBehaviour
     /// <summary>위 달력: 시간 막대 아래. 이번 달 날짜마다 날씨 색, 오늘은 흰 테두리, 지난 날은 흐리게. 제목에 날짜·계절</summary>
     void DrawCalendar(Rect simBar)
     {
+        if (!showCalendar || weather == null) return;
         var today = weather.Today;
         var first = new System.DateTime(today.Year, today.Month, 1);
         int days = System.DateTime.DaysInMonth(today.Year, today.Month);
         int lead = (int)first.DayOfWeek;
         int rows = (lead + days + 6) / 7;
-        const float cw = 30f, ch = 20f;
-        float w = cw * 7 + 16f, h = 46f + 18f + rows * (ch + 2f) + 20f;
-        float x = simBar.x, y = simBar.yMax + 6f;
-        if (x + w > Screen.width - 12f) x = Screen.width - 12f - w;
-        GUI.Box(new Rect(x, y, w, h), GUIContent.none, panelBox);
+        const float cw = 24f, ch = 16f;
+        float w = cw * 7 + 16f, h = 40f + 16f + rows * (ch + 2f) + 18f;
+        var def = new Rect(simBar.x, simBar.yMax + 6f, w, h);
+        // 지표 패널이 메뉴 옆(시각 막대 아래) 기본 자리면 그 오른쪽으로 비킴
+        if (showMetrics && metricsBeside && !HudWindow.Moved(PMetrics)) def.x = Mathf.Max(def.x, metricsBox.xMax + Gap);
+        if (def.x + w > Screen.width - 12f) def.x = Screen.width - 12f - w;
+        var cr = HudWindow.Place(PCalendar, def);
+        if (HudWindow.Handle(PCalendar, cr)) { showCalendar = false; return; }
+        float x = cr.x, y = cr.y;
+        GUI.Box(cr, GUIContent.none, panelBox);
         string season = SiteWeather.Season(today);
-        GUI.Label(new Rect(x + 8, y + 4, w - 16, 22), $"<b>{today:yyyy-MM-dd} ({WeekDays[(int)today.DayOfWeek]})</b>  {season}", small);
+        GUI.Label(new Rect(x + 8, y + 2, w - 34, 18), $"<b>{today:yyyy-MM-dd} ({WeekDays[(int)today.DayOfWeek]})</b> {season}", small);
         var kind = SiteWeather.DayWeather(today);
-        GUI.Label(new Rect(x + 8, y + 24, w - 16, 20),
+        GUI.Label(new Rect(x + 8, y + 20, w - 16, 18),
             $"오늘 {SiteWeather.Names[(int)weather.Current]}" + (weather.Calendar ? "" : $" (기록 {SiteWeather.Names[(int)kind]})") +
             (SiteWeather.StopsWork(weather.Current) ? " · <color=#FFB74D>야외 작업 정지</color>" : ""), small);
-        float gy = y + 46f;
+        float gy = y + 40f;
         for (int i = 0; i < 7; i++)
-            GUI.Label(new Rect(x + 8 + i * cw, gy, cw, 18), $"<color={(i == 0 ? "#FF8A80" : "#BBBBBB")}>{WeekDays[i]}</color>", small);
-        gy += 18f;
+            GUI.Label(new Rect(x + 8 + i * cw, gy, cw, 16), $"<color={(i == 0 ? "#FF8A80" : "#BBBBBB")}>{WeekDays[i]}</color>", small);
+        gy += 16f;
         var old = GUI.color;
         for (int d = 1; d <= days; d++)
         {
@@ -316,7 +367,8 @@ public class ShipyardSiteHud : MonoBehaviour
         }
         GUI.color = old;
         float ly = gy + rows * (ch + 2f) + 2f;
-        GUI.Label(new Rect(x + 8, ly, w - 16, 18), "<color=#F2C640>■</color>맑음 <color=#9AA1AB>■</color>흐림 <color=#4585D9>■</color>비 <color=#EEF5FF>■</color>눈 · C", small);
+        GUI.Label(new Rect(x + 8, ly, w - 16, 16), "<color=#F2C640>■</color>맑음 <color=#9AA1AB>■</color>흐림 <color=#4585D9>■</color>비 <color=#EEF5FF>■</color>눈 · C", small);
+        HudWindow.End(PCalendar, cr);
     }
 
     void DrawLabels()
@@ -410,13 +462,8 @@ public class ShipyardSiteHud : MonoBehaviour
         var sb = sim != null ? sim.Blocks.Find(x => x.Go == b.gameObject) : null;
         // 고른 블록 위에 노란 이름표
         Tag(b.transform.position + Vector3.up * (b.HeightM + 4f), "▼ " + b.Id, title, 2000f);
-        float w = Mathf.Min(320f, Screen.width * 0.35f);
-        GUILayout.BeginArea(new Rect(Screen.width - w - 12, 40, w, Screen.height - 88));
-        GUILayout.BeginVertical(panelBox);
-        GUILayout.BeginHorizontal();
-        GUILayout.Label($"블록 {b.Id}", title);
-        if (GUILayout.Button("X", GUILayout.Width(28))) pickedBlock = null;
-        GUILayout.EndHorizontal();
+        float w = Mathf.Min(260f, Screen.width * 0.3f);
+        if (!BeginWin(WRight, new Rect(Screen.width - w - 12, 40, w, Screen.height - 88), $"블록 {b.Id}", out var area)) { pickedBlock = null; return; }
         // 마스터 명세 2026-12-21판: 크기 코드 · 모양 없음 (모두 밑면이 평평한 직육면체). 등급 = 바닥 넓이 180 · 300 m² 기준
         GUILayout.Label($"크기 등급  <b>{SizeClassText(b)} 블록</b>{(BlockCatalog.FitsNarrowYard(Mathf.Min(b.LengthM, b.WidthM)) ? "" : " · 폭 14 m 초과 (동쪽 2 · 임시만)")}", body);
         GUILayout.Space(4);
@@ -432,22 +479,18 @@ public class ShipyardSiteHud : MonoBehaviour
         string slot = b.NearestYardSlot();
         if (slot != null) GUILayout.Label($"칸  {slot}", small);
         GUILayout.Label("다른 블록을 누르면 바뀜 · 빈 곳을 누르면 닫힘", small);
-        GUILayout.EndVertical();
-        GUILayout.EndArea();
+        EndWin(WRight, area);
     }
 
     void DrawPanel(SiteStation s)
     {
-        float w = Mathf.Min(360f, Screen.width * 0.35f);
-        // 영역은 화면 높이만큼 잡고, 배경 상자는 내용 높이만큼만 (BeginVertical이 내용에 맞춰 늘어남)
-        GUILayout.BeginArea(new Rect(Screen.width - w - 12, 40, w, Screen.height - 88));   // 위 40: 「화면」 버튼 자리
-        GUILayout.BeginVertical(panelBox);
-        GUILayout.BeginHorizontal();
-        GUILayout.Label($"{s.No}  {s.Name}", title);
-        if (!IsFirstPerson && GUILayout.Button("X", GUILayout.Width(28))) selected = null;
-        GUILayout.EndHorizontal();
+        float w = Mathf.Min(290f, Screen.width * 0.3f);
+        // 영역은 화면 높이만큼 잡고, 배경 상자는 내용 높이만큼만 (BeginVertical이 내용에 맞춰 늘어남). 위 40: 「화면」 버튼 자리
+        // X: 오빗이면 선택 해제, 1인칭이면 이 공정에 있는 동안만 닫음
+        if (!BeginWin(WRight, new Rect(Screen.width - w - 12, 40, w, Screen.height - 88), $"{s.No}  {s.Name}", out var area))
+        { if (IsFirstPerson) fpDismissed = s; else selected = null; return; }
         GUILayout.Label(s.Desc, body);
-        GUILayout.Space(6);
+        GUILayout.Space(4);
         GUILayout.Label($"입력  {s.Input}", body);
         GUILayout.Label($"출력  {s.Output}", body);
         if (s.SubAreas.Length > 0)
@@ -458,11 +501,11 @@ public class ShipyardSiteHud : MonoBehaviour
         }
         if (sim != null)
         {
-            GUILayout.Space(8);
+            GUILayout.Space(4);
             GUILayout.Label("<b>지금</b>", body);
             foreach (var line in sim.StationStatus(s)) GUILayout.Label(line, small);
         }
-        GUILayout.Space(8);
+        GUILayout.Space(4);
         // 공정 흐름: 지금 공정은 굵게 표시
         var sb = new System.Text.StringBuilder();
         foreach (var t in ShipyardSiteLayout.Stations)
@@ -471,8 +514,7 @@ public class ShipyardSiteHud : MonoBehaviour
             sb.Append(t == s ? $"<b><color=#FFC400>{t.No} {t.Name}</color></b>" : $"{t.No} {t.Name}");
         }
         GUILayout.Label(sb.ToString(), small);
-        GUILayout.EndVertical();
-        GUILayout.EndArea();
+        EndWin(WRight, area);
     }
 
     /// <summary>위 가운데: 시각 · 속도 버튼 · 흐름 숫자</summary>
@@ -480,34 +522,34 @@ public class ShipyardSiteHud : MonoBehaviour
     {
         // 왼쪽 버튼(190)과 오른쪽 패널(최대 360, 없으면 「화면」 버튼 자리 120) 사이에 둔다. 좁은 화면이면 아래쪽 도움말 위로
         // 2026-12-15: 웹 화면(960)에서 300× 버튼이 잘려서 → 패널이 없으면 넓게, 좁으면 버튼을 줄임
-        float left = 214f, right = rightPanel ? Mathf.Min(360f, Screen.width * 0.35f) + 24f : 120f;
-        float w = Mathf.Min(560f, Screen.width - left - right);
-        bool compact = w < 450f;
-        float h = sim.WorkStop ? 100f : 80f;
-        Rect area = w >= 380f ? new Rect(left, 10, w, h) : new Rect(12, Screen.height - 40 - h, Mathf.Min(560f, Screen.width - 24f), h);
+        float left = HudPanels.On(PMenu) && !HudWindow.Moved(PMenu) ? MenuRight : 12f;
+        float right = rightPanel ? Mathf.Min(290f, Screen.width * 0.3f) + 24f : 100f;
+        float w = Mathf.Min(470f, Screen.width - left - right);
+        bool compact = w < 400f;
+        float h = Screen.height;   // 영역 높이 (배경 상자는 내용만큼)
+        Rect def = w >= 330f ? new Rect(left, 10, w, h) : new Rect(12, Screen.height - 30 - simBarBox.height, Mathf.Min(470f, Screen.width - 24f), h);
         if (!HudPanels.On(PTime))
         {
             // 시각 막대를 끄면 달력만 위로 올린다
-            if (showCalendar && weather != null) DrawCalendar(new Rect(area.x, area.y - area.height - 6f, area.width, area.height));
+            DrawCalendar(new Rect(def.x, 4f, def.width, 0f));
             return;
         }
-        GUILayout.BeginArea(area);
-        GUILayout.BeginVertical(panelBox);
+        if (!BeginWin(PTime, def, $"<b>{sim.Clock}</b>", out var area)) { HudPanels.Set(PTime, false); return; }
         GUILayout.BeginHorizontal();
-        GUILayout.Label($"<b>{sim.Clock}</b>", body, GUILayout.Width(compact ? 80 : 120));
         foreach (float sp in Speeds)
         {
             string text = sp == 0f ? "정지" : $"{sp:0}×";
             bool on = Mathf.Approximately(sim.Speed, sp);
-            float bw = compact ? (sp >= 1000f ? 46 : sp >= 100f ? 40 : 34) : (sp >= 1000f ? 58 : sp >= 100f ? 50 : 44);
+            float bw = compact ? (sp >= 1000f ? 38 : sp >= 100f ? 33 : 28) : (sp >= 1000f ? 46 : sp >= 100f ? 40 : 34);
             if (GUILayout.Toggle(on, text, speedButton, GUILayout.Width(bw)) && !on) sim.Speed = sp;
         }
+        GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
         if (sim.WorkStop) GUILayout.Label($"<color=#FFB74D><b>{SiteWeather.Names[(int)weather.Current]} · 야외 작업 정지 중</b></color> (트랜스포터 · 골리앗 멈춤, 공장 안 조립 · 의장 · 도장은 계속 · 멈춘 시간 누계 {sim.WorkStopTime / 3600f:0.0}시간)", small);
-        GUILayout.Label($"조립 시작 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 일하는 중 {sim.Moving}/{SiteRoutes.Parking.Length} · 시드 {sim.Seed}", small);
-        GUILayout.EndVertical();
-        GUILayout.EndArea();
-        if (showCalendar && weather != null) DrawCalendar(area);
+        GUILayout.Label($"조립 {sim.Made} · 도장 끝 {sim.PaintedCount} · 적치 {sim.YardCount}칸 ({sim.YardFill:P0}) · 반출 {sim.ShippedOut} · 트랜스포터 {sim.Moving}/{SiteRoutes.Parking.Length} · 시드 {sim.Seed}", small);
+        var box = EndWin(PTime, area);
+        if (Event.current.type == EventType.Repaint) simBarBox = box;
+        DrawCalendar(simBarBox);
     }
 
     /// <summary>왼쪽 아래 지표 패널: 계획·규칙·지표·적치율 그래프·비교 표</summary>
@@ -571,15 +613,13 @@ public class ShipyardSiteHud : MonoBehaviour
     {
         if (Event.current.type == EventType.Repaint) hoverTip = null;   // 이번 그림에서 마우스가 올라간 버튼만
         var m = sim.Metrics;
-        float w = Mathf.Min(380f, Screen.width - 24f);
-        float top = buttonsBottom + 10f;   // 왼쪽 버튼 바로 아래 (720 높이 화면에서 비교 표 3줄까지 들어감)
+        float w = Mathf.Min(330f, Screen.width - 24f);
+        float top = buttonsBottom + Gap;   // 왼쪽 버튼 바로 아래 (720 높이 화면에서 비교 표 3줄까지 들어감)
         float x = 12f;
         // 2026-12-16: 웹 화면(높이 600)에서는 메뉴 아래 자리가 없어 패널이 화면 밖으로 밀림 → 메뉴 오른쪽 · 시각 막대 아래(달력 위)에 띄움
-        metricsBeside = Screen.height - top - 34f < 420f && HudPanels.On(PMenu) && Screen.width >= 214f + w + 12f;
-        if (metricsBeside) { x = 214f; top = (HudPanels.On(PTime) ? 10f + (sim.WorkStop ? 100f : 80f) : 10f) + 8f; }
-        GUILayout.BeginArea(new Rect(x, top, w, Screen.height - top - 34));
-        GUILayout.BeginVertical(panelBox);
-        GUILayout.Label("<b>지표</b>", body);
+        metricsBeside = Screen.height - top - 26f < 380f && HudPanels.On(PMenu) && !HudWindow.Moved(PMenu) && Screen.width >= MenuRight + w + 12f;
+        if (metricsBeside) { x = MenuRight; top = (HudPanels.On(PTime) && !HudWindow.Moved(PTime) ? simBarBox.yMax : 10f) + Gap; }
+        if (!BeginWin(PMetrics, new Rect(x, top, w, Screen.height - top - 26), "지표 (M)", out var area)) { showMetrics = false; return; }
         GUILayout.Label(sim.Plan != null
             ? $"계획 {sim.Plan.plan_id} · 새 블록 {sim.PlanStarted + sim.PlanDoneAtStart} / {sim.PlanTotal} 조립 시작" + (string.IsNullOrEmpty(sim.CurrentPhase) ? "" : sim.CurrentPhase == "peak" ? " · <color=#FFB74D>혼잡기</color>" : " · 보통")
             : "계획 파일 없음 → 적치율 기준 반출", small);
@@ -598,7 +638,7 @@ public class ShipyardSiteHud : MonoBehaviour
         }
         // 시작 시점 (방법 C: 일정표로 야적장을 채우고 그 시점부터)
         GUILayout.BeginHorizontal();
-        GUILayout.Label("시작 시점", small, GUILayout.Width(64));
+        GUILayout.Label("시작 시점", small, GUILayout.Width(54));
         for (int i = 0; i < ShipyardSim.StartPercents.Length; i++)
         {
             float pct = ShipyardSim.StartPercents[i];
@@ -621,7 +661,7 @@ public class ShipyardSiteHud : MonoBehaviour
         if (dragDay < 1) dragDay = ShipyardSim.StartDay > 0 ? ShipyardSim.StartDay : Mathf.Max(1, Mathf.RoundToInt(sim.WarmStartSec / 86400f) + 1);
         dragDay = Mathf.Clamp(dragDay, 1, lastDay);
         GUILayout.BeginHorizontal();
-        GUILayout.Label("시작 일자", small, GUILayout.Width(64));
+        GUILayout.Label("시작 일자", small, GUILayout.Width(54));
         GUILayout.BeginVertical();
         GUILayout.Space(6);
         dragDay = Mathf.RoundToInt(GUILayout.HorizontalSlider(dragDay, 1, lastDay));
@@ -629,10 +669,10 @@ public class ShipyardSiteHud : MonoBehaviour
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         GUILayout.Label($"{dragDay}일차 / {lastDay}일  {sim.DateOfDay(dragDay)}", small);
-        if (GUILayout.Button("−", speedButton, GUILayout.Width(24))) dragDay = Mathf.Max(1, dragDay - 1);
-        if (GUILayout.Button("+", speedButton, GUILayout.Width(24))) dragDay = Mathf.Min(lastDay, dragDay + 1);
+        if (GUILayout.Button("−", speedButton, GUILayout.Width(20))) dragDay = Mathf.Max(1, dragDay - 1);
+        if (GUILayout.Button("+", speedButton, GUILayout.Width(20))) dragDay = Mathf.Min(lastDay, dragDay + 1);
         bool curDay = ShipyardSim.StartDay == dragDay;
-        if (TipButton("이 날부터 시작", $"<b>{dragDay}일차({sim.DateOfDay(dragDay)}) 08:00에서 시작</b>\n%버튼과 같은 방법으로, 그날 일정상 도장이 끝나고\n반출 전인 블록을 야적장에 바로 놓고 시작합니다.\n1일차 = 처음부터.", GUILayout.Width(96)) && !curDay)
+        if (TipButton("이 날부터 시작", $"<b>{dragDay}일차({sim.DateOfDay(dragDay)}) 08:00에서 시작</b>\n%버튼과 같은 방법으로, 그날 일정상 도장이 끝나고\n반출 전인 블록을 야적장에 바로 놓고 시작합니다.\n1일차 = 처음부터.", GUILayout.Width(84)) && !curDay)
         { ShipyardSim.StartDay = dragDay; sim.Restart(sim.Rule); }
         GUILayout.EndHorizontal();
         if (sim.WarmStartSec > 0f)
@@ -641,8 +681,8 @@ public class ShipyardSiteHud : MonoBehaviour
         if (sim.Exp == ShipyardSim.Experiment.SlotRules)
         {
             // 칸 고르기 규칙 (실험 1)
+            GUILayout.Label("칸 고르기", small);   // 규칙 이름이 길어 버튼은 다음 줄에 폭 전체로
             GUILayout.BeginHorizontal();
-            GUILayout.Label("칸 고르기", small, GUILayout.Width(64));
             for (int i = 0; i < ShipyardSim.RuleNames.Length; i++)
             {
                 bool on = (int)sim.Rule == i;
@@ -654,13 +694,13 @@ public class ShipyardSiteHud : MonoBehaviour
         // 설명은 비교 표가 없을 때만 (낮은 화면에서 자리 아낌)
         if (ShipyardSim.History.Count == 0)
             GUILayout.Label($"<color=#BBBBBB>{(sim.Exp == ShipyardSim.Experiment.SlotRules ? ShipyardSim.RuleDescs[(int)sim.Rule] : ShipyardSim.ExperimentDescs[(int)sim.Exp])}</color>", small);
-        GUILayout.Space(4);
+        GUILayout.Space(2);
 
         float live = sim.LiveTempSec;
         GUILayout.Label($"<b>벌점 {m.Penalty(live):0.0}</b> = 임시 {m.TempDays(live):0.0}일 × 1 + 셀 대기 {m.PaintWaitDays:0.0}일 × 10 · 임시로 간 블록 {m.TempSent}", small);
         GUILayout.Label($"정규 최대 동시 {m.RegularMax} · 입고 {m.InAvgMin:0}분 · 출고 {m.OutAvgMin:0}분 · 다시 옮김 {m.Relocated} · 블록당 운반 {m.CarryPerBlock:0} m", small);
         GUILayout.Label($"적치율{(sim.AreaMode ? " (넓이)" : "")} 지금 {sim.YardFill:P0} · 평균 {m.FillAvg:P0} · 최대 {m.FillMax:P0}", small);
-        Spark(GUILayoutUtility.GetRect(w - 30f, 26f), m.FillHistory);
+        Spark(GUILayoutUtility.GetRect(w - 20f, 20f), m.FillHistory);
         GUILayout.Label($"트랜스포터 {m.TotalKm:0.0} km (빈 차 {m.EmptyShare:P0}) · 운반 {m.Moves}번 · 1번에 {m.MetersPerMove:0} m", small);
         var util = new System.Text.StringBuilder("가동률");
         for (int i = 0; i < m.TaskTime.Length; i++) util.Append($"  T{i + 1} {m.Utilization(i, sim.SimTime):P0}");
@@ -671,7 +711,7 @@ public class ShipyardSiteHud : MonoBehaviour
 
         if (ShipyardSim.History.Count > 0)
         {
-            GUILayout.Space(6);
+            GUILayout.Space(4);
             GUILayout.Label("<b>실험 비교</b> (바꾸기 전 결과)", small);
             GUILayout.Label("실험 · 시간 · 벌점 · 임시 블록 · 정규 최대 · 입고/출고 분 · 다시 옮김 · 블록당 m", small);
             var hist = ShipyardSim.History;
@@ -681,8 +721,8 @@ public class ShipyardSiteHud : MonoBehaviour
                 GUILayout.Label($"{h.Rule} · {h.Hours:0}h · {h.Penalty:0.0} · {h.TempSent} · {h.RegularMax} · {h.InMin:0}/{h.OutMin:0} · {h.Relocated} · {h.CarryM:0}", small);
             }
         }
-        GUILayout.EndVertical();
-        GUILayout.EndArea();
+        var mb = EndWin(PMetrics, area);
+        if (Event.current.type == EventType.Repaint) metricsBox = mb;
     }
 
     static Texture2D white;
@@ -707,27 +747,30 @@ public class ShipyardSiteHud : MonoBehaviour
 
     void MakeStyles()
     {
-        title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, wordWrap = true };
+        // 2026-12-22: 글자 · 여백을 줄여 1280 × 720에서도 3D 화면이 보이게 (제목 18 → 14, 본문 14 → 12, 작은 글 13 → 11)
+        title = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, wordWrap = true };
         title.normal.textColor = Color.white;
-        body = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true, richText = true };
+        head = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = false, richText = true, clipping = TextClipping.Clip, fixedHeight = 16, padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 3) };
+        head.normal.textColor = new Color(1f, 0.85f, 0.45f);
+        body = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = true, richText = true, margin = new RectOffset(2, 2, 1, 1) };
         body.normal.textColor = new Color(0.92f, 0.92f, 0.9f);
-        small = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true, richText = true };
+        small = new GUIStyle(GUI.skin.label) { fontSize = 11, wordWrap = true, richText = true, margin = new RectOffset(2, 2, 1, 1), padding = new RectOffset(1, 1, 1, 1) };
         small.normal.textColor = new Color(0.88f, 0.88f, 0.86f);
-        button = new GUIStyle(GUI.skin.button) { fontSize = 14, alignment = TextAnchor.MiddleLeft, fixedHeight = 30, padding = new RectOffset(10, 6, 4, 4) };
+        button = new GUIStyle(GUI.skin.button) { fontSize = 12, alignment = TextAnchor.MiddleLeft, fixedHeight = 22, padding = new RectOffset(8, 4, 2, 2), margin = new RectOffset(2, 2, 1, 1) };
 
         var bg = new Texture2D(1, 1);
         bg.SetPixel(0, 0, new Color(0.17f, 0.15f, 0.13f, 0.85f));   // 잉크 #2B2521
         bg.Apply();
-        label = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, padding = new RectOffset(10, 10, 5, 5) };
+        label = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, padding = new RectOffset(7, 7, 3, 3) };
         label.normal.background = bg;
         label.normal.textColor = new Color(1f, 0.77f, 0f);           // 안전 노랑
-        subLabel = new GUIStyle(label) { fontSize = 13, fontStyle = FontStyle.Normal };
+        subLabel = new GUIStyle(label) { fontSize = 11, fontStyle = FontStyle.Normal };
         subLabel.normal.textColor = Color.white;
-        panelBox = new GUIStyle(GUI.skin.box) { padding = new RectOffset(14, 14, 10, 12) };
+        panelBox = new GUIStyle(GUI.skin.box) { padding = new RectOffset(8, 8, 3, 6) };
         panelBox.normal.background = bg;
-        blockLabel = new GUIStyle(subLabel) { fontSize = 12, padding = new RectOffset(5, 5, 2, 2) };
+        blockLabel = new GUIStyle(subLabel) { fontSize = 10, padding = new RectOffset(4, 4, 1, 1) };
         blockLabel.normal.textColor = new Color(0.85f, 0.95f, 1f);
-        speedButton = new GUIStyle(GUI.skin.button) { fontSize = 13, fixedHeight = 24 };
-        calendarDay = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, fontSize = 11, wordWrap = false };
+        speedButton = new GUIStyle(GUI.skin.button) { fontSize = 11, fixedHeight = 19, padding = new RectOffset(3, 3, 1, 1), margin = new RectOffset(1, 1, 1, 1) };
+        calendarDay = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, fontSize = 10, wordWrap = false };
     }
 }
