@@ -61,11 +61,12 @@ public partial class ShipyardSim
         SegFixOverride = 1;
         var args = System.Environment.GetCommandLineArgs();
         // 2026-12-22 팀 검증 요청: 빼 둘 자리 검사 · 후진 때 놓인 블록 검사도 켬 (「-asideFix 0」 「-backCheck 0」으로 하나씩 끔)
-        AsideFixOverride = 1; BackCheckOverride = 1;
+        AsideFixOverride = 1; BackCheckOverride = 1; StaticGuardOverride = 1;
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "-segFix") SegFixOverride = args[i + 1] == "0" ? 0 : 1;
             if (args[i] == "-asideFix") AsideFixOverride = args[i + 1] == "0" ? 0 : 1;
+            if (args[i] == "-staticGuard") StaticGuardOverride = args[i + 1] == "0" ? 0 : 1;
             if (args[i] == "-backCheck") BackCheckOverride = args[i + 1] == "0" ? 0 : 1;
         }
         SiteRunLog.FolderOverride = YardBatchV05.Folder;
@@ -225,7 +226,7 @@ public partial class ShipyardSim
             + $" \"build\": \"{Application.version}\",\n \"unity\": \"{Application.unityVersion}\",\n \"seed\": {Seed},\n \"step_s\": {BatchStep},\n"
             + $" \"condition\": \"{j.condition}\",\n \"method\": \"{j.method}\",\n \"margin_s\": {j.margin_s},\n \"stop_start_s\": {j.stop_start_s},\n \"stop_end_s\": {j.stop_end_s},\n"
             + $" \"plan\": \"{Plan?.plan_id}\",\n \"plan_blocks\": {PlanTotal},\n \"fleet_t\": [{string.Join(",", FleetCaps())}],\n"
-            + $" \"strips\": {layoutArea.Strips.Count},\n \"regular_slots\": {RegularSlots()},\n \"verify\": true,\n \"seg_fix\": {(SegFix ? "true" : "false")},\n \"aside_fix\": {(AsideFix ? "true" : "false")},\n \"backoff_block_check\": {(BackCheck ? "true" : "false")},\n \"build_id\": \"{Application.version}|{Application.buildGUID}\",\n \"deadlock_s\": {deadlockSec},\n"
+            + $" \"strips\": {layoutArea.Strips.Count},\n \"regular_slots\": {RegularSlots()},\n \"verify\": true,\n \"seg_fix\": {(SegFix ? "true" : "false")},\n \"aside_fix\": {(AsideFix ? "true" : "false")},\n \"backoff_block_check\": {(BackCheck ? "true" : "false")},\n \"static_guard\": {(StaticGuard ? "true" : "false")},\n \"build_id\": \"{Application.version}|{Application.buildGUID}\",\n \"deadlock_s\": {deadlockSec},\n"
             + " \"weather\": \"no record; only the job stop window stops outdoor work\",\n \"initial_yard\": \"empty\"\n}\n", new UTF8Encoding(false));
     }
 
@@ -291,7 +292,7 @@ public partial class ShipyardSim
         File.WriteAllText(Path.Combine(YardBatchV05.Folder, "player_metrics.json"), "{\n"
             + $" \"sim_s\": {N(clock)},\n \"wall_s\": {N(batchWall.Elapsed.TotalSeconds)},\n \"shipped\": {ShippedOut},\n"
             + $" \"peak_regular\": {Metrics.RegularMax},\n \"mean_loaded_m\": {N(MeanLoaded())},\n \"overlap_count\": {OverlapEvents},\n \"static_hit_count\": {StaticHits},\n"
-            + $" \"deadlock_count\": {DeadlockCount},\n \"forced_pass_count\": {TimeoutPasses + WideGiveUps},\n \"held_pass_count\": {HeldPasses},\n \"segment_backoffs\": {SegBackOffs},\n \"end_node_holds\": {EndNodeHolds},\n \"backoff_swaps\": {BackoffSwaps},\n \"aside_shifts\": {AsideShifts},\n \"aside_kept\": {AsideKept},\n \"backoff_block_stops\": {BackBlockStops},\n"
+            + $" \"deadlock_count\": {DeadlockCount},\n \"forced_pass_count\": {TimeoutPasses + WideGiveUps},\n \"held_pass_count\": {HeldPasses},\n \"segment_backoffs\": {SegBackOffs},\n \"end_node_holds\": {EndNodeHolds},\n \"backoff_swaps\": {BackoffSwaps},\n \"aside_shifts\": {AsideShifts},\n \"aside_kept\": {AsideKept},\n \"backoff_block_stops\": {BackBlockStops},\n \"guard_stops\": {GuardStops},\n \"guard_turn_alts\": {GuardTurnAlts},\n \"guard_no_turn\": {GuardNoTurn},\n \"guard_skews\": {GuardSkews},\n \"guard_unback\": {GuardUnback},\n \"guard_wait_s\": {GuardWaitSec:0},\n"
             + ProfJson()
             + $" \"relocated\": {Metrics.Relocated},\n \"temp_sent\": {Metrics.TempSent},\n \"weather_stop_s\": {N(WorkStopTime)}\n}}\n", new UTF8Encoding(false));
     }

@@ -691,10 +691,14 @@ public partial class ShipyardSim : MonoBehaviour
     [SerializeField] bool asideClearFix = false;
     [Tooltip("2026-12-22 팀 검증 요청: 물러날 때(후진) 차체 · 실린 블록이 놓인 블록과 높이까지 겹칠 자세면 그 전에 멈추고 기존 양보 절차로 넘김. 끄면 지금과 같음")]
     [SerializeField] bool backoffBlockCheck = false;
-    public static int AsideFixOverride = -1, BackCheckOverride = -1;
+    [Tooltip("2026-12-22 v0.6 검토 요청: 제자리 회전 · 주행 전에 차체 · 실린 블록이 놓인 블록과 새로 겹칠지 미리 봄(회전 범위 · 주행 경로). 겹치면 반대쪽으로 돌기 · 차 방향 뒤집기 · 기다림 · 다른 길. 뒤로 갈 때도 차 축을 길 방향에 맞춤(비스듬한 후진 없앰). 물러난 자리에서 되돌아갈 때는 돌지 않고 왔던 그대로. 끄면 지금과 같음")]
+    [SerializeField] bool staticGuard = false;
+    public static int AsideFixOverride = -1, BackCheckOverride = -1, StaticGuardOverride = -1;
     public bool AsideFix => AsideFixOverride >= 0 ? AsideFixOverride == 1 : asideClearFix;
     public bool BackCheck => BackCheckOverride >= 0 ? BackCheckOverride == 1 : backoffBlockCheck;
-    public int AsideShifts, AsideKept, BackBlockStops;
+    public bool StaticGuard => StaticGuardOverride >= 0 ? StaticGuardOverride == 1 : staticGuard;
+    public int AsideShifts, AsideKept, BackBlockStops, GuardStops, GuardTurnAlts, GuardNoTurn, GuardSkews;
+    public float GuardWaitSec;
     /// <summary>MCP · 스크립트에서 바꾸는 값 (−1 = 장면 설정). 도메인 다시 읽기를 끈 Play에서는 Play를 다시 해도 남음</summary>
     public static int FixesOverride = -1;
     public static int VerifyOverride = -1, E2ProtectOverride = -1, StaticStopOverride = -1, SeedOverride = -1;
@@ -751,7 +755,7 @@ public partial class ShipyardSim : MonoBehaviour
         Log = new SiteRunLog(id, new[]
         {
             id, SiteRunLog.Build(), Seed.ToString(), planFile, SiteRunLog.Algorithm, ModeTag, wx, SiteRunLog.F(Speed), SiteRunLog.F(shipOutMargin), "true",
-            RunLabel, (loadAwareCollision ? "car+load,margin0.3,swept" : "car_only,margin0.3") + (StaticStop ? ",static_stop" : "") + (Fixes ? ",fixes:aisle_clear|aside_clear|pre_turn|center_turn" : "") + (SegFix ? ",seg_fix:end_node|wait_backoff|backoff_swap" : "") + (AsideFix ? ",aside_fix" : "") + (BackCheck ? ",backoff_block_check" : ""), Plan != null ? Plan.start_date : "",
+            RunLabel, (loadAwareCollision ? "car+load,margin0.3,swept" : "car_only,margin0.3") + (StaticStop ? ",static_stop" : "") + (Fixes ? ",fixes:aisle_clear|aside_clear|pre_turn|center_turn" : "") + (SegFix ? ",seg_fix:end_node|wait_backoff|backoff_swap" : "") + (AsideFix ? ",aside_fix" : "") + (BackCheck ? ",backoff_block_check" : "") + (StaticGuard ? ",static_guard" : ""), Plan != null ? Plan.start_date : "",
             SiteRunLog.Dirty(), Verify ? "on" : "off",
             E2Protect ? "on (filter; score mismatch_cost=300 kept)" : Exp == Experiment.AreaOurs || Exp == Experiment.SlotOurs ? "off (score mismatch_cost=300)" : "n/a (baseline rule)",
             StepS > 0f ? SiteRunLog.F(StepS) : "variable<=5", Verify ? "goliath|yielding|stand_queue paused; segment & aisle waits separate" : "capped (legacy)",
@@ -2372,7 +2376,7 @@ public partial class ShipyardSim : MonoBehaviour
         float r = yaw * Mathf.Deg2Rad;
         BoxesOf(t, new Vector2(pos.x, pos.z), new Vector2(Mathf.Sin(r), Mathf.Cos(r)), boxD);
         BoxesNow(t, boxE);
-        float deck = t.Deck != null ? t.Deck.position.y : 1.5f;
+        float deck = t.DeckTop;   // 2026-12-22 v0.6 검토: 실제 짐칸 윗면 (1.4 ~ 2.0 m)
         var li = t.Load != null ? InfoOf(t.Load) : null;
         float top = t.Load != null ? deck + (li != null ? li.HeightM : 0f) : deck;
         for (int k = 0; k < slotBlock.Count; k++)
@@ -2381,7 +2385,7 @@ public partial class ShipyardSim : MonoBehaviour
             if (pb == null || pb == t.Load || pb.Go == null || slotTaken[k] || pb.T.position.y > SiteSupports.KeelTop + 0.3f) continue;
             var pi = InfoOf(pb);
             float bot = pb.T.position.y, ptop = bot + (pi != null ? pi.HeightM : 0f);
-            if (!(deck < ptop && top > bot)) continue;
+            if (!(deck > bot || (t.Load != null && deck < ptop && top > bot))) continue;   // 차체(땅 ~ 짐칸) · 실린 블록 높이
             var c = BlockBox(pb);
             bool next = false, now = false;
             foreach (var x in boxD) if (BoxOverlap(x, c, 0f)) { next = true; break; }
@@ -3043,6 +3047,11 @@ public partial class ShipyardSim : MonoBehaviour
         yielding.Add(t); stuck.Remove(t); YieldCount++;
         LogEv("deadlock_backoff", t, other);
         Vector3 backStart = t.Root.position;
+        if (StaticGuard)
+        {
+            if (!backLine.TryGetValue(t, out var bl) || Mathf.Abs(Mathf.DeltaAngle(bl.Yaw, t.Yaw)) >= 1f) backLine[t] = bl = new BackLine { Yaw = t.Yaw };
+            bl.Pts.Add(backStart);   // 물러나기 전 자리 (돌 데가 없으면 이 줄을 되짚어 감)
+        }
         if (Fixes || SegFix) back = BackAlongRoad(t, other, back);
         // 물러났는데도 상대가 여전히 나 때문에 막혀 있으면 더 물러남 (2026-12-15: 26 m 한 번으로는 못 비킬 때가 있었음.
         //   1차로 통로에서는 상대가 따라 들어오므로 통로를 빠져나갈 때까지. 8번 = 약 200 m)
@@ -3220,6 +3229,7 @@ public partial class ShipyardSim : MonoBehaviour
         var wp = Waypoints(t, path);
         int reroutes = 0;
         float waitCarry = 0f;
+        var retracePts = StaticGuard ? new HashSet<Vector3>() : null;   // 물러나기 전 자리로 되돌아가는 점 (돌지 않고 왔던 그대로)
         int asked = 0;   // 비켜 달라고 하거나 내가 물러난 횟수 (한 번 달리는 동안)   // 돌아가는 길로 바꿔도 기다린 시간은 이어 감 (2026-12-15: 0으로 되돌려 비켜 줄 차가 못 비키고 상대가 먼저 60초를 채웠음)
         for (int i = 1; i < path.Count; i++)
         {
@@ -3279,7 +3289,7 @@ public partial class ShipyardSim : MonoBehaviour
             if (segBack.TryGetValue(t, out var backFrom))
             {
                 segBack.Remove(t);
-                wp.Insert(i, backFrom); path.Insert(i, path[i - 1]);   // 물러나기 전 자리로 먼저 돌아감 (그다음 구간 규칙을 다시 봄)
+                wp.Insert(i, backFrom); path.Insert(i, path[i - 1]); retracePts?.Add(backFrom);   // 물러나기 전 자리로 먼저 돌아감 (그다음 구간 규칙을 다시 봄)
                 i--; continue;
             }
             Vector3 target = wp[i];
@@ -3292,10 +3302,42 @@ public partial class ShipyardSim : MonoBehaviour
             {
                 float want = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
                 if (Fixes && t.Load != null) want = PreTurn(t, wp, i, want);
-                if (Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) <= 135f)
-                    while (Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) > 0.3f)
+                // StaticGuard: 돌 쪽 · 각도를 미리 정함 (놓인 블록을 쓸지 않는 쪽). 다 막히면 기다리다 다른 길
+                bool guardTurn = false; float turnSign = 0f, turnLeft = 0f;
+                if (StaticGuard)
+                {
+                    bool back = retracePts.Remove(target);
+                    float gw = 0f, gr = 0f; bool gl = false, unback = false;
+                    while (!PlanTurn(t, target, want, back, out turnSign, out turnLeft))
                     {
-                        float ny = Mathf.MoveTowardsAngle(t.Yaw, want, Mathf.Max(turnSpeed * dt, 1f));
+                        // 옆으로 물러난 자리라 돌 데가 없음 → 물러난 길을 그대로 되짚어 물러나기 전 자리로 (거기서 다시 돎)
+                        if (backLine.TryGetValue(t, out var bl) && bl.Pts.Count > 0 && Mathf.Abs(Mathf.DeltaAngle(bl.Yaw, t.Yaw)) < 1f)
+                        {
+                            var bp = bl.Pts[bl.Pts.Count - 1];
+                            if ((bp - t.Root.position).sqrMagnitude <= 1f) { bl.Pts.RemoveAt(bl.Pts.Count - 1); continue; }   // 이미 그 자리 → 더 앞 점
+                            else
+                            {
+                                GuardUnback++; LogEv("static_guard_unback", t, null, $"{(parkedHit != null ? parkedHit.Id : "")} · back to ({bp.x:0.0}, {bp.z:0.0}) along the backoff line");
+                                wp.Insert(i, bp); path.Insert(i, path[i - 1]); retracePts.Add(bp); unback = true; break;
+                            }
+                        }
+                        stuck.Add(t); blockedBy[t] = null;
+                        if (!gl) { gl = true; GuardStops++; LogEv("static_guard_turn", t, null, parkedHit != null ? parkedHit.Id : ""); }
+                        gw += dt; gr += dt; GuardWaitSec += dt;
+                        // 다른 길: 처음 3번은 12초마다 (기존 규칙), 그 뒤로는 60초마다 (돌 자리가 날 때까지 서 있지 않게)
+                        if ((reroutes < 3 ? gr > rerouteAfter : gr > 60f) && TryReroute(t, ref path, ref wp, i, null)) { reroutes++; rerouted = true; break; }
+                        if (gr > 60f) gr = 0f;
+                        yield return null;
+                    }
+                    if (unback) { stuck.Remove(t); i--; continue; }
+                    if (rerouted) { stuck.Remove(t); i = 0; continue; }
+                    stuck.Remove(t);
+                    guardTurn = true;
+                }
+                if (guardTurn || Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) <= 135f)
+                    while (guardTurn ? turnLeft > 0.3f : Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) > 0.3f)
+                    {
+                        float ny = guardTurn ? t.Yaw + turnSign * Mathf.Min(turnLeft, Mathf.Max(turnSpeed * dt, 1f)) : Mathf.MoveTowardsAngle(t.Yaw, want, Mathf.Max(turnSpeed * dt, 1f));
                         if ((waited < blockTimeout || Verify) && WouldHitSweep(t, t.Root.position, t.Yaw, t.Root.position, ny))   // 돌면 옆 차와 부딪힘 → 기다림
                         {
                             var by = hitBy;
@@ -3304,7 +3346,7 @@ public partial class ShipyardSim : MonoBehaviour
                             {
                                 var before = t.Root.position;
                                 yield return BackOff(t, by, BackDir(t, wp, i));
-                                if ((t.Root.position - before).sqrMagnitude > 1f) { wp.Insert(i, before); path.Insert(i, path[i - 1]); retrace = true; break; }
+                                if ((t.Root.position - before).sqrMagnitude > 1f) { wp.Insert(i, before); path.Insert(i, path[i - 1]); retracePts?.Add(before); retrace = true; break; }
                                 waited = 0f; continue;
                             }
                             if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; waitCarry = waited; break; }
@@ -3314,12 +3356,20 @@ public partial class ShipyardSim : MonoBehaviour
                             else if (waited >= blockTimeout) { TimeoutPasses++; LogEv("forced_pass", t, by, Why(t, by)); if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 돔] {SimTime / 3600f:0.00}h {t.Name} {t.Node} (막은 차 {by?.Name} {by?.State}) {Why(t, by)}"); }
                             yield return null; continue;
                         }
+                        if (guardTurn && GuardTurnHit(t, t.Root.position, t.Yaw, turnSign, Mathf.Min(turnLeft, turnSpeed * dt)))
+                        {
+                            // 도는 사이 블록이 놓였거나 지금 자세에서 다시 보니 걸림 → 지금 자세에서 돌 쪽을 다시 고름, 없으면 기다림
+                            if (PlanTurn(t, target, want, false, out var s2, out var l2) && !(l2 > 0.3f && GuardTurnHit(t, t.Root.position, t.Yaw, s2, Mathf.Min(l2, turnSpeed * dt)))) { turnSign = s2; turnLeft = l2; continue; }
+                            stuck.Add(t); blockedBy[t] = null; GuardWaitSec += dt; yield return null; continue;
+                        }
                         stuck.Remove(t); holdLogged.Remove(t);
-                        t.Yaw = Mathf.MoveTowardsAngle(t.Yaw, want, turnSpeed * dt);
+                        if (guardTurn) { float st = Mathf.Min(turnLeft, turnSpeed * dt); t.Yaw = t.Yaw + turnSign * st; turnLeft -= st; backLine.Remove(t); }
+                        else t.Yaw = Mathf.MoveTowardsAngle(t.Yaw, want, turnSpeed * dt);
                         yield return null;
                     }
                 if (rerouted) { i = 0; continue; }   // 새 길 처음부터 (i++ → 1)
                 if (retrace) { i--; continue; }      // 물러나기 전 자리로 먼저 돌아감 (2026-12-15: 물러난 자리에서 다음 점으로 비스듬히 가로질러 대기 자리 차와 겹쳤음)
+                float gWait = 0f; bool gLogged = false;
                 while (true)
                 {
                     Vector3 rest = target - t.Root.position;
@@ -3339,7 +3389,7 @@ public partial class ShipyardSim : MonoBehaviour
                         {
                             var before = t.Root.position;
                             yield return BackOff(t, by, BackDir(t, wp, i));
-                            if ((t.Root.position - before).sqrMagnitude > 1f) { wp.Insert(i, before); path.Insert(i, path[i - 1]); retrace = true; break; }
+                            if ((t.Root.position - before).sqrMagnitude > 1f) { wp.Insert(i, before); path.Insert(i, path[i - 1]); retracePts?.Add(before); retrace = true; break; }
                             waited = 0f; continue;
                         }
                         if (waited > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, by)) { reroutes++; rerouted = true; waitCarry = waited; break; }
@@ -3349,6 +3399,16 @@ public partial class ShipyardSim : MonoBehaviour
                         else if (waited >= blockTimeout) { TimeoutPasses++; LogEv("forced_pass", t, by, Why(t, by)); if (logOverlaps) Debug.Log($"[기다림 끝, 그냥 감] {SimTime / 3600f:0.00}h {t.Name} {t.Node} → {path[i]} (막은 차 {by?.Name} {by?.State}) {Why(t, by)}"); }
                         yield return null; continue;
                     }
+                    if (StaticGuard && GuardMoveHit(t, t.Root.position, t.Root.position + dir * step, t.Yaw))
+                    {
+                        // 주행 경로가 놓인 블록과 겹침 → 그 앞에서 멈춤. 빼 둔 블록이면 제자리로 돌아갈 때까지, 아니면 12초 뒤 다른 길
+                        stuck.Add(t); blockedBy[t] = null;
+                        if (!gLogged) { gLogged = true; GuardStops++; LogEv("static_guard_stop", t, null, parkedHit != null ? parkedHit.Id : ""); }
+                        gWait += dt; GuardWaitSec += dt;
+                        if (gWait > rerouteAfter && reroutes < 3 && TryReroute(t, ref path, ref wp, i, null)) { reroutes++; rerouted = true; break; }
+                        yield return null; continue;
+                    }
+                    gWait = 0f; gLogged = false;
                     stuck.Remove(t); holdLogged.Remove(t);
                     t.Root.position += dir * step;
                     Metrics.Drive(t.Load != null, step); AddCarM(t, step);
@@ -3362,6 +3422,7 @@ public partial class ShipyardSim : MonoBehaviour
             { var lk3 = LaneKeyOf(path[i]) ?? StandLane(path[i]); if (lk3 != null) { laneOf[t] = lk3; laneDir[t] = LaneDirOf(path, i); } else { laneOf.Remove(t); laneDir.Remove(t); } }
         }
         LeaveSegment(t);
+        backLine.Remove(t);
         if (SegFix) swapsOf.Remove(t);   // 길 하나 다 가면 맞바꿔 비키기 횟수 다시
         if (standHolder == t && standDropped && path[path.Count - 1] != peStandNode
             && !(SegFix && (path[path.Count - 1] == "R_" + peStandNode || path[path.Count - 1] == SiteRoutes.PeQueueRoad))) { standHolder = null; standDropped = false; }   // SegFix: 진입로 안(R_TR_PE · R_Q_PE)에서 끝난 길이면 아직 차례를 놓지 않음 (1차로 진입로에서 들어오는 차와 마주침)   // 반입대에서 나와 목적지에 닿음 (2차로 구간 없이 끝난 길)
@@ -3582,10 +3643,12 @@ public partial class ShipyardSim : MonoBehaviour
             string yard = k >= 0 && spots[k] != null ? ShipyardSiteLayout.YardCodeOfSlot(spots[k].Name) : "";
             var pi = InfoOf(pb);
             float pbBottom = pb.T.position.y, pbTop = pbBottom + (pi != null ? pi.HeightM : 0f);
-            float deck = t.Deck != null ? t.Deck.position.y : 1.5f;
+            // 2026-12-22 v0.6 검토 3 · 4번: 짐칸 윗면 = DeckTop (명세 9장 1.4 ~ 2.0 m). 예전엔 짐칸 오브젝트 높이(올린 양 0 / 0.6 m)를 적었음
+            float deck = t.DeckTop;
             var li = t.Load != null ? InfoOf(t.Load) : null;
             float loadTop = t.Load != null ? deck + (li != null ? li.HeightM : 0f) : deck;
-            bool vertical = deck < pbTop && loadTop > pbBottom;   // 차 짐칸(또는 실린 블록) 높이 범위와 놓인 블록 높이 범위가 겹침
+            bool bodyV = deck > pbBottom, loadV = t.Load != null && deck < pbTop && loadTop > pbBottom;
+            bool vertical = bodyV || loadV;   // 차체(땅 ~ 짐칸 윗면) 또는 실린 블록(짐칸 윗면 ~ 블록 윗면)이 놓인 블록 높이 범위와 겹침
             bool aside = t.State != null && t.State.Contains("빼는 중");
             string stage = aside ? "relocation_aside" : t.Load != null ? "loaded_drive" : t.State != null && t.State.Contains("골리앗") ? "goliath_wait" : "empty_drive";
             float depth = hitDepth.TryGetValue(pb, out var hd) ? hd : 0f;
@@ -3595,7 +3658,7 @@ public partial class ShipyardSim : MonoBehaviour
             bool bodyHit = boxA.Count > 0 && BoxOverlap(boxA[0], pbox, 0f), loadHit = boxA.Count > 1 && BoxOverlap(boxA[1], pbox, 0f);
             string part = bodyHit && loadHit ? "body+load" : bodyHit ? "body" : loadHit ? "load" : "sweep_only";
             bool moving = (prevP - new Vector2(t.Root.position.x, t.Root.position.z)).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(prevYaw, t.Yaw)) > 0.01f;
-            string why = vertical ? (loadHit ? "load_vs_block_height" : "deck_vs_block_height") : "plan_only_under_block (deck below block bottom)";
+            string why = loadHit && loadV ? "load_vs_block_height" : bodyHit && bodyV ? $"body_vs_block_height (deck top {deck:0.0} m > block bottom {pbBottom:0.0} m)" : vertical ? "sweep_height_overlap" : "plan_only_under_block (deck below block bottom)";
             Log?.Event(SimTime, "static_hit", t.Load != null ? t.Load.Id : "", (i + 1).ToString(), pb.Id, yard, "",
                 t.Root.position.x, t.Root.position.z, t.Yaw, $"{stage} · {where} · depth {depth:0.0} m · vertical {(vertical ? "overlap" : "clear")} · {t.State}");
             Log?.Extra("static_hits.csv", "run_id,time_s,truck,load_id,load_l,load_w,load_h,parked_id,parked_yard,parked_x,parked_z,parked_bottom_y,parked_top_y,deck_y,load_top_y,vertical_overlap,depth_m,stage,area,car_x,car_z,car_yaw,state,hit_part,moving,prev_x,prev_z,prev_yaw,parked_l,parked_w,parked_yaw,parked_seated,reason",
@@ -3839,6 +3902,97 @@ public partial class ShipyardSim : MonoBehaviour
         return want;
     }
     public int PreTurns { get; private set; }
+
+    // ── StaticGuard (2026-12-22 v0.6 검토 1 · 2번): 회전 범위 · 주행 경로를 놓인 블록과 미리 대조 ──
+    //   차체는 땅 ~ 짐칸 윗면(1.4 ~ 2.0 m)이고 적치장 블록 밑면은 반목 위 1.0 m라, 위에서 본 사각형이 겹치면 실제 간섭 (밑으로 못 지나감).
+    //   여유 0.3 m (차끼리와 같음), 회전 2° · 주행 1 m마다. 지금 이미 겹친 블록은 빼서 빠져나올 수 있게
+    const float GuardMargin = 0.3f;
+    class BackLine { public float Yaw; public readonly List<Vector3> Pts = new(); }
+    readonly Dictionary<SiteTransporter, BackLine> backLine = new();
+    public int GuardUnback;
+    readonly List<Box> boxG0 = new(), boxG1 = new();
+
+    bool GuardPose(SiteTransporter t, Vector3 p, float yaw)
+    {
+        float r = yaw * Mathf.Deg2Rad;
+        BoxesOf(t, new Vector2(p.x, p.z), new Vector2(Mathf.Sin(r), Mathf.Cos(r)), boxG1);
+        for (int k = 0; k < slotBlock.Count; k++)
+        {
+            var pb = slotBlock[k];
+            if (pb == null || pb == t.Load || pb.Go == null || slotTaken[k]) continue;
+            var bpos = pb.T.position;
+            if (bpos.y > SiteSupports.KeelTop + 0.3f) continue;   // 골리앗이 들고 있는 블록
+            float ddx = bpos.x - p.x, ddz = bpos.z - p.z; if (ddx * ddx + ddz * ddz > 3600f) continue;
+            var c = BlockBox(pb);
+            bool hit = false;
+            foreach (var x in boxG1) if (BoxOverlap(x, c, GuardMargin)) { hit = true; break; }
+            if (!hit) continue;
+            bool now = false;
+            foreach (var x in boxG0) if (BoxOverlap(x, c, GuardMargin)) { now = true; break; }
+            if (!now) { parkedHit = pb; return true; }
+        }
+        return false;
+    }
+
+    /// <summary>지금 자리 p에서 yaw0부터 sign 쪽으로 amount°만큼 돌 때 놓인 블록을 새로 쓸고 지나가나</summary>
+    bool GuardTurnHit(SiteTransporter t, Vector3 p, float yaw0, float sign, float amount)
+    {
+        BoxesNow(t, boxG0);
+        int n = Mathf.Max(1, Mathf.CeilToInt(amount / 2f));
+        for (int k = 1; k <= n; k++) if (GuardPose(t, p, yaw0 + sign * amount * k / n)) return true;
+        return false;
+    }
+
+    /// <summary>yaw 그대로 p0 → p1 갈 때 놓인 블록과 새로 겹치나</summary>
+    bool GuardMoveHit(SiteTransporter t, Vector3 p0, Vector3 p1, float yaw)
+    {
+        BoxesNow(t, boxG0);
+        int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(p0, p1)));
+        for (int k = 1; k <= n; k++) if (GuardPose(t, Vector3.Lerp(p0, p1, k / (float)n), yaw)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// StaticGuard: 다음 점 target으로 가기 전 돌 쪽(sign) · 각도(left)를 고름. 달리는 방향(want)이나 그 반대(뒤로 가기) 중 차 축이 길과 나란한 쪽,
+    /// 짧게 도는 쪽부터 반대로 도는 쪽까지 놓인 블록을 쓸지 않는 첫 번째. 되돌아가는 점(back)은 돌지 않음(물러날 때 그대로라 쓸고 온 자리).
+    /// 다 막히면 45° 안으로 비스듬한 채 가는 길이 비었을 때만 그대로 감(마지막 수단), 그것도 막히면 false (기다림)
+    /// </summary>
+    bool PlanTurn(SiteTransporter t, Vector3 target, float want, bool back, out float sign, out float left)
+    {
+        sign = 0f; left = 0f;
+        if (back) { GuardNoTurn++; return true; }
+        Vector3 p = t.Root.position; float y = t.Yaw;
+        // 옆으로 물러난 줄 위(차 방향 그대로)이고 다음 점이 그 줄과 나란하면 돌지 않고 줄을 따라 감 (물러날 때 쓸고 온 자리)
+        if (backLine.TryGetValue(t, out var bl) && bl.Pts.Count > 0 && Mathf.Abs(Mathf.DeltaAngle(bl.Yaw, y)) < 1f)
+        {
+            Vector3 ln = p - bl.Pts[0], tg = target - p; ln.y = 0f; tg.y = 0f;
+            if (ln.magnitude > 1f && tg.magnitude > 0.01f && Mathf.Abs(Vector3.Dot(ln.normalized, tg.normalized)) > 0.98f && !GuardMoveHit(t, p, target, y)) { GuardNoTurn++; return true; }
+        }
+        float dF = Mathf.DeltaAngle(y, want), dR = Mathf.DeltaAngle(y, want + 180f);
+        bool fwdFirst = Mathf.Abs(dF) <= 135f;   // 예전 규칙: 135° 넘게 틀어야 하면 뒤로 감
+        float d1 = fwdFirst ? dF : dR, d2 = fwdFirst ? dR : dF;
+        if (Mathf.Abs(d1) <= 0.3f) return true;
+        // 후보: (방향 1 짧게) (방향 2 짧게) (방향 1 반대로) (방향 2 반대로)
+        for (int c = 0; c < 4; c++)
+        {
+            float d = c % 2 == 0 ? d1 : d2;
+            bool longWay = c >= 2;
+            float amt = longWay ? 360f - Mathf.Abs(d) : Mathf.Abs(d);
+            float sg = Mathf.Sign(d) * (longWay ? -1f : 1f);
+            if (Mathf.Abs(d) <= 0.3f) { if (c > 0) GuardTurnAlts++; return true; }
+            if (GuardTurnHit(t, p, y, sg, amt)) continue;
+            if (c > 0) { GuardTurnAlts++; Log?.Event(SimTime, "static_guard_alt_turn", t.Load != null ? t.Load.Id : "", TruckNo(t), parkedHit != null ? parkedHit.Id : "", x: p.x, z: p.z, yaw: y, reason: $"turn {(sg > 0 ? "+" : "-")}{amt:0}° to {(c % 2 == 0) == fwdFirst} forward · shortest turn would sweep a parked block"); }
+            sign = sg; left = amt;
+            return true;
+        }
+        if (Mathf.Min(Mathf.Abs(dF), Mathf.Abs(dR)) <= 45f && !GuardMoveHit(t, p, target, y))
+        {
+            GuardSkews++;
+            Log?.Event(SimTime, "static_guard_skew", t.Load != null ? t.Load.Id : "", TruckNo(t), parkedHit != null ? parkedHit.Id : "", x: p.x, z: p.z, yaw: y, reason: $"every turn sweeps a parked block · go {Mathf.Min(Mathf.Abs(dF), Mathf.Abs(dR)):0}° off axis (path clear)");
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>(p0, yaw0) → (p1, yaw1)을 2 m · 5°마다 보며 차체(바닥 블록만) · 실린 블록(놓인 블록 모두)이 놓인 블록과 새로 겹치나. 지금 이미 겹친 블록은 뺌</summary>
     bool ParkedSweep(SiteTransporter me, Vector3 p0, Vector3 p1, float yaw0, float yaw1)
