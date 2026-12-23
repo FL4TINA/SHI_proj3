@@ -1,9 +1,9 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-21
+마지막 갱신: 2026-12-23 (다음 작업은 AD, 실험 최종 결과는 AC)
 
-**지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
+**지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 게임 모드는 `feature/yard-game`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
 CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기준이고, 조선소 쪽 기준은 이 문서와 코드 안의 표(`ShipyardSiteLayout`, `SiteRoutes`, `Core/BlockCatalog`)다.
 물류센터 작업 기록은 아래 「이전 기록: 물류센터」에 그대로 둔다.
 
@@ -14,6 +14,62 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 ## 1. 가상 조선소 (지금 작업)
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
+
+### AD — 다음 작업: 게임 모드 (2026-12-23, 브랜치 `feature/yard-game`, 아직 시작 전)
+
+- 브랜치 `feature/yard-game`은 `feature/yard-synth`의 `9f33535`에서 갈라짐 (만들기만 함, 게임 코드 없음, 원격에 push 안 함). 사용자가 새 세션에서 시작하기로 함
+- **어떤 게임으로 할지 아직 안 정함. 새 세션에서 사용자에게 먼저 확인할 것.** CLAUDE.md 「2단계: 게임 모드」는 물류센터 기준(검수 · 진열 · 포장 · 적재, 정산 · 상점)
+- Claude가 추천한 안(사용자 답 없음): 조선소 배치 게임 「AI를 이겨라」. 도장 끝난 블록을 둘 야적장 칸을 플레이어가 고르고, 같은 일정을 slot_proposed가 배치한 결과와 비교. 첫 버전 = 블록 20 ~ 30개 한 판, 칸 클릭 배치, 결과 화면. 상점은 나중
+- 이 안으로 갈 때 볼 코드
+  - 자리 고르기는 `ShipyardSim.ChooseSlot(from, b)` 한 곳에서 갈라짐 (팀 방식 `ChooseV05` · 면적 · 점수 · 규칙). 도장 끝 셀 → 야적장 반복문(`paintPool`)이 부르고, −1을 돌려주면 셀에서 기다림. 단 −1이면 `j.FailVer = yardVersion`이라 **야적장이 바뀌기 전에는 다시 안 물어봄** → 플레이어 입력을 기다리는 용도로 쓰려면 따로 처리
+  - 칸이 비었는지 · 폭이 맞는지: `SlotFree(k)` · `FitsAisle(b, k)`. 다시 시작: `Restart(...)`, 시작 날짜 `StartDay`. 지표 `SiteMetrics`, 화면 `ShipyardSiteHud` (패널은 `HudWindow`)
+  - `BatchMethod = "slot_proposed"`를 넣고 시작하면 Play에서도 AI 배치로 돌아감 (같은 시드 = `SeedOverride`)
+  - 팀 보상 점수(`reward_v05.py`)는 한 조건의 6개 방법을 서로 비교한 값이라 게임 한 판에 그대로 못 씀. 총 지연 · 대기 · 임시 적치 같은 원래 값으로 비교할 것
+- 새 동작은 스위치 뒤에 두고 기본값은 끔 (실험 결과가 바뀌지 않게). 마스터 명세서 · 생산 일정 · 배치 알고리즘 · 보상 함수는 팀 것이라 고치지 않음
+
+### AC — 팀 v0.5 비교 실험 v0.5 ~ v0.8 · 웹 데모 복구 (2026-12-21 ~ 12-23)
+
+**결과 (최종, v0.8): 7개 조건 × 6개 방법 = 42회 모두 완료, 교착 0회** (v0.7은 32회 완료 · 10회 교착). 모두 2,200블록, 차끼리 겹침 · 강제 통과 · 중복 0, 같은 빌드 `0.1.0|dd5031c42a4d4a4c806272ffc122896c`
+
+| 방법 | 순위 (7개 조건) | 평균 보상 | 평균 총 지연 (시간) |
+|---|---|---|---|
+| slot_proposed | 모두 1위 | 0.948 | 37 |
+| area_proposed | 모두 2위 | 0.819 | 114 |
+| slot_round | 모두 3위 | 0.570 | 453 |
+| slot_due | 4위 5번 · 5위 2번 | 0.443 | 988 |
+| slot_near | 4위 2번 · 5위 5번 | 0.456 | 971 |
+| area_corner | 모두 6위 | 0.299 | 2,869 |
+
+- 조건: `d0_h0`(정상) + 야외 작업 정지 `d200 · d550 · d900`일 × `h24 · h48`시간. 순위는 보상이 아니라 총 지연 시간 → 지연 블록 수 → 격차 순이라 보상 순서와 다를 수 있음
+- 팀 전달용 (이 PC에만, 커밋 안 함): `exports/Unity_v08_42runs_final_2026-12-23.zip` (104 MB, 풀린 것 `exports/v08_full/reply`), `exports/Unity_v08_normal6_2026-12-23.zip`. 실행 원본 `exports/v05_batch/v08c`(정상 6) · `v08c_36`(36). `v08` · `v08b` · `v08_36` · `v08c_36_stopped`는 중간 빌드 · 중단 기록이라 결과에 안 씀
+
+**버전별로 한 것**
+
+| 버전 | 커밋 | 내용 |
+|---|---|---|
+| v0.5 ~ 0.6 | `7c3896a` | 팀 일괄 실행(`YardBatchV05` · `YardPlacementV05`, `ShipyardSim.Batch.cs`), `segFix` · `asideFix` · `backCheck`, 충돌 검사 약 2배 빠르게 |
+| v0.7 | `f812649` | `staticGuard`: 돌거나 갈 때 놓인 블록을 미리 검사, 실제 짐칸 높이로 판정 → 정적 충돌 0, 대신 교착 10회 |
+| UI | `38e8430` | 패널을 끌어 옮기고 X로 닫음 (`HudWindow`), 드론 패널은 처음에 끔 |
+| v0.8 | `9f33535` | `jamClear` (`ShipyardSim.JamClear.cs`): 교착 3곳 해결. 창 없는 빌드 `YardBatchBuild` |
+
+- **교착 3곳의 원인은 같음** (도장장 앞길 z 282 · 북쪽 도로 z 389 ~ 394 · 서쪽 통로 z 342): 비켜 준 차가 같은 자리로 돌아와 다시 마주침. `jamClear`는 주행 중 10분 넘게 60 m 안에 있으면 ① 우회로가 최단 길보다 30 m 넘게 길면 새 길 ② 한 대를 다른 차들의 남은 길 밖 도로 · 통로로 비켜 둠. 적치 칸 안으로는 비키지 않음 (그사이 놓인 블록에 갇힘)
+- 스위치 5개(`segFix` · `asideFix` · `backCheck` · `staticGuard` · `jamClear`)는 **일괄 실행에서만 켜지고 장면 · 웹 데모에서는 꺼짐** (끄기 `-이름 0`). 그래서 웹에서 600일 넘게 돌리면 교착이 날 수 있음
+
+**알려진 문제 (고치지 않음, 2026-12-23 사용자 결정 「그대로 두고 명시」)**
+- 실제 블록 겹침 1건: d550_h48 area_corner 982일, 0.95 m. `AsideClearV2`가 빼 둘 자리를 정할 때 뒤이어 들어오는 넓은 차를 안 봄
+- 오감지 2건: d200_h48 slot_near 450일. `SweepChecks`가 한 걸음(5초) 안의 직진 + 회전을 직선으로 이어 봄. 실제 최소 간격 0.42 m
+
+**실험 다시 돌리는 법**
+- PC 빌드 (에디터를 닫고): `Unity.exe -batchmode -quit -projectPath <프로젝트> -buildTarget StandaloneWindows64 -executeMethod YardBatchBuild.Build -yardOut Builds/<이름> -logFile <로그>`
+- `exports/v05_batch`에서 `python <저장소>/tools/batch_v05/run_pool.py <Yard.exe> <결과 폴더> <동시 개수> <시작 번호> <끝 번호>`. 번호 0 ~ 5 정상, 6부터 조건마다 6개. 방법 순서 slot_near · slot_round · slot_due · slot_proposed · area_corner · area_proposed
+- 점수: `cond_report.py`로 한 조건 6개를 묶고 `03_scoring/reward_v05.py`. 42회 묶기 `pack_42.py` (폴더 이름이 v08c로 적혀 있음)
+- 걸린 시간: 6 ~ 7개 동시 약 26분, 12개 동시 약 34분. 실행 하나에 메모리 약 0.45 GB (16 GB PC에서 에디터를 닫고 12개까지). **Claude 앱이 꺼지면 돌던 실험도 멈추고 처음부터 다시 해야 함**
+
+**웹 데모**
+- 12-22 배포본(`f460647`)은 3D가 안 보였음. 활성 빌드 대상이 Windows인 채로 웹 빌드한 것이 원인으로 보임 (웹 대상으로 바꿔 빌드하니 해결) → 12-23에 다시 배포, 공개 주소에서 3D 확인. 데모 저장소 `dac19a3`, `v=202612231448`
+- **웹 빌드는 이제 이 방법으로** (에디터를 닫고, 약 6분): `Unity.exe -batchmode -quit -projectPath <프로젝트> -activeBuildProfile "Assets/Settings/Build Profiles/Web1.asset" -executeMethod YardBatchBuild.BuildWeb -yardOut Builds/<폴더>/Shipyard -logFile <로그>`. 대상이 웹이 아니면 멈추고, 프로필 장면 목록은 스스로 되돌림
+- 배포: `Build/` · `StreamingAssets/`를 데모 저장소 `shipyard/`에 복사, `index.html`의 `?v=` 네 곳을 새 시각으로. **올리기 전에 로컬 서버로 열어 3D가 보이는지 볼 것**
+- **내부망용 HTML 파일 하나**: `python tools/web/make_single_html.py <웹 빌드 폴더> <출력.html>`. 데이터 · 코드 · 일정을 모두 안에 넣어 서버 · 인터넷 없이 더블클릭으로 열림. 결과 `exports/offline_html/shipyard_offline.html` (26.8 MB, 커밋 안 함). 네트워크를 막은 Chrome · Edge에서 3D · 일정 2,200블록 · 50 % 시작 확인 (12-23). 일정 파일 이름을 바꾸면 세 번째 인자로 넣을 것
 
 ### AB — 블록 직육면체 · 이름표 · 동2 출입구 · 시작 일자 드래그바 · 이미지 데이터셋 (2026-12-21 오후)
 
@@ -54,7 +110,7 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 - 지표 패널 위치: 화면 높이가 낮아(웹 600 px) 왼쪽 메뉴 아래 자리가 420 px 안 되면 메뉴 오른쪽 · 시각 막대 아래에 띄움 (`metricsBeside`, 그동안 바닥 화살표 범례는 숨김). 전에는 화면 밖으로 밀려 M을 눌러도 안 보였음
 - 웹 데모: https://fl4tina.github.io/SHI_proj3-demo/shipyard/ (데모 저장소 마지막 `ee4ff1d`, `v=202612161858`). 웹에서는 `round3Fixes` · 검증 모드 · 동2 보호 모두 장면 기본값(끔)
 - 커밋 (모두 push 됨): `fa8040b` 이름 · 툴팁, `1e36b2a` 툴팁 줄 · 위치, `a16e00f` 시작 시점, `c9ea800` 툴팁 직접 판정, `3de8ab2` 지표 패널 위치
-- 웹 빌드 방법 (MCP): Web1 프로필에 장면 목록을 잠깐 `ShipyardSite` 하나로 넣고 `BuildPipeline.BuildPlayer(new BuildPlayerWithProfileOptions{…, locationPathName = Builds/Shipyard})`, 끝나면 되돌림. **`EditorApplication.delayCall` 안에서 부를 것** (바로 부르면 가끔 「player loop 안에서는 빌드 못 함」으로 실패). 약 7분, MCP 응답은 시간 초과로 비어 오지만 빌드는 계속됨 → 로그 한 줄이나 파일 시각으로 확인. 데모 저장소 `shipyard/`에 복사하고 `index.html`의 네 파일 주소에 `?v=<시각>` 바꿔 캐시 무효화
+- 웹 빌드 방법 (MCP, **2026-12-23부터는 AC의 창 없는 빌드를 씀**): Web1 프로필에 장면 목록을 잠깐 `ShipyardSite` 하나로 넣고 `BuildPipeline.BuildPlayer(new BuildPlayerWithProfileOptions{…, locationPathName = Builds/Shipyard})`, 끝나면 되돌림. **`EditorApplication.delayCall` 안에서 부를 것** (바로 부르면 가끔 「player loop 안에서는 빌드 못 함」으로 실패). 약 7분, MCP 응답은 시간 초과로 비어 오지만 빌드는 계속됨 → 로그 한 줄이나 파일 시각으로 확인. 데모 저장소 `shipyard/`에 복사하고 `index.html`의 네 파일 주소에 `?v=<시각>` 바꿔 캐시 무효화
 - 블록 이동 순서 제안(`Block_Move_Rules.md`: PE 반출 > 도장 → 야적장 > 조립 → 도장, 같으면 납기 → 번호)은 검토만 함. 지금 Unity는 생긴 순서(FIFO), 단계는 조립 → 도장이 먼저 만들어짐. `moveOrder` 옵션으로 넣을 수 있음 (요청 없음)
 
 ### Y — 팀 Round2 · Unity 담당 7개 항목 (2026-12-16)
@@ -530,7 +586,7 @@ D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), �
 
 - 처음엔 "직접 짜고 리뷰" 방식이었으나, **P3부터는 "코드를 짜 주고 기능별로 설명"을 선호** (시간 절약)
 - 설명은 한국어, 기능별로 왜 그렇게 했는지 + 완료까지 확인 체크리스트
-- 빌드: 에디터가 프로젝트를 열고 있어 명령줄 빌드는 불가. 지금은 Claude가 Unity MCP로 에디터 안에서 빌드하고(Z의 「웹 빌드 방법」) 업로드 · Pages까지 함. 웹 빌드 · 배포는 요청할 때만
+- 빌드: 에디터를 닫고 명령줄로 빌드함 (AC의 `YardBatchBuild`). 에디터가 열려 있으면 명령줄 빌드는 안 됨. 웹 빌드 · 배포는 요청할 때만
 
 ---
 
