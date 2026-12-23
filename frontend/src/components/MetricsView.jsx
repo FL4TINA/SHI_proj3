@@ -1,139 +1,120 @@
-import { useMemo } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, POLL_MS, STRATEGIES, strategyOf } from "../api";
-import { usePoll } from "../usePoll";
+import { useMemo, useState } from "react";
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import unity from "../data/unityResults.json";
+import { LAST_DAY, METHODS, dailySeries, dateOf, methodOf } from "../lib/yard";
 
 const axis = { stroke: "var(--text-secondary)", fontSize: 11, tickLine: false };
-const grid = <CartesianGrid stroke="var(--grid)" vertical={false} />;
-const tip = { contentStyle: { background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 } };
+const TICKS = Array.from({ length: 7 }, (_, i) => 1 + i * 180);
+const METRICS = [
+  { key: "use", name: "정규 사용률", unit: "%" },
+  { key: "temp", name: "임시 적치 블록", unit: "개" },
+  { key: "wait", name: "자리 대기 블록", unit: "개" },
+];
 
-// 시뮬레이션 1개의 일별 추이 — 지표마다 차트 1개 (축 1개)
-function DailyChart({ data, dataKey, title, unit, fmt = (v) => v }) {
-  const has = data.some((d) => d[dataKey] != null);
+// 순위·납기 지연·보상 점수는 Unity 결과만 쓴다 (재현 계산과 섞지 않음)
+function Scoreboard({ method, setMethod }) {
+  const rank = unity.rows.findIndex((r) => r.method === method);
+  const mine = unity.rows[rank];
   return (
-    <div className="mini">
-      <h4>{title}</h4>
-      {has ? (
-        <ResponsiveContainer width="100%" height={170}>
+    <section className="card">
+      <div className="card-head">
+        <h3>배치 방식 성적 <small>Unity 43칸 · 2,200블록 · 정상 운영</small></h3>
+        <div className="stats">
+          <span>순위 <b>{rank + 1}위</b></span>
+          <span>납기 지연 <b>{mine.lateBlocks}개</b></span>
+          <span>보상 점수 <b>{mine.reward.toFixed(4)}</b></span>
+        </div>
+      </div>
+      <div className="scroll" tabIndex={0} role="region" aria-label="배치 방식 성적표">
+        <table className="table">
+          <thead>
+            <tr><th>순위</th><th>배치 방식</th><th>구분</th><th>납기 지연 블록</th><th>보상 점수 (1에 가까울수록 좋음)</th></tr>
+          </thead>
+          <tbody>
+            {unity.rows.map((r, i) => (
+              <tr key={r.method} className={r.method === method ? "on" : ""}>
+                <td>{i + 1}</td>
+                <td><button className="name" aria-pressed={r.method === method} onClick={() => setMethod(r.method)}>{r.name}</button></td>
+                <td>{r.type}</td>
+                <td>{r.lateBlocks}개</td>
+                <td><div className="score"><i style={{ width: r.reward * 160 }} />{r.reward.toFixed(4)}</div></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">납기 지연이 적은 순서로 먼저 정하고, 같으면 보상 점수로 정합니다.</p>
+    </section>
+  );
+}
+
+function DailyChart({ method, day, setDay, openResults }) {
+  const [metric, setMetric] = useState(METRICS[0]);
+  const [picked, setPicked] = useState("slot_near");
+  const other = picked === method ? METHODS.find((m) => m.key !== method).key : picked;
+
+  const data = useMemo(() => {
+    const b = dailySeries(other);
+    return dailySeries(method).map((a, i) => ({ day: a.day, a: a[metric.key], b: b[i][metric.key] }));
+  }, [method, other, metric]);
+  const fmt = (v) => `${v.toFixed(0)}${metric.unit}`;
+  const avg = (k) => `${(data.reduce((s, d) => s + d[k], 0) / data.length).toFixed(1)}${metric.unit}`;
+  const today = data[day - 1];
+
+  // Recharts의 onClick은 직전에 가리킨 날짜를 줘서(터치에서 한 박자 늦음) 누른 위치로 직접 계산한다
+  const pickDay = (e) => {
+    const plot = e.currentTarget.querySelector(".recharts-cartesian-grid").getBoundingClientRect();
+    const picked = Math.round(1 + ((e.clientX - plot.left) / plot.width) * (LAST_DAY - 1));
+    setDay(Math.min(LAST_DAY, Math.max(1, picked)));
+  };
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>일별 지표 <small>재현 계산</small></h3>
+        <div className="tools">
+          <div className="segments">
+            {METRICS.map((m) => (
+              <button key={m.key} aria-pressed={m === metric} onClick={() => setMetric(m)}>{m.name}</button>
+            ))}
+          </div>
+          <select className="field" aria-label="비교할 방식" value={other} onChange={(e) => setPicked(e.target.value)}>
+            {METHODS.filter((m) => m.key !== method).map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="legend">
+        <span><i style={{ background: "var(--accent)" }} />{methodOf(method).name} · 평균 {avg("a")}</span>
+        <span><i style={{ background: "var(--series-1)" }} />{methodOf(other).name} · 평균 {avg("b")}</span>
+      </div>
+      <div className="daily-chart" onClick={pickDay}>
+        <ResponsiveContainer width="100%" height={250}>
           <LineChart data={data} margin={{ top: 6, right: 12, bottom: 0, left: -8 }}>
-            {grid}
-            <XAxis dataKey="sim_day" {...axis} />
-            <YAxis {...axis} tickFormatter={fmt} />
-            <Tooltip {...tip} formatter={(v) => [`${fmt(v)}${unit}`, title]} labelFormatter={(d) => `${d}일차`} />
-            <Line type="monotone" dataKey={dataKey} stroke="var(--series-1)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} connectNulls />
+            <CartesianGrid stroke="var(--grid)" vertical={false} />
+            <XAxis dataKey="day" type="number" domain={[1, LAST_DAY]} ticks={TICKS} tickFormatter={(d) => dateOf(d).slice(2, 7)} {...axis} />
+            <YAxis allowDecimals={false} {...axis} />
+            <Tooltip
+              contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
+              formatter={(v, name) => [fmt(v), name]} labelFormatter={(d) => `${d}일차 · ${dateOf(d)}`} />
+            <Line dataKey="b" name={methodOf(other).name} stroke="var(--series-1)" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+            <Line dataKey="a" name={methodOf(method).name} stroke="var(--accent)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            <ReferenceLine x={day} stroke="var(--text-primary)" strokeDasharray="3 3" />
           </LineChart>
         </ResponsiveContainer>
-      ) : (
-        <div className="empty small">데이터 없음</div>
-      )}
-    </div>
+      </div>
+      <div className="card-head day-pick">
+        <span className="muted">{day}일차 ({dateOf(day)}): {methodOf(method).name} {fmt(today.a)} / {methodOf(other).name} {fmt(today.b)}</span>
+        <button className="primary" onClick={openResults}>이 날 배치 보기</button>
+      </div>
+    </section>
   );
 }
 
-function RunDaily({ run }) {
-  const { data } = usePoll(() => api.metrics(run.id), [run.id], POLL_MS);
-  const rows = useMemo(() => {
-    let acc = 0;
-    return (data || []).map((m) => ({ ...m, cum_penalty: m.penalty != null ? (acc += m.penalty) : acc }));
-  }, [data]);
-  if (!data) return <div className="empty">불러오는 중…</div>;
-  if (!rows.length) return <div className="empty">아직 지표가 없습니다. Unity에서 /api/runs/{run.id}/metrics 로 보내면 나타납니다.</div>;
-  return (
-    <div className="minis">
-      <DailyChart data={rows} dataKey="cum_penalty" title="누적 벌점" unit="점" />
-      <DailyChart data={rows} dataKey="blocks_in_yard" title="적치장 블록 수" unit="개" />
-      <DailyChart data={rows} dataKey="utilization" title="적치장 이용률 (%)" unit="%" fmt={(v) => Math.round(v * 100)} />
-      <DailyChart data={rows} dataKey="rehandles" title="막힘 이동 횟수" unit="회" />
-    </div>
-  );
-}
-
-// 실험 4가지 비교 — 지표마다 막대 차트 1개, 색 = 실험 종류
-function CompareBar({ rows, dataKey, title, unit, fmt = (v) => v.toLocaleString() }) {
-  const data = rows.filter((r) => r[dataKey] != null);
-  return (
-    <div className="mini">
-      <h4>{title}</h4>
-      {data.length ? (
-        <ResponsiveContainer width="100%" height={180}>
-          <BarChart data={data} margin={{ top: 16, right: 8, bottom: 0, left: -8 }} barCategoryGap="30%">
-            {grid}
-            <XAxis dataKey="short" {...axis} interval={0} />
-            <YAxis {...axis} tickFormatter={fmt} />
-            <Tooltip {...tip} cursor={{ fill: "var(--hover)" }} formatter={(v) => [`${fmt(v)}${unit}`, title]} labelFormatter={(_, p) => p?.[0]?.payload?.label} />
-            <Bar dataKey={dataKey} radius={[4, 4, 0, 0]} label={{ position: "top", fontSize: 11, fill: "var(--text-primary)", formatter: fmt }}>
-              {data.map((r) => <Cell key={r.run_id} fill={r.color} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      ) : (
-        <div className="empty small">데이터 없음</div>
-      )}
-    </div>
-  );
-}
-
-function Compare() {
-  const { data } = usePoll(api.compare, [], POLL_MS * 2);
-  const rows = useMemo(
-    () =>
-      (data || []).map((r) => {
-        const s = strategyOf(r);
-        return { ...r, label: `#${r.run_id} ${r.name} · ${s.label}`, short: `#${r.run_id}`, color: s.color, strategy: s.label };
-      }),
-    [data]
-  );
-  if (!data) return <div className="empty">불러오는 중…</div>;
-  if (!rows.length) return <div className="empty">시뮬레이션이 없습니다.</div>;
+export default function MetricsView({ method, setMethod, day, setDay, openResults }) {
   return (
     <>
-      <div className="legend">
-        {STRATEGIES.map((s) => (
-          <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>
-        ))}
-      </div>
-      <div className="minis">
-        <CompareBar rows={rows} dataKey="total_penalty" title="총 벌점" unit="점" />
-        <CompareBar rows={rows} dataKey="total_rehandles" title="막힘 이동 합계" unit="회" />
-        <CompareBar rows={rows} dataKey="avg_utilization" title="평균 이용률 (%)" unit="%" fmt={(v) => (v * 100).toFixed(1)} />
-        <CompareBar rows={rows} dataKey="total_distance_m" title="총 운반 거리" unit=" m" fmt={(v) => Math.round(v).toLocaleString()} />
-      </div>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>#</th><th>이름</th><th>실험</th><th>상태</th><th>일차</th><th>배치</th>
-            <th>총 벌점</th><th>임시 적치(블록·일)</th><th>도장 대기</th><th>막힘 이동</th><th>운반 거리(m)</th><th>평균 이용률</th><th>모델 후보 채택률</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.run_id}>
-              <td>{r.run_id}</td><td>{r.name}</td>
-              <td><i className="dot" style={{ background: r.color }} />{r.strategy}</td>
-              <td>{r.status}</td><td>{r.last_sim_day ?? "-"}</td><td>{r.placements}</td>
-              <td>{r.total_penalty}</td><td>{r.temp_yard_block_days}</td><td>{r.paint_wait_total}</td>
-              <td>{r.total_rehandles}</td><td>{Math.round(r.total_distance_m).toLocaleString()}</td>
-              <td>{r.avg_utilization != null ? `${(r.avg_utilization * 100).toFixed(1)}%` : "-"}</td>
-              <td>{r.candidate_pick_rate != null ? `${(r.candidate_pick_rate * 100).toFixed(0)}%` : "-"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-}
-
-export default function MetricsView({ run }) {
-  return (
-    <>
-      <section className="card">
-        <h3>일별 지표 <small>{run ? `#${run.id} ${run.name}` : "시뮬레이션을 고르세요"}</small></h3>
-        {run && <RunDaily run={run} />}
-      </section>
-      <section className="card">
-        <h3>실험 비교 <small>칸·면적 배치 × 기존 규칙·우리 알고리즘</small></h3>
-        <Compare />
-      </section>
+      <Scoreboard method={method} setMethod={setMethod} />
+      <DailyChart method={method} day={day} setDay={setDay} openResults={openResults} />
     </>
   );
 }

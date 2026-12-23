@@ -1,0 +1,47 @@
+{
+  "source": "최종 발표 자료, Unity 43칸 · 2,200블록 · 정상 운영",
+  "rows": [
+    {
+      "method": "slot_proposed",
+      "name": "큰 블록 자리 보존",
+      "type": "칸",
+      "lateBlocks": 0,
+      "reward": 0.9365
+    },
+    {
+      "method": "area_back",
+      "name": "제안 면적 배치",
+      "type": "면적",
+      "lateBlocks": 2,
+      "reward": 0.8279
+    },
+    {
+      "method": "slot_round",
+      "name": "왕복 거리 최소화",
+      "type": "칸",
+      "lateBlocks": 13,
+      "reward": 0.5668
+    },
+    {
+      "method": "slot_due",
+      "name": "납기 우선",
+      "type": "칸",
+      "lateBlocks": 20,
+      "reward": 0.4557
+    },
+    {
+      "method": "slot_near",
+      "name": "가까운 칸 우선",
+      "type": "칸",
+      "lateBlocks": 21,
+      "reward": 0.4545
+    },
+    {
+      "method": "area_corner",
+      "name": "모서리 우선",
+      "type": "면적",
+      "lateBlocks": 46,
+      "reward": 0.292
+    }
+  ]
+}

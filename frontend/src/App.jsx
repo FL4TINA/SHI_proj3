@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { api, POLL_MS, strategyOf } from "./api";
+import { useState } from "react";
+import { api, POLL_MS } from "./api";
 import { usePoll } from "./usePoll";
+import { METHODS, methodOf } from "./lib/yard";
+import FindView from "./components/FindView";
 import MetricsView from "./components/MetricsView";
 import ResultsView from "./components/ResultsView";
 import UnityPlayer from "./components/UnityPlayer";
@@ -9,20 +11,17 @@ const TABS = [
   { key: "unity", label: "Unity 시뮬레이터" },
   { key: "results", label: "배치 결과" },
   { key: "metrics", label: "지표" },
+  { key: "find", label: "빈자리 찾기" },
 ];
 
 export default function App() {
   const [tab, setTab] = useState("unity");
-  const [runId, setRunId] = useState(null);
-  const { data: runs, error } = usePoll(api.runs, [], POLL_MS);
+  // 세 화면이 함께 쓰는 배치 방식과 날짜
+  const [method, setMethod] = useState(METHODS[0].key);
+  const [day, setDay] = useState(271);
+  const { error } = usePoll(api.health, [], POLL_MS);
   const { data: model } = usePoll(api.model, [], POLL_MS * 5);
-
-  // 새 시뮬레이션이 생기면 가장 최근 것을 자동 선택 (직접 고른 뒤에는 유지)
-  const [pinned, setPinned] = useState(false);
-  useEffect(() => {
-    if (!pinned && runs?.length) setRunId(runs[0].id);
-  }, [runs, pinned]);
-  const run = runs?.find((r) => r.id === runId) ?? null;
+  const shared = { method, setMethod, day, setDay };
 
   return (
     <div className="app">
@@ -50,32 +49,11 @@ export default function App() {
             </button>
           ))}
 
-          <div className="side-title">시뮬레이션</div>
-          <select
-            value={runId ?? ""}
-            onChange={(e) => {
-              setRunId(Number(e.target.value));
-              setPinned(true);
-            }}
-          >
-            {!runs?.length && <option value="">없음</option>}
-            {runs?.map((r) => (
-              <option key={r.id} value={r.id}>
-                #{r.id} {r.name} ({r.status})
-              </option>
-            ))}
+          <label className="side-title" htmlFor="method">배치 방식</label>
+          <select id="method" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {METHODS.map((m, i) => <option key={m.key} value={m.key}>{i + 1}. {m.name}</option>)}
           </select>
-          {run && (
-            <div className="run-info">
-              <div>{strategyOf(run).label}</div>
-              <div className="muted">{run.last_sim_day ?? 0}일차 · seed {run.seed}</div>
-            </div>
-          )}
-          {pinned && (
-            <button className="link" onClick={() => setPinned(false)}>
-              최신 시뮬레이션 따라가기
-            </button>
-          )}
+          <p className="muted">{methodOf(method).desc}</p>
         </nav>
 
         <main className="main">
@@ -84,8 +62,9 @@ export default function App() {
             <h3>Unity 시뮬레이터 <small>Unity Web Player</small></h3>
             <UnityPlayer />
           </section>
-          {tab === "results" && <ResultsView run={run} />}
-          {tab === "metrics" && <MetricsView run={run} />}
+          {tab === "results" && <ResultsView {...shared} />}
+          {tab === "metrics" && <MetricsView {...shared} openResults={() => setTab("results")} />}
+          {tab === "find" && <FindView {...shared} />}
         </main>
       </div>
     </div>

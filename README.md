@@ -7,8 +7,9 @@
    ├─ Unity 시뮬레이터 (Unity Web Player)       frontend/public/unity/Build/  ← WebGL 빌드
    │    ├─ 드론뷰 카메라 ── 드론뷰 이미지 ──▶   (다음 단계)
    │    ├─ 배치 알고리즘(C#) ◀── 후보 자리 추천  (다음 단계)
-   │    └─ 시뮬레이션 결과 ── 배치 결과·지표 ──▶
-   └─ 대시보드 화면: Unity 시뮬레이터 / 배치 결과 / 지표
+   │    └─ 시뮬레이션 결과 ── 배치 결과·지표 ──▶  (DB에 저장)
+   └─ 대시보드 화면: Unity 시뮬레이터 / 배치 결과 / 지표 / 빈자리 찾기
+        └─ 배치 결과·지표·빈자리 찾기는 저장된 파일(frontend/src/data/)만 읽음 → 백엔드가 꺼져 있어도 작동
 
 Docker
    ├─ backend  FastAPI + 비전 모델(TensorFlow·Keras)   backend/
@@ -51,7 +52,7 @@ pip install pillow
 python tools/seed_demo.py       # [데모] 실험 4개를 API로 넣음 (무작위 숫자, 실제 결과 아님)
 ```
 
-대시보드에서 확인한 뒤 `curl -X DELETE localhost:8000/api/runs/1` 처럼 지우면 됩니다.
+http://localhost:8000/api/compare 에서 확인한 뒤 `curl -X DELETE localhost:8000/api/runs/1` 처럼 지우면 됩니다.
 
 ## 2. 비전 모델 넣기
 
@@ -102,11 +103,11 @@ Unity 프로젝트는 `Unity/SHI_Proj3/`, 연결 코드는 그 안의 `Assets/_P
 | POST | `/api/runs/{id}/placements` | Unity | 최종 자리 `{items:[...]}` (같은 블록이 다시 오면 이전 자리는 그날 떠난 것으로 처리) |
 | POST | `/api/runs/{id}/departures` | Unity | 반출 `{items:[{block_id, sim_day}]}` |
 | POST | `/api/runs/{id}/metrics` | Unity | 하루 지표 `{items:[...]}` (같은 날은 덮어씀) |
-| GET | `/api/runs`, `/api/runs/{id}` | 대시보드 | 목록·상세 |
-| GET | `/api/runs/{id}/placements?on_day=N` | 대시보드 | N일차에 적치장에 있던 블록 |
-| GET | `/api/runs/{id}/metrics` | 대시보드 | 일별 지표 |
-| GET | `/api/predictions?run_id=`, `/api/predictions/{id}/image` | 대시보드 | 모델 호출 기록·드론뷰 이미지 |
-| GET | `/api/compare` | 대시보드 | 실험별 합계 (벌점, 임시 적치, 도장 대기, 막힘 이동, 거리, 이용률, 모델 후보 채택률) |
+| GET | `/api/runs`, `/api/runs/{id}` | - | 목록·상세 |
+| GET | `/api/runs/{id}/placements?on_day=N` | - | N일차에 적치장에 있던 블록 |
+| GET | `/api/runs/{id}/metrics` | - | 일별 지표 |
+| GET | `/api/predictions?run_id=`, `/api/predictions/{id}/image` | - | 모델 호출 기록·드론뷰 이미지 |
+| GET | `/api/compare` | - | 실험별 합계 (벌점, 임시 적치, 도장 대기, 막힘 이동, 거리, 이용률, 모델 후보 채택률) |
 | GET/POST | `/api/model`, `/api/model/reload` | - | 모델 상태·다시 읽기 |
 
 Unity `JsonUtility` 에 맞춰, 묶음은 `{items:[...]}` 이고 `prediction_id: 0`, `candidate_rank: -1` 은 "없음"으로 처리합니다.
@@ -158,6 +159,10 @@ npx vercel --prod
 cd backend
 pip install -r requirements.txt pytest httpx   # 모델 모드까지 시험하려면 tensorflow도 설치
 pytest -q          # SQLite로 API 전체 흐름 확인
+
+cd ../frontend
+node src/lib/placementRules.check.mjs   # 배치 규칙이 팀 Python 결과와 같은지
+node src/lib/yard.check.mjs             # 화면에 쓰는 계산 확인
 ```
 
 ## 폴더
@@ -167,7 +172,7 @@ pytest -q          # SQLite로 API 전체 흐름 확인
 ```
 docker-compose.yml   .env.example
 backend/   Dockerfile  requirements.txt  app/(main, db, models, schemas, vision, candidates, routers/)  models/  tools/  tests/
-frontend/  Dockerfile  nginx.conf  vite.config.js  src/(App, api, components/)  public/unity/Build/
+frontend/  Dockerfile  nginx.conf  vite.config.js  src/(App, api, components/, lib/, data/)  public/unity/Build/
 Unity/SHI_Proj3/Assets/_Project/Scripts/Api/   ShipyardApiBridge.cs(전송)  TetrisApiClient.cs  TetrisApiModels.cs  Plugins/ShipyardWeb.jslib
 .github/workflows/web.yml   frontend/vercel.json
 ```
