@@ -645,6 +645,7 @@ public partial class ShipyardSim : MonoBehaviour
         routines.RemoveAll(r => r.Dead);
         ProfMark(5, ref p0);
         WatchProgress();
+        JamWatch();
         LogTick();
         ProfMark(6, ref p0);
     }
@@ -755,7 +756,7 @@ public partial class ShipyardSim : MonoBehaviour
         Log = new SiteRunLog(id, new[]
         {
             id, SiteRunLog.Build(), Seed.ToString(), planFile, SiteRunLog.Algorithm, ModeTag, wx, SiteRunLog.F(Speed), SiteRunLog.F(shipOutMargin), "true",
-            RunLabel, (loadAwareCollision ? "car+load,margin0.3,swept" : "car_only,margin0.3") + (StaticStop ? ",static_stop" : "") + (Fixes ? ",fixes:aisle_clear|aside_clear|pre_turn|center_turn" : "") + (SegFix ? ",seg_fix:end_node|wait_backoff|backoff_swap" : "") + (AsideFix ? ",aside_fix" : "") + (BackCheck ? ",backoff_block_check" : "") + (StaticGuard ? ",static_guard" : ""), Plan != null ? Plan.start_date : "",
+            RunLabel, (loadAwareCollision ? "car+load,margin0.3,swept" : "car_only,margin0.3") + (StaticStop ? ",static_stop" : "") + (Fixes ? ",fixes:aisle_clear|aside_clear|pre_turn|center_turn" : "") + (SegFix ? ",seg_fix:end_node|wait_backoff|backoff_swap" : "") + (AsideFix ? ",aside_fix" : "") + (BackCheck ? ",backoff_block_check" : "") + (StaticGuard ? ",static_guard" : "") + (JamClear ? ",jam_clear" : ""), Plan != null ? Plan.start_date : "",
             SiteRunLog.Dirty(), Verify ? "on" : "off",
             E2Protect ? "on (filter; score mismatch_cost=300 kept)" : Exp == Experiment.AreaOurs || Exp == Experiment.SlotOurs ? "off (score mismatch_cost=300)" : "n/a (baseline rule)",
             StepS > 0f ? SiteRunLog.F(StepS) : "variable<=5", Verify ? "goliath|yielding|stand_queue paused; segment & aisle waits separate" : "capped (legacy)",
@@ -2936,7 +2937,7 @@ public partial class ShipyardSim : MonoBehaviour
         {
             float gw = 0f;
             while (standHolder != null && standHolder != t)
-            { standQueue.Add(t); stuck.Add(t); blockedBy[t] = standHolder; t.State = st + " · 반입대 차례 기다림"; gw += dt; yield return WaitYield(t, standHolder, b); if (SegFix && standHolder != t) nodeWait[t] = a; yield return null; }
+            { if (freshPending.Contains(t)) { LeaveWait(t, st); yield break; } if (ClearPending(t)) { yield return RunClear(t); continue; } standQueue.Add(t); stuck.Add(t); blockedBy[t] = standHolder; t.State = st + " · 반입대 차례 기다림"; gw += dt; yield return WaitYield(t, standHolder, b); if (SegFix && standHolder != t) nodeWait[t] = a; yield return null; }
             standQueue.Remove(t);
             if (gw > 0f) { StandWaits++; StandWaitSum += gw; stuck.Remove(t); blockedBy.Remove(t); t.State = st; }
             standHolder = t; standDropped = false;
@@ -2945,7 +2946,7 @@ public partial class ShipyardSim : MonoBehaviour
         {
             WideEntries++;
             while (wideHold.TryGetValue(seg, out var other) && other != t && (w < wideWaitCap || Verify))
-            { stuck.Add(t); blockedBy[t] = other; t.State = st + " · 폭 넓은 블록 구간 비기 기다림"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, other, "wide_segment " + seg, w); yield return WaitYield(t, other, b); if (SegFix) nodeWait[t] = a; yield return null; }
+            { if (freshPending.Contains(t)) { LeaveWait(t, st); yield break; } if (ClearPending(t)) { yield return RunClear(t); continue; } stuck.Add(t); blockedBy[t] = other; t.State = st + " · 폭 넓은 블록 구간 비기 기다림"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, other, "wide_segment " + seg, w); yield return WaitYield(t, other, b); if (SegFix) nodeWait[t] = a; yield return null; }
             SiteTransporter occ;
             if (SegFix)
             {
@@ -2953,13 +2954,23 @@ public partial class ShipyardSim : MonoBehaviour
                 bool counted = false;
                 while ((occ = OccupantOf(seg, t)) != null && (w < wideWaitCap || Verify))
                 {
+                    if (freshPending.Contains(t)) { LeaveWait(t, st); yield break; }
+                    if (ClearPending(t)) { yield return RunClear(t); continue; }
                     if (!counted && !carSeg.ContainsValue(seg)) { counted = true; EndNodeHolds++; LogEv("end_node_wait", t, occ, seg); }
                     stuck.Add(t); blockedBy[t] = occ; t.State = st + " · 폭 넓은 블록 구간 비기 기다림 (끝 노드)"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, occ, "wide_segment " + seg, w); yield return null;
                 }
             }
             wideHold[seg] = t;
             while ((occ = OccupantOf(seg, t)) != null && (w < wideWaitCap || Verify))
-            { stuck.Add(t); blockedBy[t] = occ; t.State = st + " · 폭 넓은 블록 구간 비기 기다림"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, occ, "wide_segment " + seg, w); yield return null; }
+            {
+                if (freshPending.Contains(t)) { LeaveWait(t, st); yield break; }
+                if (ClearPending(t))
+                {
+                    yield return RunClear(t);   // 비키는 동안 구간을 놓았음 → 다시 잡음
+                    while (wideHold.TryGetValue(seg, out var wh) && wh != t) { if (ClearPending(t)) { yield return RunClear(t); continue; } stuck.Add(t); blockedBy[t] = wh; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, wh, "wide_segment " + seg, w); yield return null; }
+                    wideHold[seg] = t; continue;
+                }
+                stuck.Add(t); blockedBy[t] = occ; t.State = st + " · 폭 넓은 블록 구간 비기 기다림"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, occ, "wide_segment " + seg, w); yield return null; }
             if (w >= wideWaitCap && !Verify) { WideGiveUps++; LogEv("wide_forced_entry", t, null, seg); }
             WideWaitSum += w;
             if (w > 0f) Log?.Event(SimTime, "wide_segment_wait", t.Load.Id, TruckNo(t), "", "", "", t.Root.position.x, t.Root.position.z, t.Yaw, $"{seg} {w:0} s");
@@ -2967,7 +2978,7 @@ public partial class ShipyardSim : MonoBehaviour
         else
         {
             while (wideHold.TryGetValue(seg, out var wide) && wide != t && (w < wideWaitCap || Verify))
-            { stuck.Add(t); blockedBy[t] = wide; t.State = st + " · 폭 넓은 블록 지나가기 기다림"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, wide, "wide_segment " + seg, w); yield return WaitYield(t, wide, b); if (SegFix) nodeWait[t] = a; yield return null; }
+            { if (freshPending.Contains(t)) { LeaveWait(t, st); yield break; } if (ClearPending(t)) { yield return RunClear(t); continue; } stuck.Add(t); blockedBy[t] = wide; t.State = st + " · 폭 넓은 블록 지나가기 기다림"; w += dt; if (Verify && w >= deadlockSec) Deadlock(t, wide, "wide_segment " + seg, w); yield return WaitYield(t, wide, b); if (SegFix) nodeWait[t] = a; yield return null; }
             if (w > 0f) { SegmentWaits++; SegmentWaitSum += w; }
             if (w >= wideWaitCap && !Verify) { WideGiveUps++; LogEv("wide_forced_entry", t, null, seg); }
         }
@@ -3058,7 +3069,7 @@ public partial class ShipyardSim : MonoBehaviour
         for (int round = 0; round < 8; round++)
         {
             float moved = 0f;
-            while (moved < backOffDist)
+            while (moved < backOffDist && !ClearPending(t) && !freshPending.Contains(t))
             {
                 float step = Mathf.Min(backOffDist - moved, emptySpeed * dt);
                 if (step <= 0f) { yield return null; continue; }
@@ -3073,7 +3084,7 @@ public partial class ShipyardSim : MonoBehaviour
             float w = 0f;
             bool more = false;
             bool holdFor = BackCheck && yieldFor.TryGetValue(t, out var hf) && hf == other;
-            while (w < (holdFor ? 600f : 60f) && (stuck.Contains(other) || w < 10f || (holdFor && StillComing(other, t))))
+            while (!ClearPending(t) && !freshPending.Contains(t) && w < (holdFor ? 600f : 60f) && (stuck.Contains(other) || w < 10f || (holdFor && StillComing(other, t))))
             {
                 w += dt;
                 if (w > 5f && moved > 1f && BlockedByMe(other, t)) { more = true; break; }   // 아직 나 때문 → 더 물러남
@@ -3226,6 +3237,7 @@ public partial class ShipyardSim : MonoBehaviour
     IEnumerator Drive(SiteTransporter t, List<string> path)
     {
         if (path == null) yield break;
+        DriveStarted(t);
         var wp = Waypoints(t, path);
         int reroutes = 0;
         float waitCarry = 0f;
@@ -3233,6 +3245,9 @@ public partial class ShipyardSim : MonoBehaviour
         int asked = 0;   // 비켜 달라고 하거나 내가 물러난 횟수 (한 번 달리는 동안)   // 돌아가는 길로 바꿔도 기다린 시간은 이어 감 (2026-12-15: 0으로 되돌려 비켜 줄 차가 못 비키고 상대가 먼저 60초를 채웠음)
         for (int i = 1; i < path.Count; i++)
         {
+            DriveNote(t, wp, path, i);
+            if (FreshPath(t, ref path, ref wp, i)) { reroutes = 3; i = 0; continue; }   // 엉킴 풀기: 옛 우회로를 버리고 지금 자리에서 가장 짧은 길
+            if (ClearPending(t)) yield return RunClear(t);   // 엉킴 풀기 (JamClear): 길 밖으로 비켰다가 같은 자리로 돌아와 이어 감
             // 반입대 차례가 아니면 길 밖 대기 자리(Q_PE)에 들어가 기다린 뒤 다시 나옴 (2026-12-16)
             if (path[i - 1] == SiteRoutes.PeQueueRoad && path[i] == "R_" + peStandNode && t.Load != null && path[path.Count - 1] == peStandNode
                 && standHolder != null && standHolder != t && pocketCar == null)
@@ -3247,6 +3262,7 @@ public partial class ShipyardSim : MonoBehaviour
                 yield return Drive(t, new List<string> { SiteRoutes.PeQueueNode, SiteRoutes.PeQueueRoad });
                 pocketCar = null;
                 wp = Waypoints(t, path);
+                DriveNote(t, wp, path, i);
             }
             if (aisleHolds.Count > 0)
             {
@@ -3274,6 +3290,8 @@ public partial class ShipyardSim : MonoBehaviour
                     while (OppositeInLane(t, lk2, myDir, out var occ))
                     {
                         if (!logged) { logged = true; LaneWaits++; LogEv("lane_wait", t, occ, $"{lk2} · {occ.Name} inside going the other way"); }
+                        if (freshPending.Contains(t)) break;
+                        if (ClearPending(t)) { yield return RunClear(t); continue; }
                         t.State = st2 + " · 1차로 통로 맞은편 차 기다림";
                         SiteTransporter blockedOne = null;
                         foreach (var o in rig.Transporters) if (o != t && BlockedByMe(o, t)) { blockedOne = o; break; }
@@ -3286,6 +3304,7 @@ public partial class ShipyardSim : MonoBehaviour
                 }
             }
             yield return EnterSegment(t, path[i - 1], path[i], path[path.Count - 1]);
+            if (freshPending.Contains(t)) { i--; continue; }
             if (segBack.TryGetValue(t, out var backFrom))
             {
                 segBack.Remove(t);
@@ -3303,13 +3322,15 @@ public partial class ShipyardSim : MonoBehaviour
                 float want = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
                 if (Fixes && t.Load != null) want = PreTurn(t, wp, i, want);
                 // StaticGuard: 돌 쪽 · 각도를 미리 정함 (놓인 블록을 쓸지 않는 쪽). 다 막히면 기다리다 다른 길
-                bool guardTurn = false; float turnSign = 0f, turnLeft = 0f;
+                bool guardTurn = false, backPt = false; float turnSign = 0f, turnLeft = 0f;
                 if (StaticGuard)
                 {
-                    bool back = retracePts.Remove(target);
+                    bool back = backPt = retracePts.Remove(target);
                     float gw = 0f, gr = 0f; bool gl = false, unback = false;
                     while (!PlanTurn(t, target, want, back, out turnSign, out turnLeft))
                     {
+                        if (freshPending.Contains(t)) { unback = true; break; }
+                        if (ClearPending(t)) { yield return RunClear(t); unback = true; break; }
                         // 옆으로 물러난 자리라 돌 데가 없음 → 물러난 길을 그대로 되짚어 물러나기 전 자리로 (거기서 다시 돎)
                         if (backLine.TryGetValue(t, out var bl) && bl.Pts.Count > 0 && Mathf.Abs(Mathf.DeltaAngle(bl.Yaw, t.Yaw)) < 1f)
                         {
@@ -3337,6 +3358,8 @@ public partial class ShipyardSim : MonoBehaviour
                 if (guardTurn || Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) <= 135f)
                     while (guardTurn ? turnLeft > 0.3f : Mathf.Abs(Mathf.DeltaAngle(t.Yaw, want)) > 0.3f)
                     {
+                        if (freshPending.Contains(t)) { retrace = true; break; }
+                        if (ClearPending(t)) { yield return RunClear(t); if (backPt) retracePts?.Add(target); retrace = true; break; }
                         float ny = guardTurn ? t.Yaw + turnSign * Mathf.Min(turnLeft, Mathf.Max(turnSpeed * dt, 1f)) : Mathf.MoveTowardsAngle(t.Yaw, want, Mathf.Max(turnSpeed * dt, 1f));
                         if ((waited < blockTimeout || Verify) && WouldHitSweep(t, t.Root.position, t.Yaw, t.Root.position, ny))   // 돌면 옆 차와 부딪힘 → 기다림
                         {
@@ -3372,6 +3395,8 @@ public partial class ShipyardSim : MonoBehaviour
                 float gWait = 0f; bool gLogged = false;
                 while (true)
                 {
+                    if (freshPending.Contains(t)) { retrace = true; break; }
+                        if (ClearPending(t)) { yield return RunClear(t); if (backPt) retracePts?.Add(target); retrace = true; break; }
                     Vector3 rest = target - t.Root.position;
                     rest.y = 0f;
                     float dist = rest.magnitude;
@@ -3422,6 +3447,7 @@ public partial class ShipyardSim : MonoBehaviour
             { var lk3 = LaneKeyOf(path[i]) ?? StandLane(path[i]); if (lk3 != null) { laneOf[t] = lk3; laneDir[t] = LaneDirOf(path, i); } else { laneOf.Remove(t); laneDir.Remove(t); } }
         }
         LeaveSegment(t);
+        DriveEnded(t);
         backLine.Remove(t);
         if (SegFix) swapsOf.Remove(t);   // 길 하나 다 가면 맞바꿔 비키기 횟수 다시
         if (standHolder == t && standDropped && path[path.Count - 1] != peStandNode
