@@ -1,0 +1,58 @@
+# 웹(React) · 서버(FastAPI) · DB(MySQL): 검사 → 웹 화면을 Vercel에 배포
+#  - 검사는 push · PR마다 돈다. 서버와 DB는 PC의 Docker에서 돌므로 여기서 배포하지 않는다
+#  - 웹 배포는 아래 값이 있을 때만 돈다 (없으면 건너뜀, README 「배포」 참고)
+#      Variables: VERCEL_ORG_ID · VERCEL_PROJECT_ID     Secrets: VERCEL_TOKEN
+name: web
+
+on:
+  push:
+    branches: [main, feat/unity-web-deploy]
+    paths: ["backend/**", "frontend/**", "docker-compose.yml", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["backend/**", "frontend/**", "docker-compose.yml", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 서버 테스트
+        working-directory: backend
+        run: |
+          pip install -q -r requirements.txt pytest httpx
+          python -m pytest -q
+      - name: 전체를 Docker로 띄워 확인 (화면 → API → MySQL)
+        run: |
+          docker compose --profile web up -d --build --wait --wait-timeout 180
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS -X POST http://localhost:8080/api/runs -H 'Content-Type: application/json' \
+            -d '{"name":"CI 확인","placement_mode":"grid","rule":"baseline"}'
+          curl -fsS http://localhost:8080/api/runs | grep -q 'CI 확인'
+      - name: 실패하면 로그 보기
+        if: failure()
+        run: docker compose --profile web logs --tail 100
+
+  deploy-web:
+    needs: test
+    if: github.event_name != 'pull_request' && vars.VERCEL_PROJECT_ID != '' && (github.ref_name == 'main' || github.ref_name == 'feat/unity-web-deploy')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: deploy-web
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Vercel에 배포
+        working-directory: frontend
+        run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"

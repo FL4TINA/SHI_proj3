@@ -1,0 +1,495 @@
+[
+ {
+  "id": "RB01",
+  "name_ko": "이중저 · 열린 바닥 구획",
+  "kind": "open",
+  "length_m": 13.0,
+  "width_m": 9.0,
+  "height_m": 2.8,
+  "weight_t": 90.0,
+  "tris": 5784,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB01_open.fbx"
+ },
+ {
+  "id": "RB02",
+  "name_ko": "이중저 · 폐쇄 탱크 구획",
+  "kind": "tank",
+  "length_m": 17.0,
+  "width_m": 13.0,
+  "height_m": 3.1,
+  "weight_t": 133.0,
+  "tris": 3128,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB02_tank.fbx"
+ },
+ {
+  "id": "RB03",
+  "name_ko": "갑판 · 횡보 노출 구획",
+  "kind": "deck",
+  "length_m": 18.0,
+  "width_m": 10.0,
+  "height_m": 2.4,
+  "weight_t": 108.0,
+  "tris": 6480,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB03_deck.fbx"
+ },
+ {
+  "id": "RB04",
+  "name_ko": "해치 코밍 · 중앙 개구",
+  "kind": "hatch",
+  "length_m": 19.0,
+  "width_m": 15.0,
+  "height_m": 3.2,
+  "weight_t": 155.0,
+  "tris": 2768,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB04_hatch.fbx"
+ },
+ {
+  "id": "RB05",
+  "name_ko": "트렁크 갑판 · 상부 단차",
+  "kind": "trunk",
+  "length_m": 21.0,
+  "width_m": 12.0,
+  "height_m": 4.1,
+  "weight_t": 164.0,
+  "tris": 3184,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB05_trunk.fbx"
+ },
+ {
+  "id": "RB06",
+  "name_ko": "이중 선측 · 측면 접합부",
+  "kind": "side",
+  "length_m": 15.0,
+  "width_m": 9.0,
+  "height_m": 3.9,
+  "weight_t": 117.0,
+  "tris": 5616,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB06_side.fbx"
+ },
+ {
+  "id": "RB07",
+  "name_ko": "곡블록 · 늑골 노출",
+  "kind": "open",
+  "length_m": 14.0,
+  "width_m": 11.0,
+  "height_m": 4.2,
+  "weight_t": 111.0,
+  "tris": 7560,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB07_open.fbx"
+ },
+ {
+  "id": "RB08",
+  "name_ko": "곡블록 · 외판 노출",
+  "kind": "shell",
+  "length_m": 20.0,
+  "width_m": 14.0,
+  "height_m": 4.6,
+  "weight_t": 182.0,
+  "tris": 4656,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB08_shell.fbx"
+ },
+ {
+  "id": "RB09",
+  "name_ko": "횡격벽 · 주름판",
+  "kind": "corrug",
+  "length_m": 13.0,
+  "width_m": 6.5,
+  "height_m": 3.7,
+  "weight_t": 71.0,
+  "tris": 4300,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB09_corrug.fbx"
+ },
+ {
+  "id": "RB10",
+  "name_ko": "호퍼·빌지 · 편측 경사",
+  "kind": "hopper",
+  "length_m": 19.0,
+  "width_m": 13.0,
+  "height_m": 4.1,
+  "weight_t": 162.0,
+  "tris": 7560,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB10_hopper.fbx"
+ },
+ {
+  "id": "RB11",
+  "name_ko": "선수 · 구상부",
+  "kind": "bow",
+  "length_m": 22.0,
+  "width_m": 13.0,
+  "height_m": 5.0,
+  "weight_t": 212.0,
+  "tris": 5724,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB11_bow.fbx"
+ },
+ {
+  "id": "RB12",
+  "name_ko": "선미 · 스케그 구획",
+  "kind": "stern",
+  "length_m": 23.0,
+  "width_m": 14.0,
+  "height_m": 4.9,
+  "weight_t": 226.0,
+  "tris": 5724,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB12_stern.fbx"
+ },
+ {
+  "id": "RB13",
+  "name_ko": "기관실 플랫 · 장비 기초",
+  "kind": "machine",
+  "length_m": 16.0,
+  "width_m": 10.0,
+  "height_m": 2.8,
+  "weight_t": 112.0,
+  "tris": 3128,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB13_machine.fbx"
+ },
+ {
+  "id": "RB14",
+  "name_ko": "데크하우스 · 외벽 구획",
+  "kind": "house",
+  "length_m": 18.0,
+  "width_m": 12.0,
+  "height_m": 4.5,
+  "weight_t": 157.0,
+  "tris": 3582,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB14_house.fbx"
+ },
+ {
+  "id": "RB15",
+  "name_ko": "단저 · 보강 바닥판",
+  "kind": "deck",
+  "length_m": 11.0,
+  "width_m": 7.0,
+  "height_m": 2.0,
+  "weight_t": 50.0,
+  "tris": 6480,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB15_deck.fbx"
+ },
+ {
+  "id": "RB16",
+  "name_ko": "단일 선측 외판 · 현측 변형",
+  "kind": "side",
+  "length_m": 20.0,
+  "width_m": 9.0,
+  "height_m": 4.2,
+  "weight_t": 139.0,
+  "tris": 7560,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB16_side.fbx"
+ },
+ {
+  "id": "RB17",
+  "name_ko": "선행탑재 · 이중저와 선측 결합",
+  "kind": "join",
+  "length_m": 28.0,
+  "width_m": 18.0,
+  "height_m": 4.8,
+  "weight_t": 300.0,
+  "tris": 5810,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB17_join.fbx"
+ },
+ {
+  "id": "RB18",
+  "name_ko": "광폭 이중저 · 대형 탱크",
+  "kind": "tank",
+  "length_m": 26.0,
+  "width_m": 17.0,
+  "height_m": 3.3,
+  "weight_t": 240.0,
+  "tris": 5154,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB18_tank.fbx"
+ },
+ {
+  "id": "RB19",
+  "name_ko": "선수 상부 · 비대칭 외판",
+  "kind": "bow",
+  "length_m": 25.0,
+  "width_m": 14.0,
+  "height_m": 4.6,
+  "weight_t": 245.0,
+  "tris": 4764,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB19_bow.fbx"
+ },
+ {
+  "id": "RB20",
+  "name_ko": "상갑판 · 사선 접합 모서리",
+  "kind": "deck",
+  "length_m": 18.0,
+  "width_m": 11.0,
+  "height_m": 2.9,
+  "weight_t": 130.0,
+  "tris": 5952,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB20_deck.fbx"
+ },
+ {
+  "id": "RB21",
+  "name_ko": "선저 외판 · 곡률 전이",
+  "kind": "shell",
+  "length_m": 24.0,
+  "width_m": 15.0,
+  "height_m": 3.8,
+  "weight_t": 220.0,
+  "tris": 5136,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB21_shell.fbx"
+ },
+ {
+  "id": "RB22",
+  "name_ko": "화물창 해치 · 면취 구획",
+  "kind": "hatch",
+  "length_m": 22.0,
+  "width_m": 17.0,
+  "height_m": 3.4,
+  "weight_t": 238.0,
+  "tris": 3844,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB22_hatch.fbx"
+ },
+ {
+  "id": "RB23",
+  "name_ko": "선측·갑판 · 높이 전이",
+  "kind": "side",
+  "length_m": 20.0,
+  "width_m": 13.0,
+  "height_m": 4.4,
+  "weight_t": 169.0,
+  "tris": 6672,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB23_side.fbx"
+ },
+ {
+  "id": "RB24",
+  "name_ko": "화물창 갑판 · 편심 개구",
+  "kind": "hatch",
+  "length_m": 24.0,
+  "width_m": 16.0,
+  "height_m": 3.6,
+  "weight_t": 251.0,
+  "tris": 3932,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB24_hatch.fbx"
+ },
+ {
+  "id": "RB25",
+  "name_ko": "비대칭 갑판 · 단차 결합",
+  "kind": "join",
+  "length_m": 21.0,
+  "width_m": 15.0,
+  "height_m": 4.3,
+  "weight_t": 190.0,
+  "tris": 4744,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB25_join.fbx"
+ },
+ {
+  "id": "RB26",
+  "name_ko": "기관실 플랫폼 · 편측 통로",
+  "kind": "machine",
+  "length_m": 17.0,
+  "width_m": 12.0,
+  "height_m": 3.4,
+  "weight_t": 140.0,
+  "tris": 3116,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB26_machine.fbx"
+ },
+ {
+  "id": "RB27",
+  "name_ko": "단차 상부 갑판 · 좁은 끝단",
+  "kind": "trunk",
+  "length_m": 20.0,
+  "width_m": 12.0,
+  "height_m": 4.0,
+  "weight_t": 157.0,
+  "tris": 3712,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Deck",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB27_trunk.fbx"
+ },
+ {
+  "id": "RB28",
+  "name_ko": "곡면 빌지 · 벌어지는 외판",
+  "kind": "hopper",
+  "length_m": 26.0,
+  "width_m": 15.0,
+  "height_m": 4.5,
+  "weight_t": 235.0,
+  "tris": 10512,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB28_hopper.fbx"
+ },
+ {
+  "id": "RB29",
+  "name_ko": "선미 하부 · 편측 접합",
+  "kind": "stern",
+  "length_m": 27.0,
+  "width_m": 17.0,
+  "height_m": 4.9,
+  "weight_t": 275.0,
+  "tris": 5244,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB29_stern.fbx"
+ },
+ {
+  "id": "RB30",
+  "name_ko": "선측 장척 보강 패널",
+  "kind": "deck",
+  "length_m": 30.0,
+  "width_m": 5.0,
+  "height_m": 2.1,
+  "weight_t": 83.0,
+  "tris": 11328,
+  "materials": [
+   "Paint_Skin",
+   "Paint_Frame",
+   "Weld"
+  ],
+  "fbx": "RB30_deck.fbx"
+ }
+]

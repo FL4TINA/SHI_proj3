@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가상 조선소 블록 적치장 시뮬레이터 — 확정 사항 정리</title>
+<style>
+  :root {
+    --ink: #1f2328; --sub: #57606a; --line: #d8dee4; --bg: #ffffff; --panel: #f6f8fa;
+    --accent: #0b5cad; --team: #1a7f37; --user: #8250df; --assume: #bf8700; --warn: #cf222e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.65 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 40px 24px 24px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #f0f5fb, #fff); }
+  header .wrap, main { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.02em; }
+  h2 { font-size: 21px; margin: 48px 0 12px; padding-top: 8px; border-top: 2px solid var(--ink); letter-spacing: -0.01em; }
+  h3 { font-size: 16px; margin: 26px 0 8px; }
+  p { margin: 8px 0; }
+  .meta { color: var(--sub); font-size: 13.5px; }
+  .meta code { font-size: 12.5px; }
+  main { padding: 8px 24px 80px; }
+  nav.toc { columns: 2; column-gap: 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 20px; margin: 24px 0 8px; font-size: 14px; }
+  nav.toc a { display: block; color: var(--accent); text-decoration: none; padding: 1px 0; break-inside: avoid; }
+  nav.toc a:hover { text-decoration: underline; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 14px; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); font-weight: 600; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font: 12.5px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  ul { margin: 6px 0 10px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 600; line-height: 1; padding: 3px 6px 2px; border-radius: 4px; margin-right: 4px; vertical-align: 1px; white-space: nowrap; }
+  .t-team { background: #dafbe1; color: var(--team); }
+  .t-user { background: #f0e6ff; color: var(--user); }
+  .t-assume { background: #fff3cd; color: #7a5600; }
+  .t-warn { background: #ffe5e3; color: var(--warn); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 14px 0; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fff; }
+  .card b { display: block; font-size: 22px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .card span { color: var(--sub); font-size: 13px; }
+  .note { border-left: 4px solid var(--accent); background: #f0f6fc; padding: 10px 14px; margin: 12px 0; border-radius: 0 6px 6px 0; font-size: 14px; }
+  .note.warn { border-color: var(--warn); background: #fff5f5; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; font-size: 14px; }
+  .flow .st { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 10px; }
+  .flow .ar { color: var(--sub); }
+  figure { margin: 14px 0; }
+  figure svg { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #eef1ec; }
+  figcaption { color: var(--sub); font-size: 13px; margin-top: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--sub); margin-top: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid #0002; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } nav.toc { columns: 1; } }
+  @media print { header { background: none; } h2 { break-after: avoid; } table, figure { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>가상 조선소 블록 적치장 시뮬레이터 — 확정 사항 정리</h1>
+    <p class="meta">삼성중공업 DT 딥러닝 3차 팀 프로젝트 · Unity 6 (6000.6.11f1, URP, WebGL) · 장면 <code>Assets/_Project/Scenes/ShipyardSite.unity</code> · 코드 <code>Scripts/ShipyardSite/</code>, <code>Scripts/Core/BlockCatalog.cs</code></p>
+    <p class="meta">기준: 브랜치 <code>feature/yard-synth</code> 커밋 <code>655494d</code> · 2026-12-15 · 웹 데모 <a href="https://FL4TINA.github.io/SHI_proj3-demo/shipyard/">FL4TINA.github.io/SHI_proj3-demo/shipyard</a> (트랜스포터 겹침 마지막 개선 전 버전)</p>
+    <p class="meta">표기:
+      <span class="tag t-team">팀 확정</span> 팀이 답하거나 요청한 값 ·
+      <span class="tag t-user">사용자 결정</span> 선택지 중 우리가 고른 것 ·
+      <span class="tag t-assume">가정</span> 근거 없이 둔 값, 코드에 <code>TODO(팀 확정)</code> ·
+      <span class="tag t-warn">문제</span> 검토에서 나온 미해결 사항</p>
+    <p class="meta">단위: 1 unit = 1 m, Y가 위. 평면 좌표는 (x, z), +z가 북쪽(바다 쪽), +x가 동쪽. 무게 t, 시간은 시뮬레이션 초.</p>
+  </div>
+</header>
+<main>
+
+<nav class="toc">
+  <a href="#s1">1. 한눈에 보기</a>
+  <a href="#s2">2. 부지와 배치도</a>
+  <a href="#s3">3. 도로 · 길 그래프 · 대기 자리</a>
+  <a href="#s4">4. 공정 흐름</a>
+  <a href="#s5">5. 블록 (크기 코드 · 모양 · 무게)</a>
+  <a href="#s6">6. 야적장</a>
+  <a href="#s7">7. 받침 (반목 · 잭 · 지그 · 서포트)</a>
+  <a href="#s8">8. 트랜스포터</a>
+  <a href="#s9">9. 교통 규칙 (겹침 · 교착 방지)</a>
+  <a href="#s10">10. 크레인 (골리앗 · 천장 크레인)</a>
+  <a href="#s11">11. 인계 완료 이벤트</a>
+  <a href="#s12">12. 그 밖의 장비와 화면</a>
+  <a href="#s13">13. 시뮬레이션 결과 (검증)</a>
+  <a href="#s14">14. 팀 결정 이력</a>
+  <a href="#s15">15. 가정 값 목록 (팀 확정 필요)</a>
+  <a href="#s16">16. 추가 검토 결과 · 남은 문제</a>
+</nav>
+
+<!-- ───────────────────────────── 1 ───────────────────────────── -->
+<h2 id="s1">1. 한눈에 보기</h2>
+<div class="cards">
+  <div class="card"><b>695 × 460 m</b><span>부지 (x −310 ~ 385, z −60 ~ 400)</span></div>
+  <div class="card"><b>8개</b><span>공정 · 구역 (공장 3, 야적장 4, 도크 1)</span></div>
+  <div class="card"><b>40칸</b><span>야적장 칸 (서 14 · 동1 10 · 동2 12 · 임시 4)</span></div>
+  <div class="card"><b>16 코드 · 44 모양</b><span>블록 크기 코드 / 모양 (팀 RB 30 + 옛 14)</span></div>
+  <div class="card"><b>6대</b><span>트랜스포터 (150 t × 3 · 250 t × 2 · 350 t × 1)</span></div>
+  <div class="card"><b>5대</b><span>800 t 골리앗 (야적장 4 + 도크 1)</span></div>
+  <div class="card"><b>20 m</b><span>바깥 도로 폭 (왕복 2차로)</span></div>
+  <div class="card"><b>15 / 20 m</b><span>야적장 통로 폭 (서 · 동1 / 동2 · 임시)</span></div>
+  <div class="card"><b>1 m</b><span>블록 사이 최소 이격</span></div>
+  <div class="card"><b>350 t</b><span>블록 + 받침 무게 상한</span></div>
+</div>
+<div class="flow">
+  <span class="st">정문 (자재)</span><span class="ar">→</span>
+  <span class="st">동쪽 조립 공장</span><span class="ar">→</span>
+  <span class="st">도장 공장 (셀 4)</span><span class="ar">→</span>
+  <span class="st">야적장 (서 · 동1 · 동2 · 임시)</span><span class="ar">→</span>
+  <span class="st">선행탑재 공정장 (선행 의장)</span><span class="ar">→</span>
+  <span class="st">도크 (탑재)</span>
+</div>
+
+<!-- ───────────────────────────── 2 ───────────────────────────── -->
+<h2 id="s2">2. 부지와 배치도</h2>
+<p>사용자가 실제 야드를 보고 손으로 그린 배치도를 1 px ≈ 0.4 m로 옮겼다. 기준 표는 <code>ShipyardSiteLayout.cs</code> 한 곳에 있다. <span class="tag t-assume">가정</span> 축척 없는 그림이라 치수는 모두 추정이다.</p>
+
+<figure>
+<svg viewBox="0 -34 695 494" xmlns="http://www.w3.org/2000/svg" font-family="Malgun Gothic, sans-serif">
+  <!-- sea -->
+  <rect x="0" y="-34" width="695" height="34" fill="#9cc3dc"/>
+  <text x="8" y="-12" font-size="11" fill="#24506e">바다 (북쪽, z 400 = 안벽)</text>
+  <!-- ground -->
+  <rect x="0" y="0" width="695" height="460" fill="#e6e8e1"/>
+  <!-- roads (20 m) -->
+  <g fill="#8d9096">
+    <rect x="8" y="383" width="672" height="20"/>
+    <rect x="8" y="235" width="672" height="20"/>
+    <rect x="8" y="1" width="672" height="20"/>
+    <rect x="5" y="4" width="20" height="396"/>
+    <rect x="260" y="4" width="20" height="396"/>
+    <rect x="663" y="4" width="20" height="456"/>
+  </g>
+  <!-- facilities -->
+  <g fill="#c9c9c4" stroke="#999" stroke-width="0.6">
+    <rect x="25" y="265" width="227" height="105"/>
+    <rect x="376" y="274" width="110" height="70"/>
+    <rect x="514" y="260" width="112" height="84"/>
+  </g>
+  <g font-size="10" fill="#555">
+    <text x="90" y="320">큰 건물 (용도 모름)</text>
+    <text x="415" y="312">식당</text>
+    <text x="555" y="305">본관</text>
+  </g>
+  <!-- bike -->
+  <g fill="#b8c2cc" stroke="#7b8794" stroke-width="0.6">
+    <rect x="30" y="212" width="114" height="22"/>
+    <rect x="282" y="208" width="256" height="26"/>
+    <rect x="644" y="24" width="18" height="210"/>
+  </g>
+  <!-- buildings -->
+  <g fill="#6f8f6a" stroke="#3f5a3b" stroke-width="0.8">
+    <rect x="30" y="132" width="114" height="74"/>
+    <rect x="282" y="128" width="256" height="74"/>
+    <rect x="410" y="24" width="128" height="84"/>
+  </g>
+  <!-- yards -->
+  <g fill="#f3e3a6" stroke="#c9a227" stroke-width="1.2">
+    <rect x="30" y="24" width="140" height="108"/>
+    <rect x="282" y="24" width="128" height="104"/>
+    <rect x="538" y="24" width="100" height="210"/>
+    <rect x="280" y="272" width="94" height="111" stroke-dasharray="4 3"/>
+  </g>
+  <!-- dock -->
+  <rect x="170" y="21" width="88" height="199" fill="#cfd3d6" stroke="#888" stroke-width="0.8"/>
+  <rect x="186" y="30" width="56" height="180" fill="#5f87a3" stroke="#2f5370"/>
+  <line x1="170" y1="130" x2="258" y2="130" stroke="#e0a800" stroke-width="2.4"/>
+  <circle cx="251" cy="130" r="3" fill="#cf222e"/>
+  <!-- parking -->
+  <g fill="#ffc400" stroke="#8a6a00" stroke-width="0.5">
+    <rect x="406.75" y="413" width="6.5" height="22"/>
+    <rect x="430.75" y="413" width="6.5" height="22"/>
+    <rect x="454.75" y="413" width="6.5" height="22"/>
+    <rect x="478.75" y="413" width="6.5" height="22"/>
+    <rect x="502.75" y="413" width="6.5" height="22"/>
+    <rect x="526.75" y="413" width="6.5" height="22"/>
+  </g>
+  <!-- labels -->
+  <g font-size="11.5" font-weight="700" fill="#2b2b2b">
+    <text x="48" y="174">1 선행탑재 공정장</text>
+    <text x="350" y="170">2 동쪽 조립 공장</text>
+    <text x="436" y="70">3 도장 공장</text>
+    <text x="54" y="80">4 서쪽 야적장</text>
+    <text x="300" y="80">5 동쪽 야적장 1</text>
+    <text x="548" y="132">6 동쪽 야적장 2</text>
+    <text x="183" y="236">7 도크</text>
+    <text x="292" y="330">8 임시 야적장</text>
+  </g>
+  <g font-size="9.5" fill="#444">
+    <text x="190" y="124" fill="#fff">도크 골리앗 · OUT</text>
+    <text x="396" y="452">트랜스포터 대기 자리 P1 ~ P6</text>
+    <text x="296" y="226">자전거 · 오토바이 주차장</text>
+    <text x="657" y="150" transform="rotate(-90 657 150)">자전거 보관</text>
+    <text x="30" y="396" fill="#fff">남쪽 도로 z 7</text>
+    <text x="30" y="248" fill="#fff">큰길 z 155</text>
+    <text x="300" y="14" fill="#fff">해안 도로 z 389</text>
+  </g>
+</svg>
+<figcaption>위에서 본 배치도 (북쪽이 위). 좌표는 <code>ShipyardSiteLayout</code> 값 그대로, 1칸 = 1 m. 빨간 점 = 도크 인계 지점 OUT (−59, 270), 노란 선 = 도크 골리앗 (z 270).</figcaption>
+<div class="legend">
+  <span><i style="background:#6f8f6a"></i>공장 건물</span>
+  <span><i style="background:#f3e3a6"></i>야적장 (점선 = 임시)</span>
+  <span><i style="background:#5f87a3"></i>도크 구덩이</span>
+  <span><i style="background:#8d9096"></i>도로 20 m</span>
+  <span><i style="background:#b8c2cc"></i>자전거 · 오토바이</span>
+  <span><i style="background:#ffc400"></i>트랜스포터 대기 자리</span>
+</div>
+</figure>
+
+<h3>구역 좌표 (사각형 x 최소 ~ 최대, z 최소 ~ 최대)</h3>
+<table>
+  <tr><th>No</th><th>코드</th><th>이름</th><th>종류</th><th>x</th><th>z</th><th class="num">크기</th><th>들어오는 것 → 나가는 것</th></tr>
+  <tr><td>1</td><td><code>PE</code></td><td>선행탑재 공정장</td><td>건물 (높이 28 m)</td><td>−280 ~ −166</td><td>194 ~ 268</td><td class="num">114 × 74</td><td>야적장 블록 (동문 반입대) → 선행 의장 끝난 블록 → 도크</td></tr>
+  <tr><td>2</td><td><code>ASM-E</code></td><td>동쪽 조립 공장</td><td>건물 (32 m)</td><td>−28 ~ 228</td><td>198 ~ 272</td><td class="num">256 × 74</td><td>강판 · 형강 (서문) → 블록 (동문 반출대)</td></tr>
+  <tr><td>3</td><td><code>PAINT</code></td><td>도장 공장</td><td>건물 (24 m)</td><td>100 ~ 228</td><td>292 ~ 376</td><td class="num">128 × 84</td><td>블록 (남문) → 도장된 블록 (북문)</td></tr>
+  <tr><td>4</td><td><code>W</code></td><td>서쪽 야적장</td><td>야외</td><td>−280 ~ −140</td><td>268 ~ 376</td><td class="num">140 × 108</td><td>도장된 블록 → 선행탑재</td></tr>
+  <tr><td>5</td><td><code>E1</code></td><td>동쪽 야적장 1</td><td>야외</td><td>−28 ~ 100</td><td>272 ~ 376</td><td class="num">128 × 104</td><td>도장된 블록 → 선행탑재</td></tr>
+  <tr><td>6</td><td><code>E2</code></td><td>동쪽 야적장 2</td><td>야외</td><td>228 ~ 328</td><td>166 ~ 376</td><td class="num">100 × 210</td><td>도장된 블록 → 선행탑재</td></tr>
+  <tr><td>7</td><td><code>DOCK</code></td><td>도크 (앞마당)</td><td>야외</td><td>−140 ~ −52</td><td>180 ~ 379</td><td class="num">88 × 199</td><td>선행 의장 끝난 블록 → 선체. 구덩이 x −124 ~ −68, z 190 ~ 370, 깊이 12 m, 바다 쪽 갑문</td></tr>
+  <tr><td>8</td><td><code>T</code></td><td>임시 야적장</td><td>야외</td><td>−30 ~ 64</td><td>17 ~ 128</td><td class="num">94 × 111</td><td>정규 3곳이 찼을 때만 받음 → 선행탑재</td></tr>
+  <tr><td>—</td><td></td><td>큰 건물 · 식당 · 본관</td><td>건물 (이름표만)</td><td colspan="4">(−285 ~ −58, 30 ~ 135) · (66 ~ 176, 56 ~ 126) · (204 ~ 316, 56 ~ 140)</td></tr>
+  <tr><td>—</td><td></td><td>자전거 · 오토바이 주차장</td><td>캐노피</td><td colspan="4">(−280 ~ −166, 166 ~ 188) · (−28 ~ 228, 166 ~ 192) · 동쪽 야적장 2 동쪽 (334 ~ 352, 166 ~ 376)</td></tr>
+</table>
+<p>바다 쪽에는 LNG선 3척, 안벽 2곳(하나는 팀 요청으로 x −198 ~ −176 추가), 남동쪽 검문소가 있다. 장식이라 길 그래프에는 없다.</p>
+
+<!-- ───────────────────────────── 3 ───────────────────────────── -->
+<h2 id="s3">3. 도로 · 길 그래프 · 대기 자리</h2>
+<h3>바깥 도로 <span class="tag t-team">팀 확정</span></h3>
+<p>대형 블록 운송 경로 20 m를 확보하려고 폭을 14 m → <b>20 m</b>로 넓혔다 (<code>ShipyardSiteLayout.RoadWidth</code>). 모든 도로가 왕복 2차로이고, 차는 도로 가운데에서 오른쪽으로 5 m 비켜 달린다 (맞은편 차로와 10 m, <code>ShipyardSim.LaneOffset</code>).</p>
+<table>
+  <tr><th>도로</th><th>가운데 선</th><th>범위</th><th>폭</th></tr>
+  <tr><td>남쪽 도로</td><td>z 7</td><td>x −302 ~ 370</td><td>20 m</td></tr>
+  <tr><td>큰길</td><td>z 155</td><td>x −302 ~ 370</td><td>20 m</td></tr>
+  <tr><td>해안 도로</td><td>z 389</td><td>x −302 ~ 370</td><td>20 m</td></tr>
+  <tr><td>서쪽 끝 도로</td><td>x −295</td><td>z 0 ~ 396</td><td>20 m</td></tr>
+  <tr><td>도크 동쪽 도로</td><td>x −40</td><td>z 0 ~ 396</td><td>20 m (차선 구분선 표시)</td></tr>
+  <tr><td>동쪽 끝 도로</td><td>x 363</td><td>z −60 ~ 396</td><td>20 m</td></tr>
+</table>
+<ul>
+  <li><span class="tag t-user">사용자 결정</span> 안쪽 도로 4개(서쪽 안길 z 279, 도크 서쪽 길 x −152, 동쪽 안길 z 283, 동쪽 야적장 2 서쪽 길 x 236)와 동쪽 야적장 1 ↔ 도장 공장 사이 남북 도로(x 92)는 지웠다. 그 자리까지 야적장을 공장 벽까지 넓혔다.</li>
+  <li>도로를 넓히면서 걸리던 곳만 줄였다: 임시 야적장 서쪽 −32 → −30 · 남쪽 16 → 17, 도크 앞마당 북쪽 380 → 379, 선행탑재 앞마당 남쪽 큰길 + 7 → + 10 m. 칸 수는 그대로 40개.</li>
+  <li><b>문 앞마당</b> 2곳: 도로 표시 없는 콘크리트, 트랜스포터만 다님 (<code>Aprons</code>, 길 찾기용 <code>ApronLanes</code>). 선행탑재 동문 앞 x −166 ~ −140 (큰길 ↔ 반입·반출대 ↔ 서쪽 야적장 동쪽 통로), 도장 남문 앞 z 272 ~ 292 (동쪽 야적장 2 서쪽 통로 ↔ 셀 4개).</li>
+</ul>
+<h3>길 그래프 (<code>SiteRoutes</code>)</h3>
+<ul>
+  <li>도로 교차점, 받침대 · 통로가 도로에 닿는 점을 노드로 두고 도로마다 차례로 잇는다.</li>
+  <li><b>2차로</b> = 도로 노드끼리 · 앞마당 길을 따라가는 길 (<code>SiteRoutes.IsTwoLane</code>). <b>1차로</b> = 야적장 통로 · 받침대 진입로. 1차로는 길 찾기 비용 5배라 지나가기만 하는 차는 도로로 돈다.</li>
+  <li>받침대 노드(반출대 · 도장 셀 · 야적장 칸 · 대기 자리 · OUT)는 끝점 전용이라 그곳을 지나가는 길은 만들지 않는다.</li>
+  <li><b>도크 인계 지점 OUT</b> (−59, 270): 도크 동쪽 가장자리, 도크 골리앗 바로 밑. 도로 x −40의 z 248(<code>R_OUT</code>)에서 서쪽 <code>OUT_IN</code>(−59, 248)으로 들어와 북쪽으로 꺾고, 차가 남북으로(도로와 나란히) 선다. 동서로 서면 차 앞끝이 도로 서쪽 차로에 걸려 기다리는 동안 지나가는 차와 겹쳤다.</li>
+</ul>
+<h3>트랜스포터 대기 자리</h3>
+<ul>
+  <li>P1 ~ P6: 남쪽 도로 남쪽, x 100 · 124 · 148 · 172 · 196 · 220 (간격 24 m, 차 길이 22 m), 차 가운데 z −24, 도로(북쪽)를 바라봄. 각 자리는 도로 노드 <code>M_P1 ~ M_P6</code>(z 7)에서 들어간다.</li>
+  <li>대기 자리 차 앞끝 z −13: 남쪽 차로(z 2)에서 제자리로 도는 차(반지름 11.5 m)가 닿지 않는다. 옛 자리(x 14 ~ 84, 간격 14 m)는 임시 야적장 통로 바로 밑이고 차 길이보다 좁아 서로 막았다.</li>
+  <li>일을 끝낸 차는 다음 일이 없으면 자기 자리(Home)로 돌아간다.</li>
+</ul>
+
+<!-- ───────────────────────────── 4 ───────────────────────────── -->
+<h2 id="s4">4. 공정 흐름</h2>
+<table>
+  <tr><th>단계</th><th>하는 일</th><th>장비</th><th>시간 · 규칙</th></tr>
+  <tr><td>자재 반입</td><td>정문(검문소) → 동쪽 도로 → 큰길 → 조립 공장 서문(강재 야적장)</td><td>지게차 2대 (강판 · 부재 · 패널)</td><td>장식 흐름 (블록 생산 속도에는 안 들어감)</td></tr>
+  <tr><td>조립</td><td>절단 · 가공 → 소 · 중조립 → 대조립. 조립 칸 2개: <b>평블록 정반</b> 1 + <b>핀 지그</b> 1</td><td>천장 크레인 (공장마다)</td><td><code>assemblyTime</code> 600 s <span class="tag t-assume">가정</span>. 곡블록은 핀 지그 칸에서만 (정반이 곡블록을 뽑으면 핀 지그 대기 줄로 넘김)</td></tr>
+  <tr><td>반출대 → 도장</td><td>조립 끝난 블록을 동문 반출대에 놓으면 트랜스포터가 도장 셀로</td><td>트랜스포터</td><td>오래 기다린 공장부터</td></tr>
+  <tr><td>도장</td><td>블라스팅 · 방청 도료 · 건조. 셀 4개, 남문으로 들어가 북문으로 나감</td><td>셀 표시등 (주황 작업 · 초록 끝)</td><td><code>paintTime</code> 900 s <span class="tag t-assume">가정</span></td></tr>
+  <tr><td>적치</td><td>도장 끝난 블록을 야적장 칸으로. 칸 고르기 규칙 3종 (6장)</td><td>트랜스포터 → 골리앗이 칸에 내림</td><td>정규 3곳이 다 차면 임시 야적장</td></tr>
+  <tr><td>반출</td><td>계획 납기에 맞춰 야적장 → 선행탑재 공정장 반입·반출대</td><td>골리앗이 짐칸에 실음 → 트랜스포터</td><td>계획 파일 <code>site_plan.json</code>. 납기를 미리 보는 범위 6 h, 동시에 나가는 블록 2개, 여유 300 s <span class="tag t-assume">가정</span>. 계획이 없으면 전체 적치율 기준</td></tr>
+  <tr><td>선행탑재 (선행 의장)</td><td>반입대 블록을 천장 크레인이 정반 칸(2개)에 놓고 의장품을 미리 닮</td><td>천장 크레인</td><td><code>peJoinTime</code> 900 s <span class="tag t-assume">가정</span>. <span class="tag t-team">팀 확정</span> 그랜드 블록 없음 → 블록 하나씩</td></tr>
+  <tr><td>탑재</td><td>반출대 → 트랜스포터 → 도크 OUT → 도크 골리앗이 들어 선체 위에 내림</td><td>도크 골리앗</td><td>도크 패널 「탑재 누계」</td></tr>
+</table>
+<ul>
+  <li>시작 시각 1일차 08:00, 처음 야적장은 비어 있음 (<code>startWithBlocks = false</code>, 사용자 요청).</li>
+  <li>배속 1 · 5 · 20 · 60 · 300 ×. 시드는 Play마다 새로 뽑음 (<code>randomSeed</code>), 같은 결과를 보려면 끄고 <code>seed</code>에 값.</li>
+  <li>날씨: 맑음 · 흐림 · 비 · 안개 · 눈. <b>비 · 눈이면 공정 정지</b>, 드론 비행 금지.</li>
+</ul>
+
+<!-- ───────────────────────────── 5 ───────────────────────────── -->
+<h2 id="s5">5. 블록 (크기 코드 · 모양 · 무게)</h2>
+<p>블록 하나 = <b>크기 코드</b>(바닥을 얼마나 차지하나) + <b>모양</b>(위에서 어떻게 생겼나). 기준은 <code>Core/BlockCatalog.cs</code> v2.0 (2026-12-14, 팀 「조선소 블록 30종」 RB01 ~ RB30).</p>
+<h3>크기 코드 16종 <span class="tag t-team">팀 확정</span> (출현 비율 일부 <span class="tag t-assume">가정</span>)</h3>
+<table>
+  <tr><th>코드</th><th class="num">길이 L</th><th class="num">폭 B</th><th class="num">바닥</th><th class="num">비율</th><th>등급</th><th>둘 수 있는 야적장 (통로 폭 기준)</th></tr>
+  <tr><td>B10x6</td><td class="num">10</td><td class="num">6</td><td class="num">60 m²</td><td class="num">4 %</td><td>작은</td><td>전부</td></tr>
+  <tr><td>B14x8</td><td class="num">14</td><td class="num">8</td><td class="num">112</td><td class="num">5 %</td><td>작은</td><td>전부</td></tr>
+  <tr><td>B12x10</td><td class="num">12</td><td class="num">10</td><td class="num">120</td><td class="num">10 %</td><td>작은</td><td>전부</td></tr>
+  <tr><td>B14x10</td><td class="num">14</td><td class="num">10</td><td class="num">140</td><td class="num">5 %</td><td>작은</td><td>전부</td></tr>
+  <tr><td>B14x12</td><td class="num">14</td><td class="num">12</td><td class="num">168</td><td class="num">5 %</td><td>작은</td><td>전부</td></tr>
+  <tr><td>B16x12</td><td class="num">16</td><td class="num">12</td><td class="num">192</td><td class="num">7 %</td><td>중간</td><td>전부</td></tr>
+  <tr><td>B18x12</td><td class="num">18</td><td class="num">12</td><td class="num">216</td><td class="num">12 %</td><td>중간</td><td>전부</td></tr>
+  <tr><td>B20x10</td><td class="num">20</td><td class="num">10</td><td class="num">200</td><td class="num">4 %</td><td>중간</td><td>전부</td></tr>
+  <tr><td>B16x16</td><td class="num">16</td><td class="num">16</td><td class="num">256</td><td class="num">6 %</td><td>중간</td><td>동2 · 임시</td></tr>
+  <tr><td>B18x16</td><td class="num">18</td><td class="num">16</td><td class="num">288</td><td class="num">8 %</td><td>중간</td><td>동2 · 임시</td></tr>
+  <tr><td>B20x16</td><td class="num">20</td><td class="num">16</td><td class="num">320</td><td class="num">12 %</td><td>큰</td><td>동2 · 임시</td></tr>
+  <tr><td>B22x14</td><td class="num">22</td><td class="num">14</td><td class="num">308</td><td class="num">8 %</td><td>큰</td><td>전부 (폭 14 = 서 · 동1 한계)</td></tr>
+  <tr><td>B24x16</td><td class="num">24</td><td class="num">16</td><td class="num">384</td><td class="num">6 %</td><td>큰</td><td>동2 · 임시</td></tr>
+  <tr><td>B26x18</td><td class="num">26</td><td class="num">18</td><td class="num">468</td><td class="num">4 %</td><td>큰</td><td>동2 · 임시</td></tr>
+  <tr><td>B28x18</td><td class="num">28</td><td class="num">18</td><td class="num">504</td><td class="num">2.5 %</td><td>큰</td><td>동2 · 임시</td></tr>
+  <tr><td>B30x6</td><td class="num">30</td><td class="num">6</td><td class="num">180</td><td class="num">1.5 %</td><td>작은</td><td>전부 (긴 패널)</td></tr>
+</table>
+<p>등급: 바닥 180 m² 이하 = 작은, 300 m² 이상 = 큰, 그 사이 = 중간 <span class="tag t-assume">가정</span> 경계값. B16x16은 옛 블록 때문에 다시 넣은 코드.</p>
+
+<h3>모양 44종</h3>
+<ul>
+  <li><b>팀 RB 30종</b> (RB01 ~ RB30, 팀 blend에서 FBX로 내보냄. 원점 = 바닥 가운데, 길이 = Unity x). 모양마다 허용 코드 = 원래 크기와 가로세로 비율 ± 20 %, 면적 0.7 ~ 1.45배 (+ 가장 가까운 코드).</li>
+  <li><b>옛 블록 14종</b> (Blk_01 ~ 14, 모양 번호 101 ~ 114)도 같이 씀 <span class="tag t-user">사용자 결정</span> <span class="tag t-assume">가정</span> 섞어 쓰는 것 자체는 팀 확인 전. 1만 개 뽑으면 옛 블록 약 34 %.</li>
+  <li><b>곡블록</b> 비율 15 % (RB07 · 08 · 10 · 11 · 12 · 16 · 19 · 21 · 28 · 29 등). 곡블록 밑면은 <code>BlockBottomProfiles</code>(모양마다 16 × 24 칸 높이 지도)로 받침 높이를 정함.</li>
+  <li><b>세운 블록</b>: 선수 · 선미 RB11 · RB12 · RB19 · RB29(옛 111 · 112)는 길이 축으로 90° 세움 → 바닥 L × h, 높이 B (최대 18 m). 조립부터 반출까지 계속 선 자세.</li>
+</ul>
+<table>
+  <tr><th>RB</th><th>이름</th><th>RB</th><th>이름</th><th>RB</th><th>이름</th></tr>
+  <tr><td>01</td><td>이중저 · 열린 바닥 구획</td><td>11</td><td>선수 · 구상부 (곡 · 세움)</td><td>21</td><td>선저 외판 · 곡률 전이 (곡)</td></tr>
+  <tr><td>02</td><td>이중저 · 폐쇄 탱크 구획</td><td>12</td><td>선미 · 스케그 구획 (곡 · 세움)</td><td>22</td><td>화물창 해치 · 면취 구획</td></tr>
+  <tr><td>03</td><td>갑판 · 횡보 노출 구획</td><td>13</td><td>기관실 플랫 · 장비 기초</td><td>23</td><td>선측 · 갑판 · 높이 전이</td></tr>
+  <tr><td>04</td><td>해치 코밍 · 중앙 개구</td><td>14</td><td>데크하우스 · 외벽 구획</td><td>24</td><td>화물창 갑판 · 편심 개구</td></tr>
+  <tr><td>05</td><td>트렁크 갑판 · 상부 단차</td><td>15</td><td>단저 · 보강 바닥판</td><td>25</td><td>비대칭 갑판 · 단차 결합</td></tr>
+  <tr><td>06</td><td>이중 선측 · 측면 접합부</td><td>16</td><td>단일 선측 외판 · 현측 변형 (곡)</td><td>26</td><td>기관실 플랫폼 · 편측 통로</td></tr>
+  <tr><td>07</td><td>곡블록 · 늑골 노출 (곡)</td><td>17</td><td>선행탑재 · 이중저와 선측 결합</td><td>27</td><td>단차 상부 갑판 · 좁은 끝단</td></tr>
+  <tr><td>08</td><td>곡블록 · 외판 노출 (곡)</td><td>18</td><td>광폭 이중저 · 대형 탱크</td><td>28</td><td>곡면 빌지 · 벌어지는 외판 (곡)</td></tr>
+  <tr><td>09</td><td>횡격벽 · 주름판</td><td>19</td><td>선수 상부 · 비대칭 외판 (곡 · 세움)</td><td>29</td><td>선미 하부 · 편측 접합 (곡 · 세움)</td></tr>
+  <tr><td>10</td><td>호퍼 · 빌지 · 편측 경사 (곡)</td><td>20</td><td>상갑판 · 사선 접합 모서리</td><td>30</td><td>선측 장척 보강 패널</td></tr>
+</table>
+
+<h3>높이 · 무게</h3>
+<ul>
+  <li>높이 = 모양 원래 높이 ± 0.3 m, 2 ~ 5 m로 자름.</li>
+  <li>중량 = 모양 원래 중량 × (늘인 부피 ÷ 원래 부피) × 0.95 ~ 1.05. 옛 블록은 바닥 면적 × 0.576 ~ 0.633 t/m². 평균 약 150 t.</li>
+  <li><span class="tag t-team">팀 확정</span> + <span class="tag t-user">사용자 결정</span> <b>무게 상한</b>: 뽑은 블록의 <b>블록 + 받침</b>이 350 t(가장 큰 트랜스포터)를 넘으면 다시 뽑음 (<code>BlockCatalog.MaxCarryT</code>). 받침 무게 상한은 모든 받침을 지그로 보고 셈. 2만 개 표본에서 350 t 초과 0 (최대 349 t).</li>
+  <li>블록을 누르면 패널: 크기 코드 · 등급, 모양 · 곡블록, 길이 × 폭(바닥 면적), 높이, 무게, 상태, 칸.</li>
+</ul>
+
+<!-- ───────────────────────────── 6 ───────────────────────────── -->
+<h2 id="s6">6. 야적장</h2>
+<table>
+  <tr><th>야적장</th><th class="num">면적</th><th>통로 · 출입구 폭</th><th>둘 수 있는 블록 폭</th><th class="num">칸</th><th>크기 위주</th><th>가운데</th><th>출입구 (도로와 잇는 곳)</th></tr>
+  <tr><td>서쪽 W</td><td class="num">140 × 108</td><td>15 m <span class="tag t-team">팀</span></td><td>14 m 이하</td><td class="num">14 (7열 × 2줄)</td><td>작은 <span class="tag t-team">팀</span></td><td>가로 통로 15 m <span class="tag t-team">팀</span></td><td>해안 도로 2곳 (서 · 동 세로 통로 북쪽 끝), 동쪽 통로 남쪽 → 선행탑재 앞마당</td></tr>
+  <tr><td>동쪽 1 E1</td><td class="num">128 × 104</td><td>15 m <span class="tag t-team">팀</span></td><td>14 m 이하</td><td class="num">10</td><td>중간</td><td>관측 건물 16 × 16 m · 높이 20 m</td><td>도크 동쪽 도로 2곳 (줄 통로 서쪽 끝), 해안 도로 2곳</td></tr>
+  <tr><td>동쪽 2 E2</td><td class="num">100 × 210</td><td>20 m <span class="tag t-team">팀</span></td><td>18 m 이하</td><td class="num">12</td><td><b>큰</b> <span class="tag t-team">팀</span></td><td>가로 통로</td><td>서쪽 통로 x 238 (큰길 · 조립 공장 반출대 · 도장 앞마당 · 해안), 동쪽 통로 x 318 (큰길 · 해안)</td></tr>
+  <tr><td>임시 T</td><td class="num">94 × 111</td><td>20 m <span class="tag t-team">팀</span></td><td>18 m 이하</td><td class="num">4</td><td>구분 없음</td><td>—</td><td>남쪽 도로 2곳, 큰길 2곳</td></tr>
+</table>
+<h3>칸 규칙</h3>
+<ul>
+  <li><span class="tag t-team">팀 확정</span> <b>블록 사이 이격 1 m</b>: 칸 = 그 야적장에 들어갈 가장 큰 블록 + 사방 0.5 m (<code>BlockGap</code>). 칸 줄 깊이 = 최대 길이 + 1 m, 칸 간격 = 최대 폭 + 1 m.</li>
+  <li><span class="tag t-team">팀 확정</span> 울타리와는 1 m 떨어지고, <b>공장 건물 벽 쪽 끝 줄만 벽에 붙임</b> (<code>SiteRoutes.WallBeyond</code>).</li>
+  <li><span class="tag t-team">팀 확정</span> 안쪽 줄 통로 · 가운데 통로도 출입구와 같은 폭이고, 사람과 트랜스포터가 같이 쓴다.</li>
+  <li>블록 폭(짧은 변)이 통로 폭보다 작아야 그 야적장에 둔다 (<code>FitsAisle</code>). 그래서 폭 16 · 18 m 블록은 동쪽 2 · 임시에만 간다.</li>
+  <li>트랜스포터는 칸 앞 통로에 서고, 블록은 골리앗이 칸에 내린다 (10장).</li>
+  <li>모든 칸이 대기 자리와 도크까지 길로 이어지고 (끊긴 칸 0), 칸 · 칸 앞 정차점이 모두 그 야적장 골리앗 훅 범위 안에 있다 (벗어난 곳 0).</li>
+</ul>
+<h3>칸 고르기 규칙 (HUD에서 바꿈)</h3>
+<table>
+  <tr><th>규칙</th><th>내용</th></tr>
+  <tr><td>가까운 칸</td><td>도장 셀에서 길 따라 가장 가까운 빈 칸</td></tr>
+  <tr><td>왕복 최단</td><td>셀 → 칸 + 칸 → 도크 거리 합이 가장 짧은 빈 칸</td></tr>
+  <tr><td>반출일 고려</td><td>왕복 거리 순으로 줄 세운 빈 칸 중, 곧 나갈 블록일수록 앞쪽, 오래 둘 블록은 뒤쪽</td></tr>
+</table>
+<ul>
+  <li>크기 등급이 그 야적장 등급과 한 단계 다를 때마다 거리 벌점 1,000 m → 맞는 야적장이 차면 다른 곳에도 둔다.</li>
+  <li><span class="tag t-team">팀 확정</span> <b>임시 야적장</b>은 정규 3곳에 빈 칸이 없을 때만 (거리 벌점 100,000 m). 드론 촬영 구역에서는 뺀다.</li>
+  <li>계획 파일이 칸을 정해 주면 그 칸을 먼저 쓴다 (HUD 「계획 지정 칸」).</li>
+</ul>
+
+<!-- ───────────────────────────── 7 ───────────────────────────── -->
+<h2 id="s7">7. 받침 (반목 · 잭 · 지그 · 서포트)</h2>
+<table>
+  <tr><th>종류</th><th class="num">무게 <span class="tag t-team">팀</span></th><th>쓰는 곳</th><th>모양</th></tr>
+  <tr><td>반목 (Keel Block)</td><td class="num">55 kg</td><td>블록 밑면이 바닥(최저점)에서 0.3 m 안인 곳</td><td>콘크리트 0.7 m + 나무 덧판, 윗면 1.0 m (적치장 블록 바닥 높이)</td></tr>
+  <tr><td>스크류 잭</td><td class="num">95 kg</td><td>밑면이 더 높은 곳 (곡면), 5.5 m까지</td><td>바닥판 · 노란 몸통 · 나사 기둥 · 윗판</td></tr>
+  <tr><td>지그 (Jig)</td><td class="num">325 kg</td><td><span class="tag t-team">팀 확정</span> 곡블록 · 대형 메가 블록을 받치는 H빔 · 두꺼운 강관 고정식 · 조절식(핀 지그 등). <b>곡블록의 밑면이 뜬 자리</b>, <b>바닥 300 m² 이상 큰 블록은 모든 받침 자리</b></td><td>H빔 기둥</td></tr>
+  <tr><td>서포트 (Shore)</td><td class="num">325 kg (지그로 셈)</td><td>세운 선수 · 선미 블록 양옆에 3개씩 비스듬히 (블록 높이 절반을 받침)</td><td>노란 지주 + 콘크리트 발</td></tr>
+</table>
+<ul>
+  <li>받침 자리 = 폭 방향 2 ~ 6줄 × 길이 3 m 간격. 넓은 블록은 트랜스포터가 들어가는 가운데 ± 3.4 m를 비운다.</li>
+  <li>블록이 칸에 내려질 때 받침을 깔고, 골리앗이 들어 올릴 때 걷는다. 받침 무게는 트랜스포터 무게에 더한다.</li>
+  <li><span class="tag t-assume">가정</span> 받침 간격 3 m, 잭 최대 5.5 m, 지그 높이 한계 6 m, 서포트 각도, 반목 크기.</li>
+</ul>
+
+<!-- ───────────────────────────── 8 ───────────────────────────── -->
+<h2 id="s8">8. 트랜스포터</h2>
+<table>
+  <tr><th>차</th><th>등급 <span class="tag t-team">팀</span></th><th>표시판</th><th>대기 자리</th></tr>
+  <tr><td>T1 · T2 · T3</td><td>150 t급</td><td>초록</td><td>P1 · P2 · P3</td></tr>
+  <tr><td>T4 · T5</td><td>250 t급</td><td>파랑</td><td>P4 · P5</td></tr>
+  <tr><td>T6</td><td>350 t급</td><td>빨강</td><td>P6</td></tr>
+</table>
+<ul>
+  <li>차체 22 × 6.5 m (SHI 400 t급 차대 메시), 짐칸 윗면 1.4 ~ 2.0 m (오르내림 0.1 m/s).</li>
+  <li>속도 <span class="tag t-assume">가정</span>: 실었을 때 2 m/s (실제 SPMT 시속 5 km 안팎), 빈 차 3 m/s, 제자리 회전 12°/s.</li>
+  <li><span class="tag t-team">팀 확정</span> <b>1대가 블록 하나</b> (합동 운반 없음). 운반 무게 = 블록 + 받침.</li>
+  <li><b>배정</b>: 운반 무게 이상인 쉬는 차 중 <b>가장 작은 등급</b>, 같으면 가장 가까운 차. 기다리는 일감이 있으면 대기 자리로 안 가고 바로 이어 받는다.</li>
+  <li>움직임: 노드를 따라 앞으로 · 뒤로 달리고, 꺾는 곳에서는 제자리 회전. <b>횡이동(게걸음)은 없음</b>.</li>
+  <li>트랜스포터 해제는 인계 완료 이벤트 뒤에만 (11장).</li>
+</ul>
+
+<!-- ───────────────────────────── 9 ───────────────────────────── -->
+<h2 id="s9">9. 교통 규칙 (겹침 · 교착 방지)</h2>
+<p>겹침 = 두 차체 사각형(22 × 6.5 m)이 위에서 보아 겹친 횟수 (분리축 검사, <code>OverlapEvents</code>). 아래 규칙을 순서대로 적용한다 (<code>ShipyardSim.Drive</code>).</p>
+<table>
+  <tr><th>#</th><th>규칙</th><th>값</th></tr>
+  <tr><td>1</td><td>도로는 오른쪽 차로로 (맞은편 차와 10 m)</td><td><code>LaneOffset</code> 5 m</td></tr>
+  <tr><td>2</td><td>움직이거나 돌기 전에, 이번 프레임에 실제로 갈 자세가 다른 차와 겹치는지 검사 (<code>WouldHit</code>). 같은 차로 앞차와 거리 유지 (<code>Blocked</code>, 26 m)</td><td>여유 0.3 m</td></tr>
+  <tr><td>3</td><td>막히고 12초 지나면 <b>다른 길 찾기</b>: 막은 차가 선 노드 · 가려던 노드를 빼고 다시 찾음. 남은 길 3배 + 400 m 이내, 한 번 달리는 동안 3번까지. 기다린 시간은 이어서 셈</td><td><code>rerouteAfter</code> 12 s</td></tr>
+  <tr><td>4</td><td>서로 막는 고리(교착)면 20초 뒤 <b>우선순위 낮은 차가 왔던 길로 물러남</b>. 우선순위: 대기 자리로 가는 차 &lt; 빈 차 &lt; 실은 차, 같으면 이름 순. 상대가 여전히 나 때문에 막혀 있으면 26 m씩 8번(약 200 m)까지 더 물러나고, 물러나기 전 자리로 먼저 돌아온 뒤 다시 간다</td><td><code>yieldAfter</code> 20 s, <code>backOffDist</code> 26 m</td></tr>
+  <tr><td>5</td><td>막은 차가 골리앗을 기다리는 중이면(일부러 서 있음) 그냥 지나가지 않음 → 기다리거나 돌아감. 상대가 물러나는 중이면 내 기다림 시간을 멈춤</td><td></td></tr>
+  <tr><td>6</td><td>60초 막혔고 막은 차도 기다리는 중이면 <b>그 차에게 물러나라고 요청</b> (두 번까지, 요청마다 20초 더 기다림)</td><td><code>blockTimeout</code> 60 s</td></tr>
+  <tr><td>7</td><td>그래도 막히면 마지막 안전장치로 그냥 지나감 (<code>TimeoutPasses</code>)</td><td></td></tr>
+</table>
+<p>Inspector에서 <code>logOverlaps</code>를 켜면 「[겹침]」 「[돌아감]」 「[비켜 달라]」 「[기다림 끝, 그냥 감]」 「[인계]」 로그와, 그냥 지나가기 직전 두 차 상태가 콘솔에 나온다.</p>
+
+<!-- ───────────────────────────── 10 ───────────────────────────── -->
+<h2 id="s10">10. 크레인 (골리앗 · 천장 크레인)</h2>
+<h3>골리앗 <span class="tag t-team">팀 확정</span></h3>
+<ul>
+  <li>SHI <b>800 t급</b> 모델을 야적장 폭에 맞춰 같은 비율로 줄여 양옆 레일 위에 세움. 다리는 바깥이 비면 야적장 가장자리에서 4 m 밖, 공장 · 건물 벽이 붙어 있으면 1 m 안. 앞뒤 다리 벌림 26 m.</li>
+  <li><b>인양 무게</b> = 블록 + 인양 장구 8 t (와이어 3 t + 스프레더 빔 5 t) ≤ 800 t. 과부하 0 (블록 최대 350 t).</li>
+  <li><span class="tag t-team">팀 확정</span> + <span class="tag t-user">사용자 결정</span> <b>싣기 · 내리기 둘 다 골리앗</b>: 트랜스포터는 칸 앞 통로에 서서 짐칸을 올리고 기다림. 골리앗이 칸 → 짐칸(싣기) 또는 짐칸 → 칸(내리기)으로 들어 옮김. 들고 가며 블록을 목적지 방향으로 1.5°/s 돌림.</li>
+  <li>야적장마다 1대라 한 번에 한 일, 먼저 온 차부터 (FIFO). HUD 야적장 패널에 상태 · 들기 횟수 · 기다리는 차.</li>
+  <li>속도 <span class="tag t-assume">가정</span>: 주행(z) 0.45 m/s, 트롤리(x) 0.5 m/s, 감아올림 0.17 m/s. 들고 옮길 때 블록 밑면 8 m.</li>
+</ul>
+<table>
+  <tr><th>골리앗</th><th>모델 배율</th><th>본체 x 범위</th><th>훅 x 범위</th><th>훅 z 범위 (주행)</th><th class="num">트롤리 밑면</th></tr>
+  <tr><td>서쪽 W</td><td>0.76</td><td>−284.6 ~ −135.4</td><td>−278 ~ −142</td><td>283 ~ 329</td><td class="num">67 m</td></tr>
+  <tr><td>동쪽 1 E1</td><td>0.67</td><td>−32.6 ~ 99.6</td><td>−26 ~ 93</td><td>287 ~ 333</td><td class="num">59 m</td></tr>
+  <tr><td>동쪽 2 E2</td><td>0.53</td><td>228.4 ~ 332.6</td><td>235 ~ 326</td><td>194.5 ~ 347.5</td><td class="num">47 m</td></tr>
+  <tr><td>임시 T</td><td>0.50</td><td>−34.6 ~ 63.6</td><td>−28 ~ 57</td><td>47 ~ 98</td><td class="num">44 m</td></tr>
+  <tr><td>도크 DOCK</td><td>빌더 기본</td><td>앞마당 −138 ~ −54 (z 270 고정)</td><td>−134 ~ −54</td><td>270 (주행 없음)</td><td class="num">72 m</td></tr>
+</table>
+<p><b>도크 골리앗</b>: OUT에 선 트랜스포터 짐칸에서 블록을 들어(= 인계 완료) 도크 가운데로 옮겨 선체 위(y −0.5 m)에 내림 → 탑재 누계. 트롤리 · 로프 · 훅만 움직인다 (본체는 고정).</p>
+<h3>천장 크레인</h3>
+<ul>
+  <li>조립 공장 · 선행탑재 공정장마다 1대: 조립 칸 → 반출대, 반입대 → 정반 칸 → 반출대.</li>
+  <li>속도 <span class="tag t-assume">가정</span>: 다리 0.8 m/s, 트롤리 0.6 m/s, 감아올림 0.4 m/s. <span class="tag t-team">팀 확정</span> 천장 크레인 하중은 보지 않음.</li>
+</ul>
+
+<!-- ───────────────────────────── 11 ───────────────────────────── -->
+<h2 id="s11">11. 인계 완료 이벤트 <span class="tag t-team">팀 요청</span></h2>
+<p>트랜스포터는 <b>실제 인계가 끝났다는 이벤트가 온 뒤에만</b> 해제되어(Busy = false) 다음 일을 받는다 (<code>ShipyardSim.Handover</code>, 이벤트 <code>HandedOver</code>). 기록: 블록, 차, 받는 곳, 인계 시작(받는 쪽 앞에 선 시각), 완료 시각, 기다린 시간.</p>
+<table>
+  <tr><th>받는 곳</th><th>인계 완료 순간</th><th>그 뒤 차</th></tr>
+  <tr><td>받침대 (도장 셀 · 선행탑재 반입·반출대)</td><td>짐칸이 내려가 블록이 받침대에 얹힌 순간</td><td>바로 해제</td></tr>
+  <tr><td>야적장 칸</td><td>야적장 골리앗이 짐칸에서 블록을 들어 올린 순간</td><td>짐칸을 내리고 해제</td></tr>
+  <tr><td>도크</td><td>도크 골리앗이 짐칸에서 블록을 들어 올린 순간 (예전에는 도착하자마자 블록이 사라지고 차가 풀렸음)</td><td>짐칸을 내리고 해제. 골리앗은 이어서 선체 위에 내림</td></tr>
+  <tr><td>야적장 칸에서 싣기</td><td>골리앗이 블록을 짐칸에 내려놓은 순간</td><td>싣고 출발</td></tr>
+</table>
+<p>HUD 도크 패널: 도크 골리앗 상태 · 탑재 수 · 인계 완료 수 · 평균 기다림.</p>
+
+<!-- ───────────────────────────── 12 ───────────────────────────── -->
+<h2 id="s12">12. 그 밖의 장비와 화면</h2>
+<div class="two">
+<div>
+<h3>장비</h3>
+<ul>
+  <li><b>지게차 2대</b>: 조립 공장 안 강판 · 부재 · 패널 운반 (운반 횟수 표시).</li>
+  <li><b>핀 지그</b>: 2 m 간격 핀 10 × 16 = 160개. 핀 높이가 조립 중인 블록 밑면을 따라감 (0.05 m/s). <span class="tag t-assume">가정</span> 핀 간격.</li>
+  <li><b>적치장 점검 드론</b>: 야적장 3곳을 덮는 사각형을 줄 8개로 촬영 (임시 야적장 제외). 라이다 스캔 로그 · 정사영상 · GCP 보정 패널. 비 · 눈이면 이륙 안 함.</li>
+  <li>장비 견본(조선 3사 크레인 · 골리앗 · 트랜스포터)과 블록 견본 44종은 부지 남쪽 밖에 전시. 장비 견본은 Play 때 숨김.</li>
+</ul>
+</div>
+<div>
+<h3>화면 (HUD)</h3>
+<ul>
+  <li>보기: 전체 보기, 공정별 이동(숫자키 1 ~ 8), 오빗 카메라, 1인칭 걷기(Tab), 지붕 보이기(R).</li>
+  <li>위 막대: 시각 · 배속(정지 · 1 · 5 · 20 · 60 · 300 ×), 아래 줄: 조립 · 도장 · 적치 · 반출 · 일하는 트랜스포터 · 시드.</li>
+  <li>공정 패널: 공정마다 상태 줄 (칸 · 셀 · 반출대 · 골리앗 · 인계).</li>
+  <li>블록 클릭 패널, 단계별 색 흐름 화살표와 범례 (자재 파랑 · 조립→도장 초록 · 도장→야적장 보라 · 야적장→선행탑재 주황 · 선행탑재→도크 진분홍).</li>
+  <li>달력 · 날씨 버튼, 칸 고르기 규칙 바꾸기, 실행 기록 비교.</li>
+</ul>
+</div>
+</div>
+
+<!-- ───────────────────────────── 13 ───────────────────────────── -->
+<h2 id="s13">13. 시뮬레이션 결과 (검증)</h2>
+<p>에디터 Play, 300배속, 26.2 시간 (2026-12-15, 커밋 <code>655494d</code>, 랜덤 시드 한 번).</p>
+<table>
+  <tr><th>지표</th><th class="num">값</th><th>설명</th></tr>
+  <tr><td>조립 시작</td><td class="num">101</td><td>블록 수</td></tr>
+  <tr><td>도크 탑재</td><td class="num">52</td><td>선행탑재 → 도크</td></tr>
+  <tr><td>트랜스포터 운반</td><td class="num">298</td><td>= 인계 완료 298 (모두 이벤트 뒤에 해제)</td></tr>
+  <tr><td>트랜스포터 겹침</td><td class="num">1</td><td>17 h 21번 → 20 h 2번 → 26 h 1번으로 줄여 옴</td></tr>
+  <tr><td>그냥 지나감 (60초 안전장치)</td><td class="num">1</td><td></td></tr>
+  <tr><td>비켜 주기 · 비켜 달라 요청</td><td class="num">16 · 5</td><td></td></tr>
+  <tr><td>다른 길 찾기</td><td class="num">126</td><td></td></tr>
+  <tr><td>골리앗 과부하 · 트랜스포터 하중 초과</td><td class="num">0 · 0</td><td></td></tr>
+  <tr><td>도크 인계 기다림</td><td class="num">약 160 s</td><td>도크 골리앗이 트롤리를 옮겨 들어 올리는 시간</td></tr>
+  <tr><td>블록 사이 실제 최소 거리</td><td class="num">2.0 m</td><td>받침 포함 1.87 m (적치 26개 시점), 1 m 미만 0</td></tr>
+</table>
+
+<!-- ───────────────────────────── 14 ───────────────────────────── -->
+<h2 id="s14">14. 팀 결정 이력</h2>
+<table>
+  <tr><th>날짜</th><th>주제</th><th>결정</th></tr>
+  <tr><td>12-10</td><td>주제</td><td>물류센터 → 가상 조선소 블록 적치장 (브랜치 <code>feature/yard-synth</code>)</td></tr>
+  <tr><td>12-14</td><td>블록</td><td>팀 RB 30종 사용, 크기 코드 표를 새 블록에 맞춰 넓힘, 크기에 따라 보정한 중량, 크기 코드에 맞춰 늘이고 줄임</td></tr>
+  <tr><td>12-14</td><td>받침</td><td>핀 지그 · 반목 · 서포트 / 스크류 잭 구현 (평블록 = 정반, 곡블록 = 핀 지그)</td></tr>
+  <tr><td>12-14</td><td>야적장</td><td>크기별 야적장, 울타리 제거, 선수 · 선미 세움, 임시 야적장 (넘칠 때만)</td></tr>
+  <tr><td>12-15</td><td>장비</td><td>모든 야적장에 골리앗, 트랜스포터 150 t × 3 · 250 t × 2 · 350 t × 1, 야적장 가운데 통로 · 관측 건물</td></tr>
+  <tr><td>12-15</td><td>팀 답 1차</td><td>통로 폭 서 · 동1 15 m, 동2 · 임시 20 m / 안쪽 통로도 같은 폭, 사람과 트랜스포터 같이 씀 / 그랜드 블록 없음 / 반목 55 · 잭 95 · 지그 325 kg / 골리앗 800 t 그대로, 인양 장구 와이어 3 + 스프레더 빔 5 t / 골리앗이 실제로 짐칸에 들어 실음 / 1대가 블록 하나 / 이격 최소 1 m / 블록은 공장 건물 벽에만 붙임 / 천장 크레인 하중 안 봄</td></tr>
+  <tr><td>12-15</td><td>우리 선택</td><td>그랜드 블록 → 블록 하나씩 선행탑재 거쳐 감 · 350 t 넘는 블록 → 무게 상한 · 골리앗 → 싣기 · 내리기 둘 다</td></tr>
+  <tr><td>12-15</td><td>팀 답 2차</td><td>서쪽 야적장 가운데 통로 가로로 / 동쪽 2 큰 블록 위주 / 임시 야적장은 정규 3곳이 넘칠 때만 / 지그 = H빔 · 두꺼운 강관 고정식 · 조절식 지그 (곡블록 · 대형 메가 블록)</td></tr>
+  <tr><td>12-15</td><td>팀 요청</td><td>대형 블록 운송 경로 20 m 확보 (바깥 도로 넓힘) / 실제 인계 완료 이벤트로 트랜스포터 해제</td></tr>
+</table>
+
+<!-- ───────────────────────────── 15 ───────────────────────────── -->
+<h2 id="s15">15. 가정 값 목록 (팀 확정 필요)</h2>
+<p>코드에 <code>TODO(팀 확정)</code>로 남아 있는 값. 바뀌면 표시한 파일 한 곳만 고친다.</p>
+<table>
+  <tr><th>항목</th><th>지금 값</th><th>파일</th></tr>
+  <tr><td>부지 · 건물 치수</td><td>손 그림 1 px ≈ 0.4 m에서 추정</td><td><code>ShipyardSiteLayout</code></td></tr>
+  <tr><td>크기 코드 일부 출현 비율, RB15 ~ RB30 기본 가중치 · 곡면 여부</td><td>우리 가정</td><td><code>BlockCatalog</code></td></tr>
+  <tr><td>옛 블록 14종을 섞어 쓰는지</td><td>섞어 씀 (약 34 %)</td><td><code>BlockCatalog</code></td></tr>
+  <tr><td>크기 등급 경계</td><td>180 m² · 300 m²</td><td><code>BlockCatalog</code></td></tr>
+  <tr><td>조립 · 도장 · 선행 의장 시간</td><td>600 · 900 · 900 s</td><td><code>ShipyardSim</code></td></tr>
+  <tr><td>트랜스포터 · 골리앗 · 천장 크레인 속도</td><td>8 · 10장 값</td><td><code>ShipyardSim</code></td></tr>
+  <tr><td>받침 간격 · 잭 최대 높이 · 지그 높이 한계 · 서포트 각도</td><td>3 m · 5.5 m · 6 m · 블록 높이 절반</td><td><code>SiteSupports</code></td></tr>
+  <tr><td>세운 블록 서포트 무게를 지그로 보는 것</td><td>325 kg × 6</td><td><code>SiteSupports</code></td></tr>
+  <tr><td>핀 지그 간격 · 공장마다 정반 1 · 핀 지그 1</td><td>2 m</td><td><code>ShipyardSiteBuilder</code></td></tr>
+  <tr><td>야적장 가운데 통로 폭</td><td>각 야적장 통로 폭과 같음</td><td><code>ShipyardSiteLayout</code></td></tr>
+  <tr><td>반출 계획 (납기를 미리 보는 범위 · 동시 반출 · 여유)</td><td>6 h · 2개 · 300 s</td><td><code>ShipyardSim</code></td></tr>
+</table>
+
+<!-- ───────────────────────────── 16 ───────────────────────────── -->
+<h2 id="s16">16. 추가 검토 결과 · 남은 문제</h2>
+<p>팀의 추가 검토 요청 8가지를 <b>코드를 바꾸지 않고</b> 현재 상태로 확인한 결과 (2026-12-15).</p>
+<table>
+  <tr><th>#</th><th>검토 항목</th><th>결과</th><th>상태</th></tr>
+  <tr><td>1</td><td>동쪽 야적장 2 자전거 보관시설 유지 + 진입 · 출고</td><td>가능. 서쪽 통로 x 238, 동쪽 통로 x 318로 드나들고 칸 12개 모두 이어짐. 동쪽 통로 가장자리 ↔ 자전거 6 m, 28 × 18 블록이 남쪽 입구에서 돌 때 자전거 모서리까지 19.4 m (스치는 반경 16.6 m). <b>골리앗 다리 ↔ 자전거 1.4 m</b></td><td><span class="tag t-team">가능</span> <span class="tag t-warn">확인 필요</span></td></tr>
+  <tr><td>2</td><td>28 × 18 m 블록 싣고 교차로 회전 · 횡이동</td><td>카탈로그 최대는 이미 30 × 18 m. 제자리 회전 스치는 반경: 빈 차 11.5, 28 × 18 16.6, 30 × 18 17.5 m. 도로 노드 중 그 안에 건물 · 야적장 · 자전거가 있는 곳: 빈 차 12, 28 × 18 28 (대부분 야적장 출입구). 빠듯한 곳: 서쪽 야적장 남동 입구 6 m, 조립 공장 반출대 · 도장 앞마당 10 m, 큰길 교차로 15.6 · 16.3 m. <b>실린 블록과 건물 · 울타리 충돌은 검사하지 않음</b>, <b>횡이동 없음</b>. 폭 18 m 블록은 동2 · 임시만</td><td><span class="tag t-warn">미구현</span></td></tr>
+  <tr><td>3</td><td>출입구 ↔ 외부 도로 ↔ 골리앗 인계 지점 연결</td><td>칸 40개 모두 대기 자리 · 도크까지 길 있음 (끊긴 칸 0), 모든 칸과 정차점이 훅 범위 안 (벗어난 곳 0), 도크 OUT도 도크 골리앗 범위 안</td><td><span class="tag t-team">정상</span></td></tr>
+  <tr><td>4</td><td>트랜스포터 3대 동시 운행 시 충돌 · 교착 · 경로 재탐색</td><td>지금 6대로 26 h: 겹침 1, 영구 교착 없음, 다른 길 찾기 126 · 비켜 주기 16. <b>3대 시험은 대수 설정이 없어 아직 못 함</b></td><td><span class="tag t-warn">3대 시험 필요</span></td></tr>
+  <tr><td>5</td><td>골리앗 ↔ 트랜스포터 인계 완료 후 출발</td><td>인계 298 = 운반 298, 모두 이벤트 뒤에 해제. 도크 기다림 약 160 s. 받침대는 받는 쪽 확인 없이 얹힌 순간을 완료로 봄</td><td><span class="tag t-team">정상</span></td></tr>
+  <tr><td>6</td><td>골리앗 다리 · 바퀴 · 트롤리 · 훅 작업 범위</td><td>훅 범위는 모든 칸을 덮고 과부하 0. <b>도로를 20 m로 넓히면서 동쪽 1 골리앗 본체가 도크 동쪽 도로를 2.6 m, 임시 야적장 골리앗이 4.6 m 침범</b>. 서쪽은 서쪽 도로와 0.4 m. 바퀴(대차)는 모델 메시 일부라 따로 검사 못 함</td><td><span class="tag t-warn">수정 필요</span></td></tr>
+  <tr><td>7</td><td>블록 · 하부 지그 충돌 범위, 최소 이격 1 m</td><td>칸 = 최대 블록 + 1 m. 실제 적치 26개 최소 2.0 m (받침 포함 1.87 m), 1 m 미만 0. <b>세운 블록 서포트는 블록 밖으로 2.5 m 이상 나오는데 칸 크기에 안 들어감</b> → 최대 크기 블록끼리 붙으면 침범 가능. 벽에 붙는 쪽 골리앗 다리(1 m 안)와 끝 줄 칸도 확인 필요</td><td><span class="tag t-warn">최악 조건 위험</span></td></tr>
+  <tr><td>8</td><td>결과 CSV 저장</td><td>지금 없음. 에디터는 파일로 바로 쓰기 가능, 웹(WebGL)은 브라우저 다운로드용 플러그인(jslib) 필요. 후보: 운반 기록(시각 · 차 · 블록 · 출발 · 도착 · 거리 · 인계 대기), 블록 이력, 시간별 적치율, 겹침 · 교착 기록, 골리앗 인양</td><td><span class="tag t-warn">미구현</span></td></tr>
+</table>
+<div class="note warn"><b>먼저 손볼 것 제안</b>: ① 6번 골리앗 다리의 도로 침범 (도로를 넓히며 새로 생김) ② 7번 서포트를 칸 크기에 넣기 ③ 2번 실린 블록과 건물 · 울타리 충돌 검사. 그다음 4번 대수 설정, 8번 CSV.</div>
+
+<p class="meta" style="margin-top:40px">이 문서는 코드(<code>ShipyardSiteLayout</code> · <code>SiteRoutes</code> · <code>ShipyardSim</code> · <code>BlockCatalog</code> · <code>SiteSupports</code>)와 작업 기록 <code>docs/progress.md</code> 「1. 가상 조선소」를 바탕으로 정리했다. 값이 바뀌면 코드가 기준이다.</p>
+</main>
+</body>
+</html>

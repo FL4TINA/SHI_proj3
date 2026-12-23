@@ -1,0 +1,128 @@
+[
+ {
+  "file": "Blk_01_double_bottom_open",
+  "kind": "double_bottom_open",
+  "label": "이중저 (내저판 전)",
+  "block_type": "flat",
+  "length_m": 18.0,
+  "width_m": 13.0,
+  "height_m": 2.8
+ },
+ {
+  "file": "Blk_02_double_bottom_closed",
+  "kind": "double_bottom_closed",
+  "label": "이중저 (내저판 덮음)",
+  "block_type": "flat",
+  "length_m": 16.0,
+  "width_m": 13.0,
+  "height_m": 2.6
+ },
+ {
+  "file": "Blk_03_deck_inverted",
+  "kind": "deck_inverted",
+  "label": "갑판 (뒤집어 둠)",
+  "block_type": "flat",
+  "length_m": 17.0,
+  "width_m": 12.0,
+  "height_m": 2.6
+ },
+ {
+  "file": "Blk_04_hatch_coaming",
+  "kind": "hatch_coaming",
+  "label": "해치 코밍 (컨테이너선)",
+  "block_type": "flat",
+  "length_m": 16.0,
+  "width_m": 14.0,
+  "height_m": 3.2
+ },
+ {
+  "file": "Blk_05_trunk_deck",
+  "kind": "trunk_deck",
+  "label": "트렁크 갑판 (LNG선)",
+  "block_type": "flat",
+  "length_m": 18.0,
+  "width_m": 14.0,
+  "height_m": 3.0
+ },
+ {
+  "file": "Blk_06_side_shell",
+  "kind": "side_shell",
+  "label": "이중 선측",
+  "block_type": "flat",
+  "length_m": 16.0,
+  "width_m": 13.0,
+  "height_m": 3.3
+ },
+ {
+  "file": "Blk_07_curved_frames_up",
+  "kind": "curved_frames_up",
+  "label": "곡블록 (늑골 위)",
+  "block_type": "curved",
+  "length_m": 16.0,
+  "width_m": 13.0,
+  "height_m": 4.6
+ },
+ {
+  "file": "Blk_08_curved_shell_up",
+  "kind": "curved_shell_up",
+  "label": "곡블록 (외판 위)",
+  "block_type": "curved",
+  "length_m": 15.0,
+  "width_m": 12.0,
+  "height_m": 4.4
+ },
+ {
+  "file": "Blk_09_bulkhead_corrugated",
+  "kind": "bulkhead_corrugated",
+  "label": "횡격벽 (주름, 눕힘)",
+  "block_type": "special",
+  "length_m": 18.0,
+  "width_m": 13.0,
+  "height_m": 2.6
+ },
+ {
+  "file": "Blk_10_hopper_bilge",
+  "kind": "hopper_bilge",
+  "label": "호퍼·빌지",
+  "block_type": "special",
+  "length_m": 16.0,
+  "width_m": 12.0,
+  "height_m": 8.0
+ },
+ {
+  "file": "Blk_11_bow_bulb",
+  "kind": "bow_bulb",
+  "label": "선수 (구상부)",
+  "block_type": "special",
+  "length_m": 16.0,
+  "width_m": 14.0,
+  "height_m": 11.0
+ },
+ {
+  "file": "Blk_12_stern",
+  "kind": "stern",
+  "label": "선미 (스케그·보스)",
+  "block_type": "special",
+  "length_m": 18.0,
+  "width_m": 15.0,
+  "height_m": 11.0
+ },
+ {
+  "file": "Blk_13_engine_room",
+  "kind": "engine_room",
+  "label": "기관실 플랫",
+  "block_type": "special",
+  "length_m": 16.0,
+  "width_m": 14.0,
+  "height_m": 6.5
+ },
+ {
+  "file": "Blk_14_deckhouse",
+  "kind": "deckhouse",
+  "label": "데크하우스 (상부구조)",
+  "block_type": "special",
+  "length_m": 18.0,
+  "width_m": 14.0,
+  "height_m": 9.0
+ }
+]
