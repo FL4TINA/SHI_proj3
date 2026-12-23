@@ -28,7 +28,7 @@ jobs:
         working-directory: backend
         run: |
           pip install -q -r requirements.txt pytest httpx
-          pytest -q
+          python -m pytest -q
       - name: 전체를 Docker로 띄워 확인 (화면 → API → MySQL)
         run: |
           docker compose --profile web up -d --build --wait --wait-timeout 180
