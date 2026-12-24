@@ -15,4 +15,5 @@ public interface IDataSource
     Task<SlottingDto[]> GetSlotting();
     Task<PackingDto[]> GetPacking();
     Task<LoadingPlanDto> GetLoadingPlan(string containerId);
+    Task<BoxSizeDto[]> GetBoxSizes();                  // 규격 상자 목록
 }

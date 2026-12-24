@@ -78,4 +78,7 @@ public class MockDataSource : IDataSource
 
     public async Task<PackingDto[]> GetPacking()
         => JsonUtil.FromJsonArray<PackingDto>(await LoadText("packing.json"));
+
+    public async Task<BoxSizeDto[]> GetBoxSizes()
+        => JsonUtility.FromJson<BoxSizesDto>(await LoadText("box_sizes.json")).boxes;
 }

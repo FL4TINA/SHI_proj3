@@ -1,7 +1,7 @@
 # 진행 상황 / 세션 인계 노트
 
 새 세션은 이 문서부터 읽는다. 과제별 상세 기록(배운 것·막힌 것)은 [practice-log.md](practice-log.md).
-마지막 갱신: 2026-12-23 (다음 작업은 AD, 실험 최종 결과는 AC)
+마지막 갱신: 2026-12-24 (지금 작업은 AD 게임 모드, 조선소 실험 최종 결과는 AC)
 
 **지금 작업 주제는 가상 조선소 블록 적치장이다** (브랜치 `feature/yard-synth`, 게임 모드는 `feature/yard-game`, 장면 `Assets/_Project/Scenes/ShipyardSite.unity`, 코드 `Scripts/ShipyardSite/`).
 CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기준이고, 조선소 쪽 기준은 이 문서와 코드 안의 표(`ShipyardSiteLayout`, `SiteRoutes`, `Core/BlockCatalog`)다.
@@ -15,17 +15,24 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 단계: 조선소 블록 배치 시험(12-10) → 적치장 합성 데이터 v1 · v2(12-11) → 조선소 장면 A 그레이박스 → B 블록이 움직임 → 굽기 → C 계획 JSON · 지표 · 규칙 비교(12-11, 커밋 `db210a5`) → D 블렌더 블록 · 장비 · 날씨 · 크기 카탈로그 · 적치장 52칸(12-13) → E 적치장 점검 드론(12-14) → **F 배치도대로 다시 짬(12-14)**. 장비 교체 목록은 [shipyard-equipment-swap.md](shipyard-equipment-swap.md)
 
-### AD — 다음 작업: 게임 모드 (2026-12-23, 브랜치 `feature/yard-game`, 아직 시작 전)
+### AD — 게임 모드 (2026-12-23 ~, 브랜치 `feature/yard-game`)
 
-- 브랜치 `feature/yard-game`은 `feature/yard-synth`의 `9f33535`에서 갈라짐 (원격에도 있음, 게임 코드는 아직 없음). 사용자가 새 세션에서 시작하기로 함
-- **어떤 게임으로 할지 아직 안 정함. 새 세션에서 사용자에게 먼저 확인할 것.** CLAUDE.md 「2단계: 게임 모드」는 물류센터 기준(검수 · 진열 · 포장 · 적재, 정산 · 상점)
-- Claude가 추천한 안(사용자 답 없음): 조선소 배치 게임 「AI를 이겨라」. 도장 끝난 블록을 둘 야적장 칸을 플레이어가 고르고, 같은 일정을 slot_proposed가 배치한 결과와 비교. 첫 버전 = 블록 20 ~ 30개 한 판, 칸 클릭 배치, 결과 화면. 상점은 나중
-- 이 안으로 갈 때 볼 코드
-  - 자리 고르기는 `ShipyardSim.ChooseSlot(from, b)` 한 곳에서 갈라짐 (팀 방식 `ChooseV05` · 면적 · 점수 · 규칙). 도장 끝 셀 → 야적장 반복문(`paintPool`)이 부르고, −1을 돌려주면 셀에서 기다림. 단 −1이면 `j.FailVer = yardVersion`이라 **야적장이 바뀌기 전에는 다시 안 물어봄** → 플레이어 입력을 기다리는 용도로 쓰려면 따로 처리
-  - 칸이 비었는지 · 폭이 맞는지: `SlotFree(k)` · `FitsAisle(b, k)`. 다시 시작: `Restart(...)`, 시작 날짜 `StartDay`. 지표 `SiteMetrics`, 화면 `ShipyardSiteHud` (패널은 `HudWindow`)
-  - `BatchMethod = "slot_proposed"`를 넣고 시작하면 Play에서도 AI 배치로 돌아감 (같은 시드 = `SeedOverride`)
-  - 팀 보상 점수(`reward_v05.py`)는 한 조건의 6개 방법을 서로 비교한 값이라 게임 한 판에 그대로 못 씀. 총 지연 · 대기 · 임시 적치 같은 원래 값으로 비교할 것
-- 새 동작은 스위치 뒤에 두고 기본값은 끔 (실험 결과가 바뀌지 않게). 마스터 명세서 · 생산 일정 · 배치 알고리즘 · 보상 함수는 팀 것이라 고치지 않음
+**정해진 방향 (사용자, 12-24): 물류센터에서 Parcel Simulator 느낌의 1인칭 택배 검사 게임.** 방식만 참고하고 이름 · 그림은 우리 것. 차별점 = 라벨 치수가 AI 예측이라 틀릴 수 있음
+
+**1. 택배 검사 게임 (지금 작업, 장면 `Scenes/ParcelGame.unity`)** — 첫 단계 「집기 → 검사 → 도장 → 분류」 완성
+- 흐름: 하역 자리(왼쪽)에서 집기 → 검사대 저울 · 줄자로 라벨 확인 → 승인/거부 도장 → 운송 방식별 롤테이너 또는 거부함 → 출발 버튼 또는 시간 끝(6분) → 결과 → 다음 날
+- 조작: WASD, 클릭 집기/놓기, 휠 밀기/당기기, Q E R 돌리기, F 줄자(누르고 있기), 1 승인, 2 거부, Tab 기준 숨기기
+- 기준: 1일 무게 1 kg · 치수 3 cm · 제주 육상 불가 → 2일 배터리 항공 불가 → 3일 캠프 접수 중지 → 4일 항공 15 kg. 값은 모두 게임용 임시(`// TODO(팀 확정)`)
+- 코드 `Scripts/Game/`: `ParcelDay`(문제 · 채점, 순수 C#), `GameParcel`(강체 · 도장 · 모서리), `SortBin`, `ParcelGame` + `.Hud`. 라벨 치수 오차는 팀 모델의 예측/정답 비율을 규격 상자 크기에 곱한 것
+- 메뉴 `SHI/Parcel Game/`: 1 장면 만들기(P10_Demo 복사, 손으로 고친 것은 사라짐), 2 규칙 점검, 3 Play 점검(택배 8개를 실제로 들고 날라 분류, 사진 `Captures/parcel`)
+- 확인: 규칙 240판, Play 점검 통과(12-24). 그 뒤 넣은 시작 안내 문구 · 「하역 자리」 이름표는 컴파일만 확인. 실제 마우스 · 키보드 조작감과 WebGL은 아직 확인 안 함
+- 과정(막힌 것 · 해결)은 [practice-log.md](practice-log.md) 「게임 모드」
+- 다음: 직접 해 보고 조작감 조정 → 돈 · 상점(컨베이어, 자동 스캐너, 로봇팔을 정해진 자리에) → 자유 배치 · 개봉 · 확장 · 저장
+
+**2. 네 단계 게임 (멈춤, 장면 `Scenes/WarehouseGame.unity`)** — 검수 → 진열 → 포장 → 적재를 순서대로. 사용자가 1번으로 방향을 바꿔 더 다듬지 않음
+- `GameRound` · `GameScoring` · `WarehouseGame` · `PlayerPlacementSolver`, 메뉴 `SHI/Game/`. Play 점검 통과. 그 뒤 넣은 카메라 · 이름표 수정은 컴파일만 확인
+
+환경: 클로드 데스크톱 앱은 unityMCP를 stdio로 띄우므로 MCP for Unity 창의 Transport도 `Stdio`로 (HTTP면 도구가 에디터를 못 찾음). Play는 도메인을 다시 읽지 않는 설정
 
 ### AC — 팀 v0.5 비교 실험 v0.5 ~ v0.8 · 웹 데모 복구 (2026-12-21 ~ 12-23)
 

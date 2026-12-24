@@ -275,6 +275,22 @@ public static class Metrics
 
     public static bool IsOverPacked(PackingDto p) => p != null && p.fill_ratio < OverPackFillThreshold;
 
+    /// <summary>포장 상자 채움률 = 물품 부피 합 / 상자 부피 (0~1)</summary>
+    public static float PackFillRatio(IReadOnlyList<float[]> itemDims, float[] box)
+    {
+        float sum = 0f;
+        foreach (var d in itemDims) sum += d[0] * d[1] * d[2];
+        return sum / (box[0] * box[1] * box[2]);
+    }
+
+    /// <summary>예측 치수와 실제 치수가 가장 많이 다른 변의 차이 (cm)</summary>
+    public static float WorstDimErrorCm(float[] predicted, float[] actual)
+    {
+        float worst = 0f;
+        for (int k = 0; k < 3; k++) worst = Mathf.Max(worst, Mathf.Abs(predicted[k] - actual[k]));
+        return worst;
+    }
+
     /// <summary>물품 치수(외접 직육면체) 부피 cm³. 비정형 물품도 외접 상자로 본다</summary>
     public static float ItemVolume(ItemDto item)
     {

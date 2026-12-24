@@ -1,0 +1,1531 @@
+{
+ "note": "출고물품 9,304개의 (큰 순서로 정렬한) 세 변 조합. 물품 수가 많은 순서로 B001부터 번호를 붙임. cum_pct = 위에서부터 이 상자까지 쓰면 덮는 출고 물품 비율. 라벨 크기값이 상자 외곽 치수라는 것은 데이터 설명서로 확인하지 못했음.",
+ "boxes": [
+  {
+   "box": "B001",
+   "box_size_cm": [
+    30.0,
+    24.0,
+    13.0
+   ],
+   "volume_cm3": 9360.0,
+   "items": 116,
+   "items_train": 105,
+   "items_test": 11,
+   "cum_pct": 1.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B002",
+   "box_size_cm": [
+    28.0,
+    17.0,
+    10.5
+   ],
+   "volume_cm3": 4998.0,
+   "items": 94,
+   "items_train": 83,
+   "items_test": 11,
+   "cum_pct": 2.3,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B003",
+   "box_size_cm": [
+    40.0,
+    30.0,
+    13.0
+   ],
+   "volume_cm3": 15600.0,
+   "items": 94,
+   "items_train": 85,
+   "items_test": 9,
+   "cum_pct": 3.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B004",
+   "box_size_cm": [
+    30.0,
+    26.0,
+    26.0
+   ],
+   "volume_cm3": 20280.0,
+   "items": 94,
+   "items_train": 87,
+   "items_test": 7,
+   "cum_pct": 4.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B005",
+   "box_size_cm": [
+    20.0,
+    14.0,
+    13.0
+   ],
+   "volume_cm3": 3640.0,
+   "items": 93,
+   "items_train": 86,
+   "items_test": 7,
+   "cum_pct": 5.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B006",
+   "box_size_cm": [
+    30.0,
+    14.0,
+    10.0
+   ],
+   "volume_cm3": 4200.0,
+   "items": 93,
+   "items_train": 82,
+   "items_test": 11,
+   "cum_pct": 6.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B007",
+   "box_size_cm": [
+    24.0,
+    16.0,
+    15.0
+   ],
+   "volume_cm3": 5760.0,
+   "items": 93,
+   "items_train": 83,
+   "items_test": 10,
+   "cum_pct": 7.3,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B008",
+   "box_size_cm": [
+    30.0,
+    28.0,
+    10.0
+   ],
+   "volume_cm3": 8400.0,
+   "items": 93,
+   "items_train": 82,
+   "items_test": 11,
+   "cum_pct": 8.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B009",
+   "box_size_cm": [
+    34.0,
+    26.0,
+    10.0
+   ],
+   "volume_cm3": 8840.0,
+   "items": 93,
+   "items_train": 82,
+   "items_test": 11,
+   "cum_pct": 9.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B010",
+   "box_size_cm": [
+    30.0,
+    25.0,
+    15.0
+   ],
+   "volume_cm3": 11250.0,
+   "items": 93,
+   "items_train": 82,
+   "items_test": 11,
+   "cum_pct": 10.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B011",
+   "box_size_cm": [
+    33.0,
+    22.0,
+    22.0
+   ],
+   "volume_cm3": 15972.0,
+   "items": 93,
+   "items_train": 86,
+   "items_test": 7,
+   "cum_pct": 11.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B012",
+   "box_size_cm": [
+    36.0,
+    25.0,
+    20.0
+   ],
+   "volume_cm3": 18000.0,
+   "items": 93,
+   "items_train": 82,
+   "items_test": 11,
+   "cum_pct": 12.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B013",
+   "box_size_cm": [
+    38.0,
+    26.0,
+    25.0
+   ],
+   "volume_cm3": 24700.0,
+   "items": 93,
+   "items_train": 81,
+   "items_test": 12,
+   "cum_pct": 13.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B014",
+   "box_size_cm": [
+    50.0,
+    30.0,
+    30.0
+   ],
+   "volume_cm3": 45000.0,
+   "items": 93,
+   "items_train": 84,
+   "items_test": 9,
+   "cum_pct": 14.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B015",
+   "box_size_cm": [
+    52.0,
+    48.0,
+    40.0
+   ],
+   "volume_cm3": 99840.0,
+   "items": 93,
+   "items_train": 86,
+   "items_test": 7,
+   "cum_pct": 15.3,
+   "top_major": "가구,인테리어"
+  },
+  {
+   "box": "B016",
+   "box_size_cm": [
+    25.0,
+    15.4,
+    10.4
+   ],
+   "volume_cm3": 4004.0,
+   "items": 92,
+   "items_train": 82,
+   "items_test": 10,
+   "cum_pct": 16.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B017",
+   "box_size_cm": [
+    25.0,
+    16.0,
+    12.0
+   ],
+   "volume_cm3": 4800.0,
+   "items": 92,
+   "items_train": 83,
+   "items_test": 9,
+   "cum_pct": 17.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B018",
+   "box_size_cm": [
+    26.0,
+    18.0,
+    13.5
+   ],
+   "volume_cm3": 6318.0,
+   "items": 92,
+   "items_train": 81,
+   "items_test": 11,
+   "cum_pct": 18.2,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B019",
+   "box_size_cm": [
+    27.0,
+    20.0,
+    12.0
+   ],
+   "volume_cm3": 6480.0,
+   "items": 92,
+   "items_train": 81,
+   "items_test": 11,
+   "cum_pct": 19.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B020",
+   "box_size_cm": [
+    30.0,
+    20.0,
+    12.0
+   ],
+   "volume_cm3": 7200.0,
+   "items": 92,
+   "items_train": 83,
+   "items_test": 9,
+   "cum_pct": 20.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B021",
+   "box_size_cm": [
+    30.5,
+    20.5,
+    15.0
+   ],
+   "volume_cm3": 9378.8,
+   "items": 92,
+   "items_train": 81,
+   "items_test": 11,
+   "cum_pct": 21.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B022",
+   "box_size_cm": [
+    32.0,
+    24.0,
+    13.0
+   ],
+   "volume_cm3": 9984.0,
+   "items": 92,
+   "items_train": 81,
+   "items_test": 11,
+   "cum_pct": 22.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B023",
+   "box_size_cm": [
+    40.0,
+    30.0,
+    10.0
+   ],
+   "volume_cm3": 12000.0,
+   "items": 92,
+   "items_train": 80,
+   "items_test": 12,
+   "cum_pct": 23.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B024",
+   "box_size_cm": [
+    35.0,
+    23.0,
+    15.0
+   ],
+   "volume_cm3": 12075.0,
+   "items": 92,
+   "items_train": 83,
+   "items_test": 9,
+   "cum_pct": 24.2,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B025",
+   "box_size_cm": [
+    45.0,
+    30.0,
+    10.0
+   ],
+   "volume_cm3": 13500.0,
+   "items": 92,
+   "items_train": 83,
+   "items_test": 9,
+   "cum_pct": 25.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B026",
+   "box_size_cm": [
+    40.0,
+    34.0,
+    10.0
+   ],
+   "volume_cm3": 13600.0,
+   "items": 92,
+   "items_train": 82,
+   "items_test": 10,
+   "cum_pct": 26.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B027",
+   "box_size_cm": [
+    36.0,
+    24.0,
+    23.0
+   ],
+   "volume_cm3": 19872.0,
+   "items": 92,
+   "items_train": 82,
+   "items_test": 10,
+   "cum_pct": 27.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B028",
+   "box_size_cm": [
+    41.0,
+    31.0,
+    28.0
+   ],
+   "volume_cm3": 35588.0,
+   "items": 92,
+   "items_train": 84,
+   "items_test": 8,
+   "cum_pct": 28.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B029",
+   "box_size_cm": [
+    46.0,
+    35.0,
+    35.0
+   ],
+   "volume_cm3": 56350.0,
+   "items": 92,
+   "items_train": 84,
+   "items_test": 8,
+   "cum_pct": 29.1,
+   "top_major": "가구,인테리어"
+  },
+  {
+   "box": "B030",
+   "box_size_cm": [
+    48.0,
+    38.5,
+    31.5
+   ],
+   "volume_cm3": 58212.0,
+   "items": 92,
+   "items_train": 85,
+   "items_test": 7,
+   "cum_pct": 30.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B031",
+   "box_size_cm": [
+    48.0,
+    39.0,
+    32.0
+   ],
+   "volume_cm3": 59904.0,
+   "items": 92,
+   "items_train": 87,
+   "items_test": 5,
+   "cum_pct": 31.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B032",
+   "box_size_cm": [
+    12.0,
+    11.0,
+    5.3
+   ],
+   "volume_cm3": 699.6,
+   "items": 91,
+   "items_train": 83,
+   "items_test": 8,
+   "cum_pct": 32.1,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B033",
+   "box_size_cm": [
+    15.0,
+    13.0,
+    10.0
+   ],
+   "volume_cm3": 1950.0,
+   "items": 91,
+   "items_train": 82,
+   "items_test": 9,
+   "cum_pct": 33.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B034",
+   "box_size_cm": [
+    17.0,
+    13.0,
+    12.0
+   ],
+   "volume_cm3": 2652.0,
+   "items": 91,
+   "items_train": 84,
+   "items_test": 7,
+   "cum_pct": 34.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B035",
+   "box_size_cm": [
+    18.0,
+    18.0,
+    10.0
+   ],
+   "volume_cm3": 3240.0,
+   "items": 91,
+   "items_train": 83,
+   "items_test": 8,
+   "cum_pct": 35.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B036",
+   "box_size_cm": [
+    28.0,
+    20.0,
+    6.0
+   ],
+   "volume_cm3": 3360.0,
+   "items": 91,
+   "items_train": 81,
+   "items_test": 10,
+   "cum_pct": 36.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B037",
+   "box_size_cm": [
+    30.0,
+    20.0,
+    8.0
+   ],
+   "volume_cm3": 4800.0,
+   "items": 91,
+   "items_train": 84,
+   "items_test": 7,
+   "cum_pct": 37.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B038",
+   "box_size_cm": [
+    31.0,
+    23.5,
+    7.0
+   ],
+   "volume_cm3": 5099.5,
+   "items": 91,
+   "items_train": 82,
+   "items_test": 9,
+   "cum_pct": 37.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B039",
+   "box_size_cm": [
+    20.0,
+    20.0,
+    20.0
+   ],
+   "volume_cm3": 8000.0,
+   "items": 91,
+   "items_train": 84,
+   "items_test": 7,
+   "cum_pct": 38.9,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B040",
+   "box_size_cm": [
+    25.0,
+    21.0,
+    16.0
+   ],
+   "volume_cm3": 8400.0,
+   "items": 91,
+   "items_train": 81,
+   "items_test": 10,
+   "cum_pct": 39.9,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B041",
+   "box_size_cm": [
+    25.0,
+    23.0,
+    15.0
+   ],
+   "volume_cm3": 8625.0,
+   "items": 91,
+   "items_train": 80,
+   "items_test": 11,
+   "cum_pct": 40.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B042",
+   "box_size_cm": [
+    38.0,
+    21.0,
+    13.5
+   ],
+   "volume_cm3": 10773.0,
+   "items": 91,
+   "items_train": 81,
+   "items_test": 10,
+   "cum_pct": 41.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B043",
+   "box_size_cm": [
+    39.0,
+    28.0,
+    14.0
+   ],
+   "volume_cm3": 15288.0,
+   "items": 91,
+   "items_train": 81,
+   "items_test": 10,
+   "cum_pct": 42.8,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B044",
+   "box_size_cm": [
+    31.5,
+    25.0,
+    21.0
+   ],
+   "volume_cm3": 16537.5,
+   "items": 91,
+   "items_train": 80,
+   "items_test": 11,
+   "cum_pct": 43.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B045",
+   "box_size_cm": [
+    35.0,
+    27.0,
+    23.0
+   ],
+   "volume_cm3": 21735.0,
+   "items": 91,
+   "items_train": 79,
+   "items_test": 12,
+   "cum_pct": 44.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B046",
+   "box_size_cm": [
+    50.0,
+    35.0,
+    25.0
+   ],
+   "volume_cm3": 43750.0,
+   "items": 91,
+   "items_train": 81,
+   "items_test": 10,
+   "cum_pct": 45.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B047",
+   "box_size_cm": [
+    70.0,
+    50.0,
+    30.0
+   ],
+   "volume_cm3": 105000.0,
+   "items": 91,
+   "items_train": 82,
+   "items_test": 9,
+   "cum_pct": 46.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B048",
+   "box_size_cm": [
+    70.0,
+    50.0,
+    50.0
+   ],
+   "volume_cm3": 175000.0,
+   "items": 91,
+   "items_train": 80,
+   "items_test": 11,
+   "cum_pct": 47.7,
+   "top_major": "가구,인테리어"
+  },
+  {
+   "box": "B049",
+   "box_size_cm": [
+    16.0,
+    13.0,
+    7.0
+   ],
+   "volume_cm3": 1456.0,
+   "items": 90,
+   "items_train": 82,
+   "items_test": 8,
+   "cum_pct": 48.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B050",
+   "box_size_cm": [
+    30.0,
+    25.0,
+    8.0
+   ],
+   "volume_cm3": 6000.0,
+   "items": 90,
+   "items_train": 82,
+   "items_test": 8,
+   "cum_pct": 49.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B051",
+   "box_size_cm": [
+    27.0,
+    24.0,
+    10.0
+   ],
+   "volume_cm3": 6480.0,
+   "items": 90,
+   "items_train": 82,
+   "items_test": 8,
+   "cum_pct": 50.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B052",
+   "box_size_cm": [
+    38.0,
+    27.0,
+    8.0
+   ],
+   "volume_cm3": 8208.0,
+   "items": 90,
+   "items_train": 82,
+   "items_test": 8,
+   "cum_pct": 51.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B053",
+   "box_size_cm": [
+    33.0,
+    22.0,
+    16.0
+   ],
+   "volume_cm3": 11616.0,
+   "items": 90,
+   "items_train": 78,
+   "items_test": 12,
+   "cum_pct": 52.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B054",
+   "box_size_cm": [
+    40.0,
+    20.0,
+    15.0
+   ],
+   "volume_cm3": 12000.0,
+   "items": 90,
+   "items_train": 82,
+   "items_test": 8,
+   "cum_pct": 53.5,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B055",
+   "box_size_cm": [
+    26.0,
+    25.0,
+    25.0
+   ],
+   "volume_cm3": 16250.0,
+   "items": 90,
+   "items_train": 82,
+   "items_test": 8,
+   "cum_pct": 54.5,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B056",
+   "box_size_cm": [
+    26.0,
+    26.0,
+    26.0
+   ],
+   "volume_cm3": 17576.0,
+   "items": 90,
+   "items_train": 80,
+   "items_test": 10,
+   "cum_pct": 55.5,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B057",
+   "box_size_cm": [
+    34.0,
+    27.0,
+    25.0
+   ],
+   "volume_cm3": 22950.0,
+   "items": 90,
+   "items_train": 77,
+   "items_test": 13,
+   "cum_pct": 56.4,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B058",
+   "box_size_cm": [
+    20.0,
+    10.0,
+    10.0
+   ],
+   "volume_cm3": 2000.0,
+   "items": 89,
+   "items_train": 80,
+   "items_test": 9,
+   "cum_pct": 57.4,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B059",
+   "box_size_cm": [
+    25.0,
+    13.0,
+    6.5
+   ],
+   "volume_cm3": 2112.5,
+   "items": 89,
+   "items_train": 80,
+   "items_test": 9,
+   "cum_pct": 58.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B060",
+   "box_size_cm": [
+    20.0,
+    18.0,
+    12.0
+   ],
+   "volume_cm3": 4320.0,
+   "items": 89,
+   "items_train": 78,
+   "items_test": 11,
+   "cum_pct": 59.3,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B061",
+   "box_size_cm": [
+    26.5,
+    21.5,
+    12.0
+   ],
+   "volume_cm3": 6837.0,
+   "items": 89,
+   "items_train": 78,
+   "items_test": 11,
+   "cum_pct": 60.3,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B062",
+   "box_size_cm": [
+    31.0,
+    20.0,
+    19.5
+   ],
+   "volume_cm3": 12090.0,
+   "items": 89,
+   "items_train": 78,
+   "items_test": 11,
+   "cum_pct": 61.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B063",
+   "box_size_cm": [
+    31.0,
+    22.0,
+    21.0
+   ],
+   "volume_cm3": 14322.0,
+   "items": 89,
+   "items_train": 80,
+   "items_test": 9,
+   "cum_pct": 62.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B064",
+   "box_size_cm": [
+    38.0,
+    28.0,
+    14.0
+   ],
+   "volume_cm3": 14896.0,
+   "items": 89,
+   "items_train": 78,
+   "items_test": 11,
+   "cum_pct": 63.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B065",
+   "box_size_cm": [
+    40.0,
+    35.0,
+    12.0
+   ],
+   "volume_cm3": 16800.0,
+   "items": 89,
+   "items_train": 79,
+   "items_test": 10,
+   "cum_pct": 64.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B066",
+   "box_size_cm": [
+    35.0,
+    35.0,
+    15.0
+   ],
+   "volume_cm3": 18375.0,
+   "items": 89,
+   "items_train": 79,
+   "items_test": 10,
+   "cum_pct": 65.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B067",
+   "box_size_cm": [
+    31.5,
+    30.0,
+    22.0
+   ],
+   "volume_cm3": 20790.0,
+   "items": 89,
+   "items_train": 79,
+   "items_test": 10,
+   "cum_pct": 66.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B068",
+   "box_size_cm": [
+    30.0,
+    30.0,
+    25.0
+   ],
+   "volume_cm3": 22500.0,
+   "items": 89,
+   "items_train": 77,
+   "items_test": 12,
+   "cum_pct": 66.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B069",
+   "box_size_cm": [
+    40.0,
+    31.0,
+    21.0
+   ],
+   "volume_cm3": 26040.0,
+   "items": 89,
+   "items_train": 76,
+   "items_test": 13,
+   "cum_pct": 67.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B070",
+   "box_size_cm": [
+    34.0,
+    30.0,
+    26.0
+   ],
+   "volume_cm3": 26520.0,
+   "items": 89,
+   "items_train": 80,
+   "items_test": 9,
+   "cum_pct": 68.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B071",
+   "box_size_cm": [
+    40.0,
+    31.5,
+    21.5
+   ],
+   "volume_cm3": 27090.0,
+   "items": 89,
+   "items_train": 79,
+   "items_test": 10,
+   "cum_pct": 69.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B072",
+   "box_size_cm": [
+    50.0,
+    32.0,
+    22.0
+   ],
+   "volume_cm3": 35200.0,
+   "items": 89,
+   "items_train": 80,
+   "items_test": 9,
+   "cum_pct": 70.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B073",
+   "box_size_cm": [
+    55.0,
+    40.0,
+    40.0
+   ],
+   "volume_cm3": 88000.0,
+   "items": 89,
+   "items_train": 78,
+   "items_test": 11,
+   "cum_pct": 71.7,
+   "top_major": "가구,인테리어"
+  },
+  {
+   "box": "B074",
+   "box_size_cm": [
+    60.0,
+    50.0,
+    45.0
+   ],
+   "volume_cm3": 135000.0,
+   "items": 89,
+   "items_train": 79,
+   "items_test": 10,
+   "cum_pct": 72.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B075",
+   "box_size_cm": [
+    30.0,
+    23.0,
+    6.0
+   ],
+   "volume_cm3": 4140.0,
+   "items": 88,
+   "items_train": 80,
+   "items_test": 8,
+   "cum_pct": 73.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B076",
+   "box_size_cm": [
+    26.0,
+    16.0,
+    14.0
+   ],
+   "volume_cm3": 5824.0,
+   "items": 88,
+   "items_train": 83,
+   "items_test": 5,
+   "cum_pct": 74.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B077",
+   "box_size_cm": [
+    32.0,
+    24.0,
+    8.0
+   ],
+   "volume_cm3": 6144.0,
+   "items": 88,
+   "items_train": 78,
+   "items_test": 10,
+   "cum_pct": 75.5,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B078",
+   "box_size_cm": [
+    30.0,
+    18.5,
+    11.5
+   ],
+   "volume_cm3": 6382.5,
+   "items": 88,
+   "items_train": 77,
+   "items_test": 11,
+   "cum_pct": 76.5,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B079",
+   "box_size_cm": [
+    36.0,
+    30.0,
+    15.0
+   ],
+   "volume_cm3": 16200.0,
+   "items": 88,
+   "items_train": 76,
+   "items_test": 12,
+   "cum_pct": 77.4,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B080",
+   "box_size_cm": [
+    34.0,
+    25.0,
+    21.0
+   ],
+   "volume_cm3": 17850.0,
+   "items": 88,
+   "items_train": 75,
+   "items_test": 13,
+   "cum_pct": 78.4,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B081",
+   "box_size_cm": [
+    54.0,
+    32.0,
+    17.0
+   ],
+   "volume_cm3": 29376.0,
+   "items": 88,
+   "items_train": 77,
+   "items_test": 11,
+   "cum_pct": 79.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B082",
+   "box_size_cm": [
+    40.0,
+    31.0,
+    31.0
+   ],
+   "volume_cm3": 38440.0,
+   "items": 88,
+   "items_train": 77,
+   "items_test": 11,
+   "cum_pct": 80.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B083",
+   "box_size_cm": [
+    60.0,
+    40.0,
+    25.0
+   ],
+   "volume_cm3": 60000.0,
+   "items": 88,
+   "items_train": 74,
+   "items_test": 14,
+   "cum_pct": 81.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B084",
+   "box_size_cm": [
+    52.0,
+    45.0,
+    40.0
+   ],
+   "volume_cm3": 93600.0,
+   "items": 88,
+   "items_train": 77,
+   "items_test": 11,
+   "cum_pct": 82.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B085",
+   "box_size_cm": [
+    23.0,
+    20.0,
+    9.0
+   ],
+   "volume_cm3": 4140.0,
+   "items": 87,
+   "items_train": 78,
+   "items_test": 9,
+   "cum_pct": 83.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B086",
+   "box_size_cm": [
+    36.0,
+    30.0,
+    10.0
+   ],
+   "volume_cm3": 10800.0,
+   "items": 87,
+   "items_train": 73,
+   "items_test": 14,
+   "cum_pct": 84.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B087",
+   "box_size_cm": [
+    35.0,
+    25.0,
+    14.0
+   ],
+   "volume_cm3": 12250.0,
+   "items": 87,
+   "items_train": 76,
+   "items_test": 11,
+   "cum_pct": 85.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B088",
+   "box_size_cm": [
+    29.0,
+    26.0,
+    20.0
+   ],
+   "volume_cm3": 15080.0,
+   "items": 87,
+   "items_train": 74,
+   "items_test": 13,
+   "cum_pct": 85.9,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B089",
+   "box_size_cm": [
+    37.0,
+    25.0,
+    25.0
+   ],
+   "volume_cm3": 23125.0,
+   "items": 87,
+   "items_train": 73,
+   "items_test": 14,
+   "cum_pct": 86.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B090",
+   "box_size_cm": [
+    36.0,
+    30.0,
+    25.0
+   ],
+   "volume_cm3": 27000.0,
+   "items": 87,
+   "items_train": 80,
+   "items_test": 7,
+   "cum_pct": 87.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B091",
+   "box_size_cm": [
+    45.0,
+    32.0,
+    25.0
+   ],
+   "volume_cm3": 36000.0,
+   "items": 87,
+   "items_train": 73,
+   "items_test": 14,
+   "cum_pct": 88.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B092",
+   "box_size_cm": [
+    60.0,
+    50.0,
+    30.0
+   ],
+   "volume_cm3": 90000.0,
+   "items": 87,
+   "items_train": 77,
+   "items_test": 10,
+   "cum_pct": 89.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B093",
+   "box_size_cm": [
+    25.0,
+    18.0,
+    6.0
+   ],
+   "volume_cm3": 2700.0,
+   "items": 86,
+   "items_train": 76,
+   "items_test": 10,
+   "cum_pct": 90.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B094",
+   "box_size_cm": [
+    33.0,
+    18.0,
+    16.0
+   ],
+   "volume_cm3": 9504.0,
+   "items": 86,
+   "items_train": 77,
+   "items_test": 9,
+   "cum_pct": 91.5,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B095",
+   "box_size_cm": [
+    28.0,
+    19.0,
+    18.0
+   ],
+   "volume_cm3": 9576.0,
+   "items": 86,
+   "items_train": 76,
+   "items_test": 10,
+   "cum_pct": 92.4,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B096",
+   "box_size_cm": [
+    40.0,
+    25.0,
+    20.0
+   ],
+   "volume_cm3": 20000.0,
+   "items": 86,
+   "items_train": 76,
+   "items_test": 10,
+   "cum_pct": 93.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B097",
+   "box_size_cm": [
+    54.0,
+    39.0,
+    34.0
+   ],
+   "volume_cm3": 71604.0,
+   "items": 86,
+   "items_train": 75,
+   "items_test": 11,
+   "cum_pct": 94.2,
+   "top_major": "가구,인테리어"
+  },
+  {
+   "box": "B098",
+   "box_size_cm": [
+    34.0,
+    25.0,
+    25.0
+   ],
+   "volume_cm3": 21250.0,
+   "items": 85,
+   "items_train": 69,
+   "items_test": 16,
+   "cum_pct": 95.2,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B099",
+   "box_size_cm": [
+    35.0,
+    35.0,
+    20.0
+   ],
+   "volume_cm3": 24500.0,
+   "items": 85,
+   "items_train": 74,
+   "items_test": 11,
+   "cum_pct": 96.1,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B100",
+   "box_size_cm": [
+    45.0,
+    32.0,
+    30.0
+   ],
+   "volume_cm3": 43200.0,
+   "items": 85,
+   "items_train": 75,
+   "items_test": 10,
+   "cum_pct": 97.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B101",
+   "box_size_cm": [
+    43.5,
+    42.0,
+    19.0
+   ],
+   "volume_cm3": 34713.0,
+   "items": 65,
+   "items_train": 57,
+   "items_test": 8,
+   "cum_pct": 97.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B102",
+   "box_size_cm": [
+    30.0,
+    20.0,
+    11.0
+   ],
+   "volume_cm3": 6600.0,
+   "items": 56,
+   "items_train": 50,
+   "items_test": 6,
+   "cum_pct": 98.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B103",
+   "box_size_cm": [
+    40.5,
+    40.0,
+    30.0
+   ],
+   "volume_cm3": 48600.0,
+   "items": 38,
+   "items_train": 33,
+   "items_test": 5,
+   "cum_pct": 98.7,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B104",
+   "box_size_cm": [
+    33.5,
+    17.0,
+    11.0
+   ],
+   "volume_cm3": 6264.5,
+   "items": 27,
+   "items_train": 24,
+   "items_test": 3,
+   "cum_pct": 99.0,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B105",
+   "box_size_cm": [
+    35.5,
+    30.5,
+    30.0
+   ],
+   "volume_cm3": 32482.5,
+   "items": 27,
+   "items_train": 22,
+   "items_test": 5,
+   "cum_pct": 99.3,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B106",
+   "box_size_cm": [
+    22.0,
+    18.0,
+    12.0
+   ],
+   "volume_cm3": 4752.0,
+   "items": 26,
+   "items_train": 20,
+   "items_test": 6,
+   "cum_pct": 99.6,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B107",
+   "box_size_cm": [
+    40.0,
+    32.0,
+    21.0
+   ],
+   "volume_cm3": 26880.0,
+   "items": 25,
+   "items_train": 22,
+   "items_test": 3,
+   "cum_pct": 99.8,
+   "top_major": "일상용품"
+  },
+  {
+   "box": "B108",
+   "box_size_cm": [
+    34.0,
+    28.5,
+    10.0
+   ],
+   "volume_cm3": 9690.0,
+   "items": 8,
+   "items_train": 8,
+   "items_test": 0,
+   "cum_pct": 99.9,
+   "top_major": "가공식품"
+  },
+  {
+   "box": "B109",
+   "box_size_cm": [
+    39.5,
+    32.0,
+    21.0
+   ],
+   "volume_cm3": 26544.0,
+   "items": 8,
+   "items_train": 7,
+   "items_test": 1,
+   "cum_pct": 100.0,
+   "top_major": "일상용품"
+  }
+ ]
+}
