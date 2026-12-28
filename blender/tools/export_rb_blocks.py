@@ -1,6 +1,6 @@
 """
 RB01 ~ RB30 블록(팀 「조선소 블록 30종」 blend)을 Unity용 FBX로 내보낸다 (2026-12-14).
-  blender -b Models/ship_blocks_rb30.blend -P Models/tools/export_rb_blocks.py -- <출력 폴더>
+  blender -b blender/ship_blocks_rb30.blend -P blender/tools/export_rb_blocks.py -- <출력 폴더>
 - 블록마다 복사본: 변환 적용, 원점 = 바닥 가운데 (x, y 가운데, z 최소)
 - 재질을 역할 4개로 합침 (색은 합친 재질들의 평균을 sRGB로 보고 선형으로 바꿈): Paint_Skin(외판 skin_*), Paint_Deck(deck_panel_*),
   Paint_Frame(늑골·종통재·거더·코밍 등), Weld(weld_joint). 이름에 Paint가 든 슬롯만 도장 때 색이 바뀐다 (SiteBlock)

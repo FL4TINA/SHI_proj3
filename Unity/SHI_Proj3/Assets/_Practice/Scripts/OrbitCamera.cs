@@ -116,7 +116,8 @@ public class OrbitCamera : MonoBehaviour
 
     static bool IsPointerOverUI()
     {
-        // uGUI 버튼 위에 마우스가 있으면 true. (IMGUI/OnGUI 버튼은 감지 못 함)
+        // uGUI 버튼 위에 마우스가 있으면 true. IMGUI 패널은 HudWindow로 그린 창만 (2026-12-22: 패널을 끌 때 카메라가 같이 돌지 않게)
+        if (Mouse.current != null && HudWindow.IsOverScreen(Mouse.current.position.ReadValue())) return true;
         return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
     }
 

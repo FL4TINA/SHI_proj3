@@ -236,7 +236,7 @@ def card(s):
 {''.join(rows)}</table>
 </div></div>""")
 
-A('<h2 id="rb">4. RB 블록 30종 상세</h2><p>팀 「조선소 블록 30종」 blend (<code>Models/ship_blocks_rb30.blend</code>)의 사용자 속성(블록 ID · 길이 · 폭 · 높이 · 가상 중량 · 형상 유형)을 그대로 씀. '
+A('<h2 id="rb">4. RB 블록 30종 상세</h2><p>팀 「조선소 블록 30종」 blend (<code>blender/ship_blocks_rb30.blend</code>)의 사용자 속성(블록 ID · 길이 · 폭 · 높이 · 가상 중량 · 형상 유형)을 그대로 씀. '
   '배율이 1보다 크면 늘린 것, 작으면 줄인 것.</p>')
 for s in shapes:
     if s["id"] < 100: card(s)
@@ -298,7 +298,7 @@ A("""<h2 id="unity">9. Unity 파일 · 코드 위치</h2><table>
 <tr><td>야적장 칸 계산</td><td><code>Scripts/ShipyardSite/SiteRoutes.cs</code> (<code>Yard</code>)</td></tr>
 <tr><td>RB 모델</td><td><code>Art/ShipyardBlocks/ModelsRB/RB01_open.fbx</code> … <code>RB30_deck.fbx</code>, 치수표 <code>rb_blocks.json</code></td></tr>
 <tr><td>옛 모델</td><td><code>Art/ShipyardBlocks/Models/Blk_01_…fbx</code> … <code>Blk_14_…fbx</code>, 치수표 <code>blocks.json</code></td></tr>
-<tr><td>RB 내보내기 스크립트</td><td><code>Models/tools/export_rb_blocks.py</code> (Blender CLI: 원점 바닥 가운데, 재질 역할 4개로 합침, 색 sRGB → 선형)</td></tr>
+<tr><td>RB 내보내기 스크립트</td><td><code>blender/tools/export_rb_blocks.py</code> (Blender CLI: 원점 바닥 가운데, 재질 역할 4개로 합침, 색 sRGB → 선형)</td></tr>
 <tr><td>블록 모델 등록 · 처음 적치장</td><td>메뉴 <code>SHI/Shipyard Blocks/Put Blocks In Stockyard</code>, <code>Refill Stockyard</code></td></tr>
 <tr><td>전시 (RB 30종 원래 크기)</td><td>메뉴 <code>SHI/Shipyard Blocks/Place Showcase In Shipyard Site</code> → 장면 루트 <code>BlockShowcase</code> (큰길 남쪽 x −56 ~ 62, z 17 ~ 124)</td></tr>
 <tr><td>장면에 놓인 블록 값</td><td>블록마다 <code>SiteBlockInfo</code>: Id · SizeCode · ShapeId · ShapeName · Curved · LengthM · WidthM · HeightM · WeightT · Slot</td></tr>

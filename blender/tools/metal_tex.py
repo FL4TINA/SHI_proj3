@@ -1,6 +1,6 @@
 """Real Materials vol.0 텍스처(4096)를 1024로 줄여 URP Lit용 세트(색 / _N / _MS)로 만든다.
 _MS: R = 금속성, A = 매끄러움 (URP Lit, _SmoothnessTextureChannel 0)
-usage: python Models/tools/metal_tex.py "Unity/SHI_Proj3/Assets/Real Materials/Textures" Unity/SHI_Proj3/Assets/_Project/Art/Textures
+usage: python blender/tools/metal_tex.py "Unity/SHI_Proj3/Assets/Real Materials/Textures" Unity/SHI_Proj3/Assets/_Project/Art/Textures
 그 뒤 Unity 메뉴 Tools/Art/Apply Realistic Materials
 """
 import sys

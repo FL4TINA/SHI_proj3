@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// 적치장 점검 드론과 무인 스테이션 규격 (2026-12-14). Blender 원본 Models/drone.blend → Art/Models/SM_InspectionDrone.fbx, SM_DroneDock.fbx.
+/// 적치장 점검 드론과 무인 스테이션 규격 (2026-12-14). Blender 원본 blender/drone.blend → Art/Models/SM_InspectionDrone.fbx, SM_DroneDock.fbx.
 /// 실제 기종이 정해진 게 아니라 가상 규격이다: 대각 축간 거리 85 cm급 산업용 쿼드콥터, 1.4 m 상자형 스테이션.
 /// 순찰 고도·속도는 우리가 정한 값이라 TODO(팀 확정).
 /// </summary>
