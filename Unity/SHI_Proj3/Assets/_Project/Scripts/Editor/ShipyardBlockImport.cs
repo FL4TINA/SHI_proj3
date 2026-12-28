@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 팀 RB 블록 30종 (2026-12-14, Models/ship_blocks_rb30.blend → Models/tools/export_rb_blocks.py로 내보낸 FBX) 임포트 설정과
+/// 팀 RB 블록 30종 (2026-12-14, blender/ship_blocks_rb30.blend → blender/tools/export_rb_blocks.py로 내보낸 FBX) 임포트 설정과
 /// 조선소 장면(ShipyardSite) 큰길 남쪽 빈 땅에 한 종류씩 원래 크기로 전시.
 /// 원점 = 바닥 가운데, 길이 = x. 이름 표는 BlockCatalog.Shapes. 옛 블록 14종(Blk_*, Art/ShipyardBlocks/Models)도 시뮬레이션에서 같이 쓴다 (전시는 자리가 없어 RB만). 임포트 규칙은 ShipyardFleetImport와 같다. 시뮬레이션(ShipyardSim)과는 상관없는 전시용이다.
 /// </summary>

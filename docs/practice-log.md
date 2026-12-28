@@ -332,7 +332,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 ### 만든 것
 | 파일 | 내용 |
 |---|---|
-| `Models/gtp_rack.blend` | bpy 코드로 치수 지정 모델링. 기둥 4 cm 각재, 선반판 2 cm, 맨 아래 밑면 33 cm(Kiva 선반과 같은 AGV 리프트 높이) |
+| `blender/gtp_rack.blend` | bpy 코드로 치수 지정 모델링. 기둥 4 cm 각재, 선반판 2 cm, 맨 아래 밑면 33 cm(Kiva 선반과 같은 AGV 리프트 높이) |
 | `Art/Models/SM_GtpRack.fbx` | 기둥 4 + 선반판 4 + 턱 12 + 소켓 3 (`Socket_L1~3` = 단 유효 공간의 왼쪽 앞 바닥 모서리). 삼각형 240 |
 | `Scripts/Core/RackSpec.cs` | 규격 한 곳 (cm). 단 바닥 높이, 전체 높이, 단 원점, 유효 부피 계산. `RackSpec.Artifact` (TODO 팀 확정) |
 | `Scripts/Simulation/RackChecker.cs` | 임포트한 모델의 메시 경계를 재서 규격과 비교 (허용 0.1 cm) |
@@ -355,7 +355,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 
 ### AGV 직사각형 78 × 50 cm (2026-12-07)
 - 이유: 정사각형 78 cm AGV가 GTP 랙 다리 사이(120 × 60 cm)의 깊이 60 cm에 안 들어감
-- `Models/agv_rect.blend` (agv_shelf.blend에서 SM_AGV·SM_AGV_Lift만 복사, 원본 파일은 안 건드림) → 같은 `SM_AGV.fbx`에 덮어써서 P11 참조 유지
+- `blender/agv_rect.blend` (agv_shelf.blend에서 SM_AGV·SM_AGV_Lift만 복사, 원본 파일은 안 건드림) → 같은 `SM_AGV.fbx`에 덮어써서 P11 참조 유지
 - 폭만 줄이는 법: X로 그냥 축소하면 테두리·범퍼·둥근 모서리가 찌그러짐 → 바깥(|x| > 29 cm) 꼭짓점은 14 cm 평행 이동, 가운데 판만 좁힘. 리프트 원판은 지름 44 → 28 cm (좁아진 윗판 안에)
 - 길이 78 cm는 유지 → 기존 Kiva 선반 3종에도 그대로 들어감. P11 확인: 선반 두 개를 로봇셀까지 나르고 원래 자리(오차 0)로 반납
 - `AgvSpec`(cm) + `RackSpec.AgvFits()`: 다리 사이 폭·길이 여유(한쪽 2 cm 이상), 리프트가 밑면 아래로 들어가고 올리면 닿는지
@@ -463,7 +463,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 
 ### 바뀐 것
 - `SM_GtpRack` 다시 생성 (바깥 98 × 98 × 191 cm, 240 tris). `RackSpec.Artifact` → `RackSpec.Gtp`로 이름 변경
-- `SM_AGV` 정사각형 76 × 76 (`Models/agv_square.blend`, 직사각형 `agv_rect.blend`는 그대로 둠). 다리 사이 90에 한쪽 7 cm 여유
+- `SM_AGV` 정사각형 76 × 76 (`blender/agv_square.blend`, 직사각형 `agv_rect.blend`는 그대로 둠). 다리 사이 90에 한쪽 7 cm 여유
 - `StorageGrid` 칸 0.8 × 1.4 → 1.1 × 1.1 m. 블록 6.6 × 2.2 m, 보관 구역 x ±27.9, z 18.8 ~ 39.4 (420칸 그대로)
 - 바닥 머티리얼 타일링 55.8 × 20.6, AGV 시작 위치는 뒤 레인 z 38.6
 - mock 진열 다시 생성: 선반 15개, 칸 80개, 부피 활용 23.9 %, 못 넣음 없음
@@ -482,7 +482,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 ### 바뀐 것
 - 선반 `SM_GtpRack`: 1020 × 1020 양면 5단 (단 높이 500/350/250/250/250, 밑면 300, 전체 2020 mm). 가운데 칸막이, 면마다 낙하 방지 턱·밴드, 소켓 10개(A/B면 × 5단)
 - `RackSpec`: 단마다 높이·하중이 다르게 (배열). 면 개념(`Faces`, `LevelOriginCm(단, 면)`, `FaceToRackCm`). 물품 합 400 kg
-- AGV `SM_AGV`: Geek+ P500R 950 × 702 × 275 mm, 리프트 60 mm, 600 kg (`Models/agv_p500r.blend`)
+- AGV `SM_AGV`: Geek+ P500R 950 × 702 × 275 mm, 리프트 60 mm, 600 kg (`blender/agv_p500r.blend`)
 - `StorageGrid`: 칸 1.2 m, 블록 5열 × 6줄, 레인 1.2 m → 360칸. 랙은 돌리지 않음(A면 = 앞)
 - 진열 규칙(`SlottingRules`): 팔레트 랙 분리(긴 변 50 cm 초과·20 kg 이상), 액체는 세움(`ItemDto.liquid` 추가), 간격 25 mm, 위 여유 80 mm, 단별 하중. 진열 JSON에 `face` 필드 추가 ("A"/"B")
 - 스테이션에서만 선반 회전: B면이 필요하면 AGV 리프트(턴테이블)만 180° 돌려 보여 주고 다시 돌려 반납 (`AgvShelfCarrier.TurnShelf`)
@@ -503,7 +503,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 - 검증(Play): 세로 레인 x −4.2를 따라 z 18 → 30 걸어 들어감, 블록 쪽으로는 벽에서 멈춤, AGV가 사람 1.6 m 앞에서 정지 후 비키자 재출발
 
 ## 로봇팔 정식 모델 SK_RobotArm (2026-12-07)
-- Blender로 6마디(Base, Turret, UpperArm, Forearm, Wrist, SuctionCup) 모델링, 2,216 tris (예산 8k). `Models/robot_arm.blend` → `_Project/Art/Models/SK_RobotArm.fbx`
+- Blender로 6마디(Base, Turret, UpperArm, Forearm, Wrist, SuctionCup) 모델링, 2,216 tris (예산 8k). `blender/robot_arm.blend` → `_Project/Art/Models/SK_RobotArm.fbx`
 - 원점 = 회전 관절, 쉬는 자세 = 팔이 +Z로 수평 (TwoLinkIK의 관절 축과 같음: 어깨·팔꿈치·손목은 X축 pitch, 터렛은 Y축 yaw)
 - `RobotArm` ⋮ → **Use Model**: 관절 Transform 사슬은 코드로 만들고 모델 마디를 각 관절에 붙임. 모델 원점 간격으로 치수(어깨 높이·상완·전완·툴)를 코드 값과 비교해 다르면 경고
 - P10_Demo의 큐브 팔을 교체. Play에서 컨베이어 → 롤테이너 적재 그대로 동작, 콘솔 에러 0
@@ -513,7 +513,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
   → 모델은 **루트 밑 한 층**으로 내보내고(각 마디 원점만 관절 위치), **관절 계층은 Unity 코드에서** 만든다. 리깅(본) 없이 기계 팔을 다룰 때 가장 단순
 
 ## 컨베이어·안전 펜스·검수 아치 모델 (2026-12-07)
-- Blender(bpy)로 3종 모델링 → `Models/station_props.blend` → `_Project/Art/Models/`
+- Blender(bpy)로 3종 모델링 → `blender/station_props.blend` → `_Project/Art/Models/`
   - `SM_Conveyor_1m` 108 tris: 1 m 토막(z −0.5 ~ 0.5), 벨트 윗면 0.8 m, 폭 0.8 m, 다리는 토막 가운데에만(이어 붙여도 다리가 겹치지 않음)
   - `SM_FencePanel` 60 tris: 폭 1 m × 높이 1.8 m, 노란 기둥은 왼쪽 끝 하나, 철망은 기존 `M_WireMesh`(알파 텍스처)
   - `SM_InspectionArch` 296 tris: 기둥 x ±0.9, 높이 2.2 m, 카메라 3대(위·왼·오른) + 라이트 커튼 띠 + 상태등
@@ -525,7 +525,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 
 ## 스테이션까지 컨베이어 연결 (2026-12-08)
 - 결정: 입고·피킹 스테이션에서 토트 ↔ 선반 옮기기는 **사람(작업자)**이 AI 지시(put-to-light)를 받아 한다. 로봇팔은 롤테이너 적재 전용. 나중에 게임 모드 상점 장비로 "피킹 로봇팔" 선택지
-- 새 모델 (`Models/station_props.blend`): `SM_ConveyorCorner`(0.8 × 0.8 직각 코너, 72 tris), `SM_RollerConveyor_1m`(롤러 10개, 364 tris), `SM_Tote`(40 × 32 × 60 cm, 108 tris, `M_ToteBlue`)
+- 새 모델 (`blender/station_props.blend`): `SM_ConveyorCorner`(0.8 × 0.8 직각 코너, 72 tris), `SM_RollerConveyor_1m`(롤러 10개, 364 tris), `SM_Tote`(40 × 32 × 60 cm, 108 tris, `M_ToteBlue`)
 - 경로를 `CenterLayout`에 데이터로: `InboundConveyor`(도크 → 검수 → z 16.4에서 꺾어 입고 스테이션 작업자 왼쪽), `PickingConveyor`(피킹 작업자 오른쪽 → 롤러 → 꺾어 포장대), `OutboundConveyor`(포장대 앞 x 11.4 → 로봇팔 픽업). 흐름선·미니맵 컨베이어 칸도 같은 경로
 - `CenterGraybox.ConveyorPath`: 가운데 점마다 코너 칸, 곧은 구간은 코너 가장자리까지. 코너 모델은 "+z로 들어와 +x로 나감"이라 왼쪽으로 꺾이면 x 뒤집기 (충돌 상자는 음수 스케일을 피해 따로)
 - 스테이션: 작업자 자리 = 정차 칸 + `WorkerOffset`(선반 A면 앞), 한쪽은 토트(입고 왼쪽 / 피킹 오른쪽), 반대쪽은 작은 작업대·모니터. 예전 작업대는 작업자와 선반 사이를 막고 있었음
@@ -533,7 +533,7 @@ UI Toolkit(UXML + USS)로 만든 정식 대시보드. 씬 `P08_UI` = P11 장면 
 - 다음: 작업자 모델 + 토트 → 선반 칸 옮기기 연출 + 넣을 칸 불빛
 
 ## 스테이션 작업자 연출 (2026-12-08)
-- `SK_Worker` (Blender, 240 tris): Body + ArmL/ArmR(원점 = 어깨). `Models/worker.blend`. 피부색 `M_Skin` 추가
+- `SK_Worker` (Blender, 240 tris): Body + ArmL/ArmR(원점 = 어깨). `blender/worker.blend`. 피부색 `M_Skin` 추가
 - `StationWorker`: AGV가 선반을 정차 칸에 세우면 `StorageController`가 정차 시간 대신 `worker.Work(선반, 면)`을 기다린다 (작업자가 없으면 예전처럼 `stationDwell`)
   - 입고: 토트 쪽으로 돌아 팔 뻗기 → 낱개를 손에 들고 선반 쪽으로 돌기 → 불 켜진 칸에 내려놓기. 넣기 전까지 그 칸 상자는 숨김
   - 피킹: 불 켜진 칸에서 꺼내 주문 토트에 넣기. 꺼낸 상자는 반납 때까지 숨김

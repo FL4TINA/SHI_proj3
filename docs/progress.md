@@ -297,7 +297,7 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 
 팀 답(2026-12-14): 1 크기 코드 표를 새 블록에 맞춰 넓힘 · 2 야적장 칸 키움 · 3 크기에 따라 보정한 중량 · 4 크기 코드에 맞춰 늘이고 줄임 · 5 새 블록은 RB(SB `Assets/Ship_block30`은 안 씀)
 
-- **모델**: 팀 blend(`data/조선소_블록_RB01-RB30.blend`)를 `Models/ship_blocks_rb30.blend`로 복사 → `Models/tools/export_rb_blocks.py`(Blender CLI)로 `Art/ShipyardBlocks/ModelsRB/RB01_open.fbx` … `RB30_deck.fbx` + `rb_blocks.json`(치수·중량·삼각형 수)
+- **모델**: 팀 blend(`data/조선소_블록_RB01-RB30.blend`)를 `blender/ship_blocks_rb30.blend`로 복사 → `blender/tools/export_rb_blocks.py`(Blender CLI)로 `Art/ShipyardBlocks/ModelsRB/RB01_open.fbx` … `RB30_deck.fbx` + `rb_blocks.json`(치수·중량·삼각형 수)
   - 원점 = 바닥 가운데, 길이 = Unity x. 재질 381개 → 블록마다 역할 4개로 합침(`Paint_Skin`·`Paint_Deck`·`Paint_Frame`·`Weld`, 색은 평균). 이름에 Paint가 든 슬롯만 도장 때 강재색 → 원래 색
   - 색: 팀 blend의 Base Color 값을 sRGB로 보고 선형으로 바꿔 넣음 (그대로면 Unity에서 옅게 보임, 사용자 요청으로 진하게). 더 어둡게 하려면 스크립트 `DARKEN`
   - 주의: Blender `mesh.materials.clear()`는 면의 재질 번호를 모두 0으로 되돌린다 (스크립트에서 다시 넣음)
@@ -337,7 +337,7 @@ CLAUDE.md의 물류센터 설명(레이아웃·JSON 4종)은 앞 주제의 기�
 요청: 팀에서 받은 「야드·적치장 점검용 산업 드론 시뮬레이터」 프롬프트 (Blender 모델링 → Unity 배치 → 비행·짐벌·스캔). 그대로 하면 프로젝트 규칙·기존 장면과 부딪히는 것(Input System 전용, 키 겹침, 폴더, FBX 축 설정, 좌표·건물 높이 등)을 고쳐서 진행
 
 #### 만든 것
-- 모델 `Models/drone.blend` → `Art/Models/SM_InspectionDrone.fbx`(삼각형 1,440), `SM_DroneDock.fbx`(632). 규격 `Core/DroneSpec.cs`, 임포트 규칙 `Editor/ShipyardDroneImport.cs` (재질은 `Art/Materials`의 `M_DroneDark`·`M_DroneLens`·`M_AGVOrange`·`M_AGVBlack` 등으로 연결)
+- 모델 `blender/drone.blend` → `Art/Models/SM_InspectionDrone.fbx`(삼각형 1,440), `SM_DroneDock.fbx`(632). 규격 `Core/DroneSpec.cs`, 임포트 규칙 `Editor/ShipyardDroneImport.cs` (재질은 `Art/Materials`의 `M_DroneDark`·`M_DroneLens`·`M_AGVOrange`·`M_AGVBlack` 등으로 연결)
   - **드론 기수 = Unity +z (transform.forward)**. 프로펠러·스키드 좌우 이름은 기수 기준 (FL = −x, +z)
   - FBX는 계층을 한 단계로 내보냄 (`bake_space_transform`이 2단계 자식 축을 틀어서). 짐벌 계층은 프리팹에서 묶음
 - 프리팹 `Prefabs/Drone/InspectionDrone.prefab`: 루트(Rigidbody 중력 끔·감쇠 1.5/3, BoxCollider, 조종·라이다·HUD) ├ Frame(기울어지는 몸체 + 프로펠러) └ Gimbal_Yaw └ Gimbal_Pitch ├ Sensor_Pod └ Drone_Gimbal_Cam. `DroneDock.prefab`: 문 2짝·패드 리프트(`DroneDock`)
@@ -417,7 +417,7 @@ W/S 앞뒤 · A/D 좌우 · Q/E 기수 · Space 상승(스테이션에서는 문
 6. 트랜스포터가 8 m 통로에서 제자리 회전할 때 화면상 옆 블록과 겹쳐 보임 (시뮬레이션은 충돌 검사 없음)
 
 #### 커밋하지 않는 것 (조선소 작업 기준)
-- `Assets/_Project/Art/ShipyardSite/Materials/Site_*.mat` 변경(우리가 안 바꿈), `Models/*.blend`, `Assets/Settings/Build Profiles/Web1.asset`, `Unity/SHI_Proj3/Captures/`, `Assets/_Recovery/`, `data/yard_synth_v2.zip`, `warehouse_priority_datasets/`, `docs/*.png`, 외부 에셋 폴더
+- `Assets/_Project/Art/ShipyardSite/Materials/Site_*.mat` 변경(우리가 안 바꿈), `blender/*.blend`, `Assets/Settings/Build Profiles/Web1.asset`, `Unity/SHI_Proj3/Captures/`, `Assets/_Recovery/`, `data/yard_synth_v2.zip`, `warehouse_priority_datasets/`, `docs/*.png`, 외부 에셋 폴더
 - 데이터 폴더 `D:\삼성중공업 가상 블럭 야적장 배치 프로젝트 가상 데이터\`는 읽기만 (우리 출력은 `yard_synth_v2_assets\`만). Downloads 파일은 `python -I` 스크립트로 데이터로만 읽음
 
 ### A ~ C와 합성 데이터 (2026-12-10 ~ 12-11)
@@ -645,7 +645,7 @@ D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), �
 #### 커밋하지 않는 것
 
 - `Assets/WarehousePack/`, `Assets/UnityWarehouseSceneHDRP/` (사용자 결정: 혼자 개발하므로 필요할 때 올림)
-- `Models/agv_shelf.blend`, `Models/worker.blend`: Claude가 바꾸지 않은 변경. 커밋·수정 금지, 사용자 확인 필요
+- `blender/agv_shelf.blend`, `blender/worker.blend`: Claude가 바꾸지 않은 변경. 커밋·수정 금지, 사용자 확인 필요
 
 ### 0단계 연습 과제 한눈에 보기 (P1 ~ P11)
 
@@ -659,7 +659,7 @@ D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), �
 | P6 2마디 팔 IK | ✅ 에디터 확인 (집어서 놓기 통합은 P10) | `P06_IK`, `TwoLinkIK.cs`, `ArmController.cs` | https://fl4tina.github.io/SHI_proj3-demo/p06/ |
 | P7 물리 쌓기 + 붕괴·무게 판정 | ✅ 에디터·WebGL 확인 | `P07_Physics`, `StackChecker.cs`, `PhysicsStackRunner.cs`, `Metrics.cs` | https://fl4tina.github.io/SHI_proj3-demo/p07/ |
 | P8 대시보드 UI | ✅ 에디터·WebGL(로컬) 확인, 웹 미배포 | `P08_UI`, `Dashboard.uxml/uss`, `Dashboard.cs`, `DashboardModel.cs`, `MinimapElement.cs`, `CenterLayout.cs` | - |
-| P9 Blender → Unity (GTP 랙) | ✅ 에디터 확인 (치수 16항목 오차 0, 이후 팀 설정서 기준 1020×1020 양면 5단·Geek+ P500R로 변경, 28항목 오차 0) | `P09_Rack`, `SM_GtpRack.fbx`, `RackSpec.cs`, `RackChecker.cs`, `Models/gtp_rack.blend` | - |
+| P9 Blender → Unity (GTP 랙) | ✅ 에디터 확인 (치수 16항목 오차 0, 이후 팀 설정서 기준 1020×1020 양면 5단·Geek+ P500R로 변경, 28항목 오차 0) | `P09_Rack`, `SM_GtpRack.fbx`, `RackSpec.cs`, `RackChecker.cs`, `blender/gtp_rack.blend` | - |
 | P10 | ✅ 1~4단계 완료 (U자형 그레이박스·라벨·흐름선, 선반 클릭·AGV 호출, mock 40 SKU 진열 결과, 컨베이어 → 로봇팔 → 롤테이너 적재) | `P10_Demo`, `CenterGraybox.cs`, `StorageController.cs`, `StorageGrid.cs`, `StoragePanel.cs`, `ShelfContents.cs`, `Editor/MockSlottingGenerator.cs`, `RobotArm.cs`, `ArmBoxPlacer.cs` | https://fl4tina.github.io/SHI_proj3-demo/p10/ |
 
 #### 한글 글꼴 (2026-12-07)
@@ -688,13 +688,13 @@ D에서 바뀐 것: 적치장은 48칸 → 52칸(크기 카탈로그 기준), �
 #### P5 메모 (2026-12-04)
 - `Metrics.FindOverlaps / FindOutOfBounds / FillRatio` (cm, 허용 오차 0.01 cm). 샘플: 겹침 0, 삐져나옴 0, 적재율 45.55 %
 - `LoadingPlayer`: order 순서로 [등장 → 목표 위 → 수직 하강]. 경로는 `DropPath()` 순수 함수 → **P6에서 로봇팔 끝이 이 웨이포인트를 따라가게 할 것**
-- 모델: `SM_Parcel`(1 m, 중심 pivot, `T_Parcel` 아틀라스), `SM_RollContainer`(내부 100×160×80, 바닥판 윗면 0.15 m, 앞 = Unity −z 개방). 프리팹 `Prefabs/Parcels/Parcel`, `Prefabs/Props/RollContainer`(Container 자식 포함). Blender 원본은 `Models/agv_shelf.blend`의 `P5_Props` 컬렉션
+- 모델: `SM_Parcel`(1 m, 중심 pivot, `T_Parcel` 아틀라스), `SM_RollContainer`(내부 100×160×80, 바닥판 윗면 0.15 m, 앞 = Unity −z 개방). 프리팹 `Prefabs/Parcels/Parcel`, `Prefabs/Props/RollContainer`(Container 자식 포함). Blender 원본은 `blender/agv_shelf.blend`의 `P5_Props` 컬렉션
 - P11 롤테이너도 `LoadingPlayer`로 교체 (등장 지점 = 로봇 베이스 위)
 - 남은 확인: `rot_deg = 90` 상자 (샘플에 없음)
 | (추가) P11 AGV 선반 운반 | ✅ 에디터 + WebGL 확인 | `P11_AgvShelf`, `AgvShelfCarrier.cs` | [p11](https://fl4tina.github.io/SHI_proj3-demo/p11/) |
 
 #### P11 AGV 선반 운반 (2026-12-04, 과제 목록 밖 추가 작업)
-- Blender MCP로 `SM_ShelfPod`(90×237.5×90 cm, 양면 4열×12단, 다리 35 cm)와 `SM_AGV` + `SM_AGV_Lift`(리프트 pivot = 윗면) 제작 → `Models/agv_shelf.blend`, FBX `_Project/Art/Models/` (Scale 1, 회전 없음 확인, AGV 앞 = Unity +Z)
+- Blender MCP로 `SM_ShelfPod`(90×237.5×90 cm, 양면 4열×12단, 다리 35 cm)와 `SM_AGV` + `SM_AGV_Lift`(리프트 pivot = 윗면) 제작 → `blender/agv_shelf.blend`, FBX `_Project/Art/Models/` (Scale 1, 회전 없음 확인, AGV 앞 = Unity +Z)
 - FBX 내보내기 설정: `apply_scale_options=FBX_SCALE_ALL`, `axis_forward=-Z`, `axis_up=Y`, `bake_space_transform=True`. 머티리얼은 Unity URP 머티리얼(`_Project/Art/Materials`)로 이름 기준 remap
 - 프리팹 `Prefabs/Props/ShelfPod`, `Prefabs/Robot/AGV`
 - `AgvShelfCarrier`: 포장대 뒤 A(12.4, -9.2) → 로봇셀 B(21.0, -9.2) 왕복. 회전 → 직진, 리프트 10 cm 상승(선반 5.6 cm 뜸), 들고 돌 때 선반 방향 유지

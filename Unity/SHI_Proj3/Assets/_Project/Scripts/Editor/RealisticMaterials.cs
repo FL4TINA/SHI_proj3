@@ -8,7 +8,7 @@ using UnityEngine;
 /// URP Lit 규칙: MS 맵(_MetallicGlossMap)을 붙이면 금속성 = 맵 R, 매끄러움 = 맵 A × Smoothness.
 /// 그래서 칠한 강철(금속성 0)은 MS 맵을 붙이고, 맨 금속(롤테이너 아연도금, 선반 프레임)은 색·노멀만 붙이고 숫자 금속성을 그대로 쓴다.
 /// 예외: AGV 선반(SM_GtpRack)은 맨 금속 세트 Galvanized(프레임)·BrushedSteel(칸 판)를 쓰고 금속성도 그 MS 맵에 들어 있다.
-/// 두 세트는 Real Materials vol.0 텍스처를 Models/tools/metal_tex.py로 1024로 줄여 만든 것 (원본 팩 폴더는 커밋하지 않음).
+/// 두 세트는 Real Materials vol.0 텍스처를 blender/tools/metal_tex.py로 1024로 줄여 만든 것 (원본 팩 폴더는 커밋하지 않음).
 /// 색은 머티리얼 색 × 텍스처라 원래 색(안전 노랑 등)은 그대로다. 그 뒤 조명을 다시 굽는다 (반사광 색이 바뀜).
 /// </summary>
 public static class RealisticMaterials

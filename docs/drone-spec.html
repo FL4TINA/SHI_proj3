@@ -92,7 +92,7 @@
 <h3><span class="tag">1단계</span>Blender 모델링 · FBX 내보내기</h3>
 <table class="chg">
   <tr><th>원문</th><th>바꾼 것 (이유)</th></tr>
-  <tr><td>기본 오브젝트 삭제 후 바로 작업</td><td>작업 전에 <code>Models/drone.blend</code>로 저장 (프로젝트 규칙)</td></tr>
+  <tr><td>기본 오브젝트 삭제 후 바로 작업</td><td>작업 전에 <code>blender/drone.blend</code>로 저장 (프로젝트 규칙)</td></tr>
   <tr><td>프로펠러 원점 = 메쉬 중심</td><td>원점 = 회전축(모터 축) 위치. 위에서 보면 같지만 축 높이를 회전 기준으로 맞춤</td></tr>
   <tr><td>방향 지정 없음</td><td><b>기수 = Unity +z</b> (Blender −Y). 앞·뒤·좌·우 이름(<code>Propeller_FL</code> 등)은 Unity 기준으로 붙임. 축 변환 Blender (x, y, z) → Unity (−x, z, −y)</td></tr>
   <tr><td><code>Industrial_Drone</code> 계층 전체 내보내기</td><td>FBX는 <b>루트 밑 한 단계로 평평하게</b> 내보내고 짐벌 계층(Gimbal_Yaw › Gimbal_Pitch › Sensor_Pod)은 Unity 프리팹에서 묶음. <code>bake_space_transform</code>이 2단계 이상 자식의 위치·축을 틀어서</td></tr>

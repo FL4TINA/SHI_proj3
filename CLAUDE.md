@@ -30,7 +30,7 @@
 
 ## 폴더 구조
 
-- 저장소 루트: `docs/`, `Models/`(Blender `.blend` 원본), `Unity/`, `data/team/<날짜>/`(팀이 넘긴 모델 예측·규격 상자 JSON. mock 생성기 `Editor/MockSlottingGenerator`·`MockOrderGenerator`의 입력)
+- 저장소 루트: `docs/`, `blender/`(Blender `.blend` 원본), `Model/`(머신러닝 모델·학습 코드), `Unity/`, `data/team/<날짜>/`(팀이 넘긴 모델 예측·규격 상자 JSON. mock 생성기 `Editor/MockSlottingGenerator`·`MockOrderGenerator`의 입력)
 - **Unity 프로젝트 루트: `Unity/SHI_Proj3/`** (Unity 6000.6.11f1, URP). 아래 `Assets/` 경로는 모두 이 폴더 기준이다
 - `docs/`는 저장소 루트에 둔다 (Unity 프로젝트 밖)
 
